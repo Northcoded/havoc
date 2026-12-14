@@ -1,0 +1,82 @@
+# Havoc — backlog and engineering handoff
+
+Last updated 2026-12-14. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
+
+## Vision and owner preferences
+Havoc is a beautiful, playful, physically simulated world that happens to contain a real web application. Inspired by Noita and Teardown: realistic pixel materials, natural falling and settling, surprising emergent interactions, magical tools, excellent animation, sound and lighting. The owner spent substantial time developing Ember & Frost and wants its material reactions preserved and deepened, not replaced. Rainbow holographic physical objects were an experiment the owner dislikes; favor translucent glass, sharp shards, realistic material colors and pixel debris. No scores, obligations, pressure or intrusive effects. Preserve optional play, reduced motion, reversibility and ordinary app performance.
+
+## Current state and source of truth
+- New repository nickmackenzie1/havoc, initial import commit 8e64c6994a97a2960cbf7438ec1b0bdd2a3a5b84. Migration staging only; not a runnable standalone package yet.
+- Desk source nickmackenzie1/cadence remains production authority until parity and integration pass. Do not remove its existing files prematurely.
+- Imported public/vendor/{elements-core,elements-engine,havoc-engine,havoc-fight}.js, public/plugins/{havoc,havoc-fight}.js, tests/elements-core.spec.mjs and docs/HAVOC-ROADMAP.md.
+- Desk v0.49.19 commit f4eb46382aa3ed3f5c386535dbd902c07b4719d3 is the latest known correction at handoff; verify current heads and CI before assuming parity.
+- Desk CI run 49362924758: both new seeded tests passed, typecheck and two shards passed; first shard 64 passed, tilt-to-pour failed all three attempts (right-minus-left water counts 15,48,28 vs >60). Release blocked. v0.49.19 preserves downhill horizontal flow under tilt, syntax checked only; verify CI. Do not lower test threshold to hide regression.
+- Earlier harness falsely reported stationary water because performance API was absent and stale frame masked error. Harness now captures all messages and rejects errors/stale frames. Equivalent direct tests and actual CI passed.
+- Desk version bump required on every Desk push, retain internal cadence identifiers. Stable promotion only after green CI. LAN-only, no public exposure, no Tailscale/Cloudflare; existing private VPN arrangement. Never commit secrets. New library versioning independent.
+
+## P0 — extract and stabilize
+- [ ] Check Desk latest CI and exact source revisions; resolve tilt regression before declaring baseline.
+- [ ] Inventory all imports, dynamic script/worker URLs, CSS, images, audio, Matter.js and third-party licenses; bring across required assets with attribution. Audit public repo for secrets/private app data. Do not invent a license for owner code.
+- [ ] Inspect Desk plugin API, CadenceFX, CadenceTilt, settings, theme tokens, image proxy, remote controller routes, DOM selectors and page restoration. Separate generic engine from host adapter; preserve behavior first.
+- [ ] Establish package.json, lockfile, CI, standalone test runner and browser integration tests. Keep JS, framework-independent, no server dependency for local play.
+- [ ] Create standalone playground with real sample cards, text, images, buttons, scroll areas, ledges, glass/wood/stone, material lab, weather lab, boss arena, FPS and profiling.
+- [ ] Provide ESM API and bundled browser distribution, local worker/assets with configurable base URL, explicit mount/start/stop/reset/dispose; lazy-load when enabled. Proposed API new Havoc({target:document.body,physics:true,elements:true,weather:true,wizard:true,shortcut:'Shift+H',theme:'auto'}); not implemented yet.
+- [ ] Host adapters handle commands, settings, theme, optional remote server, image proxy, exclusion zones and lifecycle. Never mutate app data; restore DOM and listeners on exit, navigation, resize and unmount.
+- [ ] Versioned package releases, pinned versions and lockfiles; automate dependency PRs via Renovate/Dependabot and host CI. For Desk no-build deployment provide vendored release assets or build-time copy. No unversioned remote runtime script. Offline/LAN support. Do not auto-deploy broken updates.
+- [ ] Migrate Desk first with parity tests, then Music, Mailbox, Request. Only then retire duplicate engine sources; central repo becomes sole authority.
+
+## Existing engine — preserve
+Matter.js bodies, text breaks into letters, cards tumble, images burst into colored pixels, cracks/craters/soot/dents, black holes, bombs with fuse, vacuum, fan, volcano, touch gestures, optional tilt, mobile remote. Fixed timestep/interpolation, collision audio, floating words, burning/dissolving page, water/lava forces. Elements cellular engine Ember & Frost v5: worker/fallback, WebGL/Canvas, heat, wind, chunk sleep, equalization, splash arcs, dynamic lights. Materials include sand, water, ice, fire, wood, steam, stone, oil, lava, ember, ash, smoke, snow, glass, wire, bulb, plant, acid, fume, powder, pixel, drip, kelp, lily pad, holo, fireworks, lightning. Aquatic ecosystems: kelp, fish, frogs, flowering pads. Wizard: dragon, vampire cat, Blobby, skeleton, big baby (milk), graveyard, Old Clinker; spells, autoplay/manual, rounds. Preserve original tools and Shift+H.
+
+## Known fixes and technical debt
+- [ ] Physics/Elements mode switch currently stops/restarts engines; preserve world state across modes. Standalone Elements resize resets; ambient remap preserves loose matter. Fix resize/navigation without losing material.
+- [ ] Worker pending stats/probe/count/life/fish requests need explicit cancellation on stop; reject/settle stale requests.
+- [ ] Universal plugin teardown needed. Desk v0.49.8 deduped observer/discovery interval, guarded async discovery, cleared timers; verify disable/unmount cleanup.
+- [ ] Remote controller currently broadcasts to all hosts; add explicit session pairing, expiry, per-session rate limits and optional server adapter. Keep LAN-only and auth.
+- [ ] Audit remaining rainbow holo material and unused holoSheet code. Preserve internal compatibility IDs until migration; realistic glass replacement already started in rigid renderer.
+- [ ] Audit recent changes for performance and behavior: wakeAt both swap endpoints may be expensive (optimize cross-chunk if measured); heatTo toward 100 on steam creation can warm cold cells; test thermodynamics. Water spread 5→8 and fallback direction changed; tilt correction pending CI.
+- [ ] Verify actual browser visuals and performance of all recent tuning; no claim of full visual validation yet.
+- [ ] Improve shatterPane inherited linear/angular momentum, nonuniform fracture and material-specific mass/friction/restitution. Current pane triangle shards still use random radial kicks.
+- [ ] Shared controls and lifecycle across modes; update stale boss descriptions where found.
+
+## Phase 1 — Foundations
+Seeded deterministic scenarios, material conservation accounting for intended evaporation/reactions, benchmark step/render time, frame pacing, memory, idle CPU, long sessions and resize. Test gravity, oil buoyancy, water equalization and tilt, lava+water steam/stone, fire+water extinguishing, combustion and fuel, ice/snow melt/freeze, steam condensation, acid corrosion, plant growth, electricity, fish/kelp, bombs, glass, restore, touch, remote and all bosses. Preserve existing browser tests from Desk tests/havoc-fight.spec.mjs, havoc-life.spec.mjs and relevant platform tests, adapting host fixtures. Profile before optimizing.
+
+## Phase 2 — Light
+- [ ] Material-aware shadows, occlusion, directional highlights, contact shadows, reflected colored light, subtle ambient occlusion, fire illuminating underside of falling cards, lava through smoke, glass reflecting flames.
+- [ ] Prototype radiance cascades (2D global illumination) behind opt-in flag; compare existing coarse light sweep. Avoid broad muddy orange haze, preserve crisp pixels, use tone mapping and material opacity.
+- [ ] Christmas lights illuminate falling flakes and accumulated snow with actual bulb colors; snow builds naturally on surfaces, sags, trickles off edges, melts near warm bulbs, forms icicles. Recent changes include gradual wire sag, cached bulb-colored flake glows, static exposed sparkle, more catches. Validate visually.
+- [ ] Atmospheric depth, smoke turbulence, convection, sparks and subtle bloom. Keep reduced motion and adaptive quality.
+
+## Phase 3 — Matter
+- [ ] Fluid momentum, viscosity, pressure/displacement waves, splashes, waterfalls, vortices, moving objects displace water; explore FLIP/PIC only as bounded experiment, retain cellular reactions.
+- [ ] Granular cohesion: snow clumps and avalanches, wet sand clumps, ash blows, slope stability. Snow on tilted/falling cards slides and melts.
+- [ ] Heat transfer and phase transitions, steam pressure, condensation droplets, fire fuel and oxygen approximation, oil floating and burning, lava cooling into terrain, wet surfaces, material conservation.
+- [ ] SDF collision geometry for rounded cards, letters and irregular objects; marching squares for optional smooth liquid boundaries while retaining pixel aesthetic.
+- [ ] Material-specific appearance: wood splinters/chars, metal heavy sparks/dents, paper flutters/curls/burns, glass transparent reflective shards, realistic water and snow.
+- [ ] Procedural spatial audio based on material, mass, speed and position; optional haptics.
+
+## Phase 4 — Destruction
+- [ ] Shared physical world: rigid bodies and cellular material exchange forces, temperature and matter. Water pools on moving cards; fire weakens supports; steam pushes debris; falling objects create waves.
+- [ ] Structural stress, progressive cracks, load-bearing supports, bending and collapse; explore XPBD for ropes, elastic materials and deformable objects.
+- [ ] Existing impact release queue, world epoch guards, inherited tangential fragment velocity and weight-sensitive audio should be preserved and tested.
+- [ ] Magnets, local gravity, sticky/elastic materials, linked portals transporting matter and letters, tornadoes, tidal waves, meteors, glaciers.
+
+## Phase 5 — Ultra
+- [ ] Profile bottlenecks, adaptive resolution/chunk scheduling and GPU lighting. Prototype WebGPU compute shaders only where measured benefit; keep Canvas 2D and WebGL fallbacks. Secure context required; browser client GPU matters, not server RX580. Do not expose LAN apps publicly to enable GPU.
+- [ ] Consider WASM SIMD only if profiling justifies complexity. No wholesale rewrite. GPU/CPU parity tests, device loss fallback, memory budgets, deterministic reference CPU path.
+
+## Phase 6 — Alive and fun
+- [ ] Terrestrial ecosystems: grass, seeds, trees, mushrooms, insects, butterflies, regrowth after rain/fire. Preserve aquatic ecosystem.
+- [ ] Weather fronts, seasons, snowmelt streams, storms, wind, lightning, moving clouds.
+- [ ] Tiny firefighters, demolition workers, tiny civilizations building shelters and reacting to disasters.
+- [ ] Working water wheels, pipes, pumps, turbines, fans, gates, switches, conveyors.
+- [ ] Havoc Director: autonomous evolving ecosystem/disaster/winter/zero-g scenes, no objectives/timers/scores. Cinematic observation mode.
+- [ ] Slow motion, freeze, rewind/replay, snapshots, screenshots/video, material inspector, brush strength/gravity, favorites, gamepad, optional discovery journal.
+- [ ] Wizard ideas: Janitor cleans, Magnet King armor of letters, Ice Queen, Gardener vines, Printer toner, Glitch letters, Rubber Duck, Repairman, Intern, Moon gravity/tides. Bosses use shared physical world, not scripted spectacle.
+
+## Host-specific extensions (after core parity)
+Desk: tasks, calendars, widgets. Music: rolling vinyl, album cover pixels, optional audio-reactive bass shockwaves. Mailbox: fluttering envelopes, letters, stamps. Request: falling books, fluttering pages, toppling stacks. Keep these optional adapters, never forks.
+
+## Working agreement for next chat
+Read README, this backlog and roadmap, inspect current repo and CI before changes. Work in small tested commits; report actual commit SHA, test results and blockers. Do not claim background work or successful CI without evidence. Preserve original behavior and avoid speculative rewrites. Owner prefers proactive implementation and visual polish, but release gates matter. Next immediate action: dependency inventory and verify Desk tilt CI, then standalone playground/test pipeline. Update this backlog as work lands; mark done only when verified.
