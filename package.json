@@ -1,0 +1,9 @@
+{
+  "name": "@nickmackenzie1/havoc",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/core.test.mjs"
+  }
+}
