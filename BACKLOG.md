@@ -86,3 +86,6 @@ The owner wants to merge Physics and Elements rather than choose between duplica
 
 ## Desk integration handoff
 Desk v0.49.19 full CI passed. v0.49.20 pins five byte-identical upstream vendor assets at e4ba4b7a7232f40a601b67c4bd9751891fcd48aa using havoc.lock.json, scripts/sync-havoc.mjs and CI hash verification. Desk keeps its host adapter and local distribution copies for offline builds; edit engine source only here. Daily update workflow in Desk proposes PRs from successful Havoc container builds once owner configures HAVOC_UPDATE_TOKEN (repository contents and pull requests write). PR tests added; promotion disabled on PRs. New Desk CI and updater not yet verified. No runtime remote scripts. Standalone public API still experimental; unified toolbar and solver coupling remain future work.
+
+## Owner workflow override
+Push directly to main for all repositories; no manual PR review. This supersedes earlier PR-based update plans. Desk daily updater now targets main with non-force push and requires HAVOC_UPDATE_TOKEN with contents write permission. Existing CI gates stable deployment. Automated push not yet verified.
