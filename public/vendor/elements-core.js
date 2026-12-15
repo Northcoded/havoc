@@ -120,7 +120,7 @@ function ENGINE(env) {
         if(material==='glass'){
           const temp=tAt(x,y);let gradient=0;
           for(const [dx,dy] of [[-4,0],[4,0],[0,-4],[0,4]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H)gradient=Math.max(gradient,Math.abs(temp-tAt(nx,ny)));}
-          if(gradient>65){char(j,Math.min(20,Math.ceil(gradient/20)));if(life[j]>110)setI(j,E);}
+          if(gradient>65){char(j,Math.min(20,Math.ceil(gradient/20)));if(life[j]>110){const id=owner[j];setI(j,E);for(const [dx,dy] of [[-1,-1],[1,1],[1,-1],[-1,1]]){for(let d=1;d<=3;d++){const nx=x+dx*d,ny=y+dy*d;if(nx<0||nx>=W||ny<0||ny>=H)break;const q=ny*W+nx;if(owner[q]!==id||grid[q]!==PAGE)break;char(q,18);wakeAt(q);}}}}
           return;
         }
         // Accumulate visible scorch before allowing a cell to disintegrate.
@@ -165,6 +165,20 @@ function ENGINE(env) {
   const leanDir = () => { const t = opts.tilt || 0; return R() < 0.5 + t * 0.45 ? 1 : -1; };
   function powder(i, x, y, m) {
     if (fall(i, m, x, y + 1)) return;
+    if(opts.materialAware&&m===WATER&&Math.abs(tl)<=.15){
+      // Equalize connected columns without creating or deleting liquid.
+      let head=0;while(head<12&&y-head-1>=0&&grid[i-(head+1)*W]===WATER)head++;
+      if(head>=2){
+        for(const dir of (tick%2?[1,-1]:[-1,1])){
+          for(let dist=1;dist<=Math.min(12,head+2);dist++){
+            const nx=x+dir*dist;if(nx<0||nx>=W)break;
+            const j=y*W+nx;if(grid[j]!==WATER)break;
+            let h=0;while(h<head&&y-h-1>=0&&grid[j-(h+1)*W]===WATER)h++;
+            if(h+1<head&&y-h-1>=0&&grid[j-(h+1)*W]===E){swap(i-head*W,j-(h+1)*W);return;}
+          }
+        }
+      }
+    }
     const d = leanDir();
     if (fall(i, m, x + d, y + 1)) return;
     if (fall(i, m, x - d, y + 1)) return;
@@ -645,7 +659,7 @@ function ENGINE(env) {
               if (j >= 0) {
                 const t = grid[j];
                 const eats = t === PAGE || t === WOOD || t === PLANT || t === KELP || t === SNOW || t === ICE || t === ASH || t === POWDER || t === PIXEL || t === DRIP || (t === SAND && R() < 0.3) || (t === STONE && R() < 0.12);
-                if (eats && R() < 0.3) { setI(j, R() < 0.5 ? FUME : E, rr(40, 90)); if (R() < 0.3) { set(x, y, FUME, rr(40, 90)); break; } }
+                if (eats && R() < (opts.materialAware&&t===PAGE?(({glass:.005,metal:.025,stone:.01,plastic:.08,wood:.25,paper:.5,ink:.5})[els[owner[j]]?.material]??.3):.3)) { setI(j, R() < 0.5 ? FUME : E, rr(40, 90)); if (R() < 0.3) { set(x, y, FUME, rr(40, 90)); break; } }
                 else if (t === WATER && R() < 0.004) { set(x, y, WATER); break; }
               }
               liquid(i, x, y, m, 4); break;
@@ -1232,7 +1246,7 @@ function ENGINE(env) {
       if(opts.materialAware && Math.abs(s.vy)+Math.abs(s.vx)>.3)displaceFragment(s);
       const immersion = wet / Math.max(1,samples);
       const density = ({wood:0.65,paper:0.8,ink:1.1,plastic:0.95,glass:2.5,metal:7.8,stone:2.7,panel:0.85})[s.material] || 1;
-      s.vy = Math.min(s.vy + 0.18 - immersion*0.24/(opts.materialAware ? density : 1), 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12;
+      s.vy = Math.min(s.vy + 0.18 - immersion*0.24/(opts.materialAware ? density : 1), 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12; if(opts.materialAware)s.va*=1-immersion*.15;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(s.vy), Math.abs(s.vx), Math.abs(s.va) * s.maxR)));
       let alive = true;
       for (let st = 0; st < steps; st++) {
