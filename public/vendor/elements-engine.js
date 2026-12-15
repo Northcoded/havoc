@@ -247,6 +247,7 @@
     let CELL = cfg.cell || (innerWidth < 700 ? 3 : 2);
     let W = 0, H = 0, HW = 0, HH = 0, gen = 0, ready = false, busy = false, bufs = null, pending = false, lastFrame = null, lastSent = 0;
     let solidCopy = new Uint8Array(0), comp = null, inputQ = [], lightsBottom = 0, sleeping = false, idleFrames = 0, engineWind = 0.3, port = null;
+    let textureUnder=null;
     let textureAtlas=null, textureMask=null, textureCanvas=null, textureOwners=null;
     let host = null, root = null, cv = null, airCv = null, ax = null, raf = 0, flakes = [], down = false, px = 0, py = 0, holdN = 0;
     const S = { tool: FIRE, brush: 6, glow: 1, snowing: false, storm: false, heatView: false, sharp: true, paused: false, snowEverywhere: true,   // no lights in Havoc to settle on (2026-11-24)
@@ -345,7 +346,7 @@
       const pick = el => { const c = parseColor(getComputedStyle(el).backgroundColor); return c[3] > 0.5 ? c : null; };
       let found = null; for (let e = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5); e && !found; e = e.parentElement) found = pick(e);
       const bodyBg = (cfg.materialAware ? (pick(document.body) || pick(document.documentElement) || found || [255,255,255]) : (found || pick(document.body) || pick(document.documentElement) || [255,255,255])).slice(0,3);
-      const L = { textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
+      const L = { under: new Map(), textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
       if (AMBIENT) return L;
       const materialOf = (el, fallback) => {
         if (!cfg.materialAware) return 'legacy';
@@ -357,6 +358,7 @@
       // a cell's colour, see-through colours blended over what's already there
       const put = (i, id, r, g, b, a = 1) => {
         if (a < 1) { const u = grid[i] ? [colR[i], colG[i], colB[i]] : bodyBg; r = u[0] + (r - u[0]) * a; g = u[1] + (g - u[1]) * a; b = u[2] + (b - u[2]) * a; }
+        if(cfg.materialAware && owner[i] && owner[i]!==id){if(!L.under.has(i))L.under.set(i,[]);L.under.get(i).push(owner[i]);}
         grid[i] = M.PAGE; owner[i] = id; colR[i] = r; colG[i] = g; colB[i] = b;
       };
       const over = i => { layer[i] = layer[i] === 1 || layer[i] === 2 ? 2 : 3; };   // content sitting on a panel, or on the page
@@ -593,7 +595,7 @@
     }
     function sendInit(L, remapFrom) {
       gen++;
-      textureAtlas=L.textures; textureOwners=L.owner.slice();
+      textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice();
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
       const msg = { t: 'init', materialAware: !!cfg.materialAware, gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
@@ -626,6 +628,14 @@
           g.save();g.beginPath();g.rect(dx,dy,unit,unit);g.clip();
           g.globalAlpha=Math.max(0,1-scorch[k+1]/255);
           g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);g.restore();
+        }
+      }
+      // Reveal captured underlying surfaces only where the foreground has been removed.
+      if(!S.heatView && frame.textureEmpty && textureUnder){
+        for(const i of frame.textureEmpty){
+          const stack=textureUnder.get(i);if(!stack)continue;
+          const dx=(i%W)*unit,dy=Math.floor(i/W)*unit;
+          for(const id of stack){const t=byId.get(id);if(!t)continue;const sx=dx-t.x*unit,sy=dy-t.y*unit;if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);}
         }
       }
       let count=0;
