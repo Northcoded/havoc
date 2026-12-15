@@ -1276,10 +1276,11 @@ function ENGINE(env) {
         const all = ev[1] < 0, x0 = all ? 0 : Math.max(0, ev[1]), y0 = all ? 0 : Math.max(0, ev[2]), x1 = all ? W : Math.min(W, ev[3]), y1 = all ? H : Math.min(H, ev[4]);
         for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x;
           // everything: every stamped cell and every erased spot; one word: only its untouched cells
-          const go = all ? layer[i] !== 0 : grid[i] === PAGE && pristine[i] === 1;
+          const go = all ? layer[i] !== 0 : layer[i] === 2;
+          // Release the old coverage mask even for damaged ink; preserve free particles.
           if (!go) continue;
           if (grid[i] === PAGE) grid[i] = E;
-          layer[i] = 0; boxOf[i] = 0; pristine[i] = 0; wakeAt(i); }
+          layer[i] = 0; boxOf[i] = 0; pristine[i] = 0; hole[i] = 0; wakeAt(i); }
         break;
       }
       // the page's ledges moved: [x0, x1, y, x0, x1, y, …]; what rested on a ledge that's gone falls
