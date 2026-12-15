@@ -247,7 +247,7 @@
     let CELL = cfg.cell || (innerWidth < 700 ? 3 : 2);
     let W = 0, H = 0, HW = 0, HH = 0, gen = 0, ready = false, busy = false, bufs = null, pending = false, lastFrame = null, lastSent = 0;
     let solidCopy = new Uint8Array(0), comp = null, inputQ = [], lightsBottom = 0, sleeping = false, idleFrames = 0, engineWind = 0.3, port = null;
-    let textureUnder=null;
+    let textureUnder=null, textureStructuralIds=new Set(), textureBackdrop=[0,0,0];
     let textureAtlas=null, textureMask=null, textureCanvas=null, textureOwners=null;
     let host = null, root = null, cv = null, airCv = null, ax = null, raf = 0, flakes = [], down = false, px = 0, py = 0, holdN = 0;
     const S = { tool: FIRE, brush: 6, glow: 1, snowing: false, storm: false, heatView: false, sharp: true, paused: false, snowEverywhere: true,   // no lights in Havoc to settle on (2026-11-24)
@@ -595,7 +595,7 @@
     }
     function sendInit(L, remapFrom) {
       gen++;
-      textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice();
+      textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
       const msg = { t: 'init', materialAware: !!cfg.materialAware, gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
@@ -618,6 +618,11 @@
       mask.clearRect(0,0,textureMask.width,textureMask.height);
       if(frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
       const byId=new Map(textureAtlas.map(t=>[t.id,t]));
+      // Structural source holes must occlude the original DOM even when the low-resolution compositor is transparent.
+      if(frame.textureDamage && textureStructuralIds.size){
+        g.fillStyle='rgb('+textureBackdrop.join(',')+')';
+        for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureStructuralIds.has(textureOwners[i]))g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);
+      }
       // Restore fine surface detail over the coarse scorch pass, clipped to surviving source cells.
       if(!S.heatView && S.sharp){
         const scorch=frame.textureScorch||[];
@@ -636,7 +641,7 @@
         for(const i of frame.textureEmpty){
           const stack=textureUnder.get(i);if(!stack)continue;
           const dx=(i%W)*unit,dy=Math.floor(i/W)*unit;
-          for(const id of stack){const t=byId.get(id);if(!t)continue;const sx=dx-t.x*unit,sy=dy-t.y*unit;if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);revealed++;}
+          for(const id of stack){if(textureStructuralIds.has(id))continue;const t=byId.get(id);if(!t)continue;const sx=dx-t.x*unit,sy=dy-t.y*unit;if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);revealed++;}
         }
       }
       let count=0;
