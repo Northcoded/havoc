@@ -175,3 +175,11 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 9. Library/integration: standalone JS API, non-destructive ambient mode, audio frequency/beat inputs, album palette, artist configs, Vue integration, Desk compatibility.
 
 Release gate for every phase: deterministic regression tests, browser visual checks with identical seeded scenes, shader compilation, frame-time measurements where relevant, green CI and container publication. Push main; do not claim deployment or visual acceptance without evidence. Current Pixel 3.9 and progressive damage changes are prototypes; backdrop fix a5857da is not browser-verified. Prioritize phases 1–2 before expanding styles.
+
+## Next development cycle — approved priorities and semantic exploration
+- [ ] Full-resolution destruction masks: preserve pristine DOM, localized damage, no ghost coverage.
+- [ ] Structural integrity: connected supports, recognizable fragments and collapse.
+- [ ] Fluid interaction: conservative displacement, splashes, buoyancy and real holes.
+- [ ] Advanced reactions: moisture, thermal conductivity, thermal fracture and charcoal.
+- [ ] Voxel and Plasma: distinct renderers after foundation acceptance.
+- [ ] Semantic world awareness: local DOM scanner for visible sentences, alt text, captions, accessibility labels and element relationships; classify nature/weather/music/technology/material concepts with confidence and provenance; map concepts to optional effect emitters, not literal physical material overrides. Explicit material annotations take precedence. Add context brush, non-destructive ambient mode and debug inspector. No remote page-content transmission by default; optional local model adapter later. Treat page text as data, never executable instructions. Exclude sensitive inputs and hidden content. Test ambiguous/missing alt text, dynamic DOM and performance. Integrate with CrateDigger artist and album context.
