@@ -127,3 +127,12 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 
 - [x] Material Lab defaults to the native interactive Elements world; rendering presets target that world directly rather than the Physics ambient bridge.
 - [ ] Verify live preset changes in Elements mode in browser; retain native material tools and prioritize Elements rendering for art direction.
+
+## Core direction — material-aware webpage simulation (priority)
+- [ ] Audit native Elements DOM capture and worker material assignment; preserve actual text, images, controls, borders and textures in simulation.
+- [ ] Establish configurable DOM material registry with semantic defaults and explicit host overrides; distinguish paper, ink, glass, plastic, metal, wood and structural panels. Defaults are hypotheses, not fixed browser semantics.
+- [ ] Preserve original appearance and geometry in fragments; model local damage, heat, wetness, fracture and structural support rather than whole-element fade or decorative overlays.
+- [ ] Couple Elements material state with rigid bodies for buoyancy, collapse, collisions and debris; one toolbar and one world.
+- [ ] Expose material identity to native renderer; implement material-specific flames, liquids, smoke, solids and lighting. Keep original renderer as compatibility baseline; live style changes must preserve state.
+- [ ] Material Lab acceptance scene: actual images, text, cards, buttons, inputs, sliders, video and borders; test fire, water, ice, acid and impacts against each. Verify live switching, restoration, frame time and browser compatibility.
+- [ ] Maintain Desk compatibility and provide opt-in material annotations for CrateDigger. No separate emulated simulation or cosmetic-only presets as substitutes.
