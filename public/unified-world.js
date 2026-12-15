@@ -18,8 +18,9 @@
   let running = false, disposed = false, generation = 0;
   let selected = byId.water, brush = 8, pointer = null, hud = null, status = null, enabledRain = false, enabledSnow = false;
   let mode = 'world', world = null, physics = null;
+  let priorFxHandler = null;
   const originalFX = window.CadenceFX;
-  const relay = (type, data) => window.dispatchEvent(new CustomEvent('havoc:fx', { detail: { type, ...data } }));
+
   const listeners = new Set();
   const update = () => {
     if (!hud) return;
@@ -120,6 +121,23 @@
     document.documentElement.append(hud);
     update();
   }
+  const fxHandler = event => {
+    const d = event.detail || {}, w = world;
+    if (!w?.active) return;
+    if (d.type === 'blast') { w.explode(d.x, d.y, 7); w.spawn(d.x, d.y, w.M.FIRE, 5, 0.5, 15, 40); w.spawn(d.x, d.y + 10, w.M.SAND, 6, 0.4); }
+    else if (d.type === 'melt') { w.spawn(d.x, d.y, w.M.LAVA, 4, 0.75); w.heatAt(d.x, d.y, 800, 2); }
+    else if (d.type === 'fire') { w.spawn(d.x, d.y + 4, w.M.OIL, 4, 0.5); w.spawn(d.x, d.y, w.M.FIRE, 6, 0.65, 30, 80); }
+    else if (d.type === 'acid') w.spawn(d.x, d.y, w.M.ACID, 4, 0.7);
+    else if (d.type === 'hole') w.sink(d.x, d.y, 280, 7);
+    else if (d.type === 'stop') { w.clear(w.M.PIXEL); w.clear(w.M.DRIP); w.unstamp(); }
+    else if (d.type === 'pixels' && d.canvas) {
+      const size = w.cellSize || 3, cw = Math.max(1, Math.round(d.w / size)), ch = Math.max(1, Math.round(d.h / size));
+      try { const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = ch;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(d.canvas, 0, 0, cw, ch);
+        w.pixels(d.left, d.top, cw, ch, ctx.getImageData(0, 0, cw, ch).data, d.x, d.y, d.power || 2.4);
+      } catch { /* Browser denies reading cross-origin pixels: no guessed colors. */ }
+    }
+  };
   const fxAdapter = {
     ...(originalFX || {}),
     world: () => Promise.resolve(world),
@@ -134,6 +152,7 @@
     if (physics?.active) physics.stop();
     if (world?.active) world.stop();
     if (window.CadenceFX === fxAdapter) window.CadenceFX = originalFX;
+    removeEventListener('havoc:fx', fxHandler);
     document.getElementById('havoc-unified-input')?.remove();
     hud?.remove(); hud = null;
     document.documentElement.classList.remove('havoc-open');
@@ -151,6 +170,7 @@
       await world.start();
       if (token !== generation) return;
       window.CadenceFX = fxAdapter;
+      addEventListener('havoc:fx', fxHandler);
       if (!window.Matter) await load('matter.min.js');
       if (!window.__havoc) { window.__havocOpts = { bare: true }; await load('havoc-engine.js'); }
       else window.__havoc.start({ bare: true });
