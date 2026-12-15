@@ -89,3 +89,18 @@ Desk v0.49.19 full CI passed. v0.49.20 pins five byte-identical upstream vendor 
 
 ## Owner workflow override
 Push directly to main for all repositories; no manual PR review. This supersedes earlier PR-based update plans. Desk daily updater now targets main with non-force push and requires HAVOC_UPDATE_TOKEN with contents write permission. Existing CI gates stable deployment. Automated push not yet verified.
+
+## 2026-12-14 — unified world foundation (in progress)
+- [x] Read and inventory complete backlog and standalone repo tree; preserve original solver behavior and Desk legacy host API.
+- [x] Introduced `public/tool-registry.js`: unique material/force/weather identities, 1–9 unified shortcuts, exactly one routing target per tool. Legacy toolbar mappings still exist for Desk/debug compatibility.
+- [x] Added `public/unified-world.js` and changed standalone laboratory launch to show one toolbar. The world starts an ambient Ember & Frost layer and bare Matter.js rigid bodies in the same session, with one pointer dispatcher for new tools. The ambient layer is also the Physics→Elements effects target.
+- [x] Added additive `selectTool`, `applyTool` and `pointerSurface` APIs to rigid engine. **This changes `public/vendor/havoc-engine.js`**; Desk lockfile hashes must be consciously updated after its independent regression gates. No automatic Desk promotion.
+- [x] Added registry regression tests and included them in the npm test script.
+- [ ] Verify new test workflow completion and browser smoke test (open, paint, blast, toggle rain, Esc, resize, reopen, reduced-motion, mobile). Do not claim green until confirmed.
+- [ ] Complete rigid Grab input routing: current standalone overlay keeps the Matter pointer surface hidden from input; select Grab is a placeholder, not yet interactive. Preserve legacy grab via Desk. Fix in a subsequent tested pass.
+- [ ] Audit and correct material blend, two-way collisions/forces/heat, rigid-object water displacement, buoyancy and liquid contact with cards. Existing effects are one-way plus existing probe/stamp interactions; this is **not** full two-way solver coupling.
+- [ ] Assess restart, stale worker requests, oil/water/snow and material conservation with realistic browser scenarios. Ensure no double-spawn and predictable teardown.
+- [ ] Verify Wizard handoff in standalone; legacy wizard remains separate, not yet a coupled world.
+- [ ] Run Desk compatibility validation against pinned assets before updating lockfile; avoid promoting untested source changes.
+
+Implementation priorities remain: preserve realistic reactions first, one intuitive toolbar, spatially correct interactions, beautiful localized light, stable 60fps where feasible, measured profiling before ambitious optimizations. Do not mark the overarching Physics+Elements milestone complete until browser and Desk parity gates pass.
