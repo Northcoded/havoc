@@ -45,10 +45,12 @@ function ENGINE(env) {
     }
   }
   let moisture = null;
+  let textureSource = null;
   function set(x, y, m, l) {
     const i = y * W + x;
     const o = owner[i];
     if (moisture) moisture[i]=0;
+    if(textureSource) textureSource[i]=-1;
     if(opts.materialAware && layer[i]===1 && grid[i]===PAGE && m!==PAGE) hole[i]=1;
     if (o) { const e = els[o]; if (e) e.lost++; owner[i] = 0; }
     grid[i] = m; life[i] = l || 0; shade[i] = (R() * 256) | 0; stamp[i] = tick; pristine[i] = 0;
@@ -63,6 +65,7 @@ function ENGINE(env) {
     t = colR[i]; colR[i] = colR[j]; colR[j] = t;
     t = colG[i]; colG[i] = colG[j]; colG[j] = t;
     t = colB[i]; colB[i] = colB[j]; colB[j] = t;
+    if(textureSource){t=textureSource[i];textureSource[i]=textureSource[j];textureSource[j]=t;}
     if(moisture){t=moisture[i];moisture[i]=moisture[j];moisture[j]=t;}
     stamp[i] = stamp[j] = tick;
     pristine[i] = pristine[j] = 0;
@@ -1072,11 +1075,12 @@ function ENGINE(env) {
     const n = cells.length, cx = sx / n, cy = sy / n;
     const s = { x: cx, y: cy, vx: (R() - 0.5) * 0.3, vy: 0, a: 0, va: n < 25000 ? (R() - 0.5) * 0.012 : 0, n, depth, material, bounces: 0,
       dx: new Float32Array(n), dy: new Float32Array(n), cr: new Uint8Array(n), cg: new Uint8Array(n), cb: new Uint8Array(n), cl: new Uint8Array(n), cm: new Uint8Array(n), edge: null, maxR: 0 };
+    if(textureSource) s.uv=new Int32Array(n).fill(-1);
     const seen = new Set(cells);
     const edge = [];
     for (let k = 0; k < n; k++) {
       const i = cells[k], x = i % W, y = (i / W) | 0;
-      s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i];
+      s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i]; if(s.uv){s.uv[k]=textureSource[i];textureSource[i]=-1;}
       s.maxR = Math.max(s.maxR, Math.hypot(s.dx[k], s.dy[k]));
       if (x === 0 || x === W - 1 || !seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
       if(opts.materialAware && (layer[i]===1 || layer[i]===2 && boxGone[boxOf[i]]))hole[i]=1;
@@ -1174,10 +1178,11 @@ function ENGINE(env) {
       const cx = sx / m, cy = sy / m;
       const p = { x: cx, y: cy - 0.5, vx: s.vx + sign * nx * (0.4 + R() * 0.4), vy: -impact * 0.25, a: 0, va: m < 25000 ? sign * (0.01 + R() * 0.015) : 0, n: m, depth: s.depth + 1, material: s.material, bounces: 0,
         dx: new Float32Array(m), dy: new Float32Array(m), cr: new Uint8Array(m), cg: new Uint8Array(m), cb: new Uint8Array(m), cl: new Uint8Array(m), cm: new Uint8Array(m), edge: null, maxR: 0 };
+      if(s.uv)p.uv=new Int32Array(m).fill(-1);
       const key = new Set(); const pos = [];
       for (let q = 0; q < m; q++) {
         const k = grp[q];
-        p.dx[q] = wxs[q] - cx; p.dy[q] = wys[q] - cy; p.cr[q] = s.cr[k]; p.cg[q] = s.cg[k]; p.cb[q] = s.cb[k]; p.cl[q] = s.cl[k]; p.cm[q] = s.cm[k];
+        p.dx[q] = wxs[q] - cx; p.dy[q] = wys[q] - cy; p.cr[q] = s.cr[k]; p.cg[q] = s.cg[k]; p.cb[q] = s.cb[k]; p.cl[q] = s.cl[k]; p.cm[q] = s.cm[k]; if(p.uv)p.uv[q]=s.uv[k];
         p.maxR = Math.max(p.maxR, Math.hypot(p.dx[q], p.dy[q]));
         const kx = Math.round(p.dx[q]), ky = Math.round(p.dy[q]); pos.push([kx, ky]); key.add(kx + ',' + ky);
       }
@@ -1200,6 +1205,7 @@ function ENGINE(env) {
       const i = y * W + x, t = grid[i];
       if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && t===SNOW)) continue;
       if(opts.materialAware && (fluid[t]||t===SNOW)) { let dest=-1; for(let d=1;d<=4&&dest<0;d++){for(const [dx,dy] of [[-d,0],[d,0],[0,-d],[0,d]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===E){dest=ny*W+nx;break;}}} if(dest<0)continue;swap(i,dest); }
+      if(textureSource)textureSource[i]=s.uv?.[k]??-1;
       grid[i] = s.cm[k]; life[i] = s.cl[k]; colR[i] = s.cr[k]; colG[i] = s.cg[k]; colB[i] = s.cb[k]; shade[i] = (R() * 256) | 0;
       owner[i] = id < 65536 ? id : 0; pristine[i] = 0; stamp[i] = tick; wakeAt(i);
       if (owner[i]) e.cells.push(i);
@@ -1636,8 +1642,8 @@ function ENGINE(env) {
     opts.materialAware = !!msg.materialAware; gen = msg.gen; W = msg.W; H = msg.H; N = W * H;
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
     boxCol = msg.boxCol; bodyBg = msg.bodyBg;
-    life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N);
-    for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) pristine[i] = 1; }
+    life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N); textureSource = opts.materialAware ? new Int32Array(N).fill(-1) : null;
+    for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } }
     initGrid = grid.slice();
     els = [null];
     for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox, material: e.material || 'legacy' });
