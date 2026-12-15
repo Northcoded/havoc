@@ -84,12 +84,17 @@ function ENGINE(env) {
   const heatTo = (x, y, target, rate) => { const b = (y >> 2) * HW + (x >> 2); T[b] += (target - T[b]) * rate; };
   const windSide = () => R() < 0.5 + Math.max(-0.42, Math.min(0.42, wind * 0.3)) ? 1 : -1;
 
+  const PAGE_PROPERTIES = { legacy:[1,1], paper:[1.4,1.2], ink:[1.7,1.4], glass:[0.08,0.12], plastic:[0.65,0.8], metal:[0.025,0.08], wood:[0.55,0.65], panel:[0.75,0.8], stone:[0.015,0.05] };
   function heat(j, t, k) {
     if (t === POWDER) { explode(j % W, (j / W) | 0, 4); return; }
     if (t === PIXEL) { if (k >= 3 && R() < 0.5) { grid[j] = DRIP; life[j] = rr(90, 220); wakeAt(j); return; } if (R() < 0.01 * k) setI(j, EMBER, rr(30, 90)); else char(j, 5 * k); return; }
     if (t === PLANT) { if (R() < 0.08 * k) setI(j, EMBER, rr(25, 60)); return; }
     const c = life[j] / 255;
-    if (t === PAGE) { if (R() < (0.012 + c * 0.14) * k) setI(j, EMBER, rr(40, 110)); else char(j, 4 * k); }
+    if (t === PAGE) {
+      const material = els[owner[j]]?.material || 'legacy', p = PAGE_PROPERTIES[material] || PAGE_PROPERTIES.legacy;
+      if (material === 'plastic' && life[j] > 110 && R() < 0.04*k) { setI(j, DRIP, rr(90,220)); return; }
+      if (R() < (0.012 + c * 0.14) * k * p[0]) setI(j, EMBER, rr(40, 110)); else char(j, 4 * k * p[1]);
+    }
     else { if (R() < (0.006 + c * 0.06) * k) setI(j, EMBER, rr(140, 250)); else char(j, 2 * k); }
   }
   function melt(j, a) { life[j] = Math.min(255, life[j] + a); if (life[j] >= 200 && R() < 0.3) set(j % W, (j / W) | 0, GLASS, 255); }
@@ -824,7 +829,7 @@ function ENGINE(env) {
         const i = y * W + x, m = grid[i];
         if (m === PAGE || m === WOOD) {
           if (R() < (t - 160) / 400) { char(i, 1 + (((t - 160) * 0.02) | 0)); pristine[i] = 0; wakeAt(i); }
-          if (t > (m === PAGE ? 330 : 380) && R() < 0.01) set(x, y, EMBER, m === PAGE ? rr(40, 110) : rr(140, 250));
+          if (t > (m === PAGE ? 330 : 380) && R() < 0.01) { if (m === PAGE && els[owner[i]]?.material && els[owner[i]].material !== 'legacy') heat(i, PAGE, 2); else set(x, y, EMBER, m === PAGE ? rr(40, 110) : rr(140, 250)); }
         } else if (m === PLANT && t > 220 && R() < 0.05) set(x, y, EMBER, rr(20, 50));
       }
     }
@@ -1580,7 +1585,7 @@ function ENGINE(env) {
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) pristine[i] = 1; }
     initGrid = grid.slice();
     els = [null];
-    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox });
+    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox, material: e.material || 'legacy' });
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
     for (let id = 1; id < els.length; id++) els[id].total = els[id].cells.length;
     boxGone = new Uint8Array(els.length + 1);
