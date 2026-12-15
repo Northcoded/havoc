@@ -376,7 +376,7 @@
         if (bgc[3] < 0.02 && !sides.some(s => s.w && s.c[3] > 0.08)) continue;
         if (!seen(el)) continue;
         const b = cellBox(r, clipOf(el.parentElement)); if (b.x1 <= b.x0 || b.y1 <= b.y0) continue;
-        const id = newEl(0.2, true, materialOf(el, /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? 'glass' : el.tagName === 'BUTTON' ? 'plastic' : 'panel')); idOf.set(el, id);
+        const id = newEl(0.2, true, materialOf(el, /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? 'glass' : el.tagName === 'BUTTON' ? 'plastic' : 'panel')); idOf.set(el, id); if(cfg.materialAware && el.hasAttribute('data-havoc-structure')) {els[id-1].structure=el.dataset.havocStructure;els[id-1].anchor=el.hasAttribute('data-havoc-anchor');}
         if(cfg.materialAware){
           const w=b.rx1-b.rx0,h=b.ry1-b.ry0;
           if(w>0&&h>0&&w*h<=W*H){
