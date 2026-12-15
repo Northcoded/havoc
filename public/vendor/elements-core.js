@@ -1024,7 +1024,12 @@ function ENGINE(env) {
     }
     for (const c of cells) mark[c] = 0;
     if (comps.length < 2) return;
-    comps.sort((a, b) => b.length - a.length);
+    if(opts.materialAware && e.isBox){
+      // Keep the component connected to the original lower support, not simply the largest piece.
+      const bottom=e.supportY ?? cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);
+      const support=a=>a.reduce((n,c)=>n+(((c/W)|0)>=bottom-1?1:0),0);
+      comps.sort((a,b)=>support(b)-support(a)||b.length-a.length);
+    }else comps.sort((a, b) => b.length - a.length);
     e.cells = comps[0];
     for (let k = 1; k < comps.length; k++) {
       const comp = comps[k];
@@ -1073,7 +1078,7 @@ function ENGINE(env) {
       s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i];
       s.maxR = Math.max(s.maxR, Math.hypot(s.dx[k], s.dy[k]));
       if (x === 0 || x === W - 1 || !seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
-      if(opts.materialAware && layer[i]===1)hole[i]=1;
+      if(opts.materialAware && (layer[i]===1 || layer[i]===2 && boxGone[boxOf[i]]))hole[i]=1;
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
@@ -1088,7 +1093,7 @@ function ENGINE(env) {
       if (py >= H || px < 0 || px >= W) return true;
       if (py < 0) continue;
       const t = grid[py * W + px];
-      if (t !== E && !gas[t] && !fluid[t]) return true;
+      if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && t===SNOW)) return true;
     }
     return false;
   }
@@ -1622,7 +1627,7 @@ function ENGINE(env) {
     els = [null];
     for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox, material: e.material || 'legacy' });
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
-    for (let id = 1; id < els.length; id++) els[id].total = els[id].cells.length;
+    for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);
     HW = Math.ceil(W / HB); HH = Math.ceil(H / HB); const HN = HW * HH;
     T = new Float32Array(HN).fill(-3); T2 = new Float32Array(HN);
