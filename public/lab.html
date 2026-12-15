@@ -4,7 +4,7 @@ body{background:#171a17;color:#e5e7dc;font:16px system-ui;margin:0}main{max-widt
 <script src="havoc-context.js"></script><script src="havoc-director.js"></script><script src="havoc.js"></script><script>
 const stage=document.querySelector('#stage'),select=document.querySelector('#experiment'),out=document.querySelector('#readout');
 const experiments={
- support:['Load-bearing structure','Remove the central support; observe whether the beam falls.','<div data-havoc-material="wood" style="left:20%;top:24%;width:60%;height:12%;background:#b17b4c">BEAM / LOAD</div><div data-havoc-material="wood" style="left:46%;top:36%;width:8%;height:48%;background:#b17b4c"></div>'],
+ support:['Load-bearing structure','Remove the central support; observe whether the beam falls.','<div data-havoc-material="wood" data-havoc-structure="beam" style="left:20%;top:24%;width:60%;height:12%;background:#b17b4c">BEAM / LOAD</div><div data-havoc-material="wood" data-havoc-structure="beam" data-havoc-anchor style="left:46%;top:36%;width:8%;height:48%;background:#b17b4c"></div>'],
  glass:['Glass fracture','Apply heat to the glass; observe fracture and debris.','<div data-havoc-material="glass" style="left:25%;top:20%;width:50%;height:55%;background:#81aab5;border:3px solid #d1e9ee">GLASS</div>'],
  float:['Floating objects','Generate water below wood and metal; compare movement.','<div data-havoc-material="wood" style="left:25%;top:20%;width:20%;height:10%;background:#b17b4c">WOOD</div><div data-havoc-material="metal" style="left:55%;top:20%;width:20%;height:10%;background:#909997">METAL</div>'],
  ice:['Melting ice','Seed ice, then apply warmth. Compare ice and water counts.',''],
