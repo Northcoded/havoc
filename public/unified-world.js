@@ -18,7 +18,6 @@
   let running = false, disposed = false, generation = 0;
   let selected = byId.water, brush = 8, pointer = null, hud = null, status = null, enabledRain = false, enabledSnow = false;
   let mode = 'world', world = null, physics = null;
-  let priorFxHandler = null;
   const originalFX = window.CadenceFX;
 
   const listeners = new Set();
@@ -47,8 +46,7 @@
     if (t.route === 'cells') { if (move && (t.action === 'strike' || t.action === 'firework')) return; paint(t, x, y, ox, oy); }
     else if (t.route === 'rigid' && !move) {
       if (t.rigid === 'blast') physics?.blast(x, y);
-      else if (t.rigid === 'zerog' || t.rigid === 'quake') physics?.selectTool?.(t.rigid);
-      else if (physics?.selectTool) physics.selectTool(t.rigid);
+      else if (physics?.applyTool) physics.applyTool(t.rigid, x, y);
     }
   }
   function select(id) {
