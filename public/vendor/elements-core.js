@@ -46,6 +46,7 @@ function ENGINE(env) {
   }
   let moisture = null;
   let textureSource = null;
+  let buriedLayers=new Map(), exposedLayers=new Map();
   function set(x, y, m, l) {
     const i = y * W + x;
     const o = owner[i];
@@ -54,6 +55,12 @@ function ENGINE(env) {
     if(opts.materialAware && layer[i]===1 && grid[i]===PAGE && m!==PAGE) hole[i]=1;
     if (o) { const e = els[o]; if (e) e.lost++; owner[i] = 0; }
     grid[i] = m; life[i] = l || 0; shade[i] = (R() * 256) | 0; stamp[i] = tick; pristine[i] = 0;
+    if(opts.materialAware && m===E && o && buriedLayers.has(i)){
+      const stack=buriedLayers.get(i), below=stack.pop();
+      if(!stack.length)buriedLayers.delete(i);
+      const e=els[below[0]];
+      if(e){grid[i]=PAGE;owner[i]=below[0];colR[i]=below[1];colG[i]=below[2];colB[i]=below[3];life[i]=0;e.cells.push(i);e.total++;exposedLayers.set(i,below[0]);}
+    }else if(m!==PAGE)exposedLayers.delete(i);
     wakeAt(i);
   }
   const setI = (j, m, l) => set(j % W, (j / W) | 0, m, l);
@@ -1717,6 +1724,7 @@ function ENGINE(env) {
     boxCol = msg.boxCol; bodyBg = msg.bodyBg;
     life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N); textureSource = opts.materialAware ? new Int32Array(N).fill(-1) : null;
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } }
+    buriedLayers=new Map(msg.buriedLayers||[]);exposedLayers=new Map();
     initGrid = grid.slice();
     els = [null];
     for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, material: e.material || 'legacy' });
@@ -1841,7 +1849,7 @@ function ENGINE(env) {
     if(opts.materialAware && textureSource) for(let i=0;i<N;i++) if(grid[i]===PAGE && textureSource[i]===i && life[i]>=64) textureScorch.push(i,life[i]);
     const textureSettled = [];
     if(textureSource) for(let i=0;i<N;i++) if(grid[i]===PAGE && textureSource[i]>=0 && textureSource[i]!==i) textureSettled.push(i,textureSource[i],life[i]);
-    const out = { t: 'frame', textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { t: 'frame', exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }
