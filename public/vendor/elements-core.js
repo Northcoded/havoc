@@ -1691,7 +1691,7 @@ function ENGINE(env) {
   function frame(msg) {
     holoShift = (gen * 0.6 + (opts.tilt || 0) * 48) | 0;   // Cadence: holo drifts with time and tilt
     const b = msg.bufs;
-    if (msg.gen !== gen || b.buf.byteLength !== N * 4) { env.post({ t: 'frame', gen: msg.gen, stale: true, bufs: b }, [b.buf, b.lbuf, b.ov, b.heat, b.solid]); return; }
+    if (msg.gen !== gen || b.buf.byteLength !== N * 4) { env.post({ t: 'frame', gen: msg.gen, stale: true, bufs: b }, [b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]); return; }
     buf = new Uint32Array(b.buf); lbuf = new Uint32Array(b.lbuf); ovb = new Uint32Array(b.ov); heatb = new Uint32Array(b.heat); solid = new Uint8Array(b.solid);
     view = msg.view; events = [];
     if (msg.input) for (const ev of msg.input) handleInput(ev);
@@ -1708,11 +1708,12 @@ function ENGINE(env) {
     const t1 = performance.now();
     fc++;
     updateBulbs(); render();
+    if (b.material) new Uint8Array(b.material).set(grid);
     const t2 = performance.now();
     stepMs = stepMs * 0.9 + (t1 - t0) * 0.1; renderMs = renderMs * 0.9 + (t2 - t1) * 0.1;
     let aw = 0; for (let c = 0; c < awake.length; c++) aw += awake[c];
     const out = { t: 'frame', gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
-    env.post(out, [b.buf, b.lbuf, b.ov, b.heat, b.solid]);
+    env.post(out, [b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }
 
