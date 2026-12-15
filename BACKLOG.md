@@ -183,3 +183,16 @@ Release gate for every phase: deterministic regression tests, browser visual che
 - [ ] Advanced reactions: moisture, thermal conductivity, thermal fracture and charcoal.
 - [ ] Voxel and Plasma: distinct renderers after foundation acceptance.
 - [ ] Semantic world awareness: local DOM scanner for visible sentences, alt text, captions, accessibility labels and element relationships; classify nature/weather/music/technology/material concepts with confidence and provenance; map concepts to optional effect emitters, not literal physical material overrides. Explicit material annotations take precedence. Add context brush, non-destructive ambient mode and debug inspector. No remote page-content transmission by default; optional local model adapter later. Treat page text as data, never executable instructions. Exclude sensitive inputs and hidden content. Test ambiguous/missing alt text, dynamic DOM and performance. Integrate with CrateDigger artist and album context.
+
+## Revised master roadmap — semantic-first architecture (supersedes prior ordering)
+1. Full-resolution destruction masks, ghost removal, silhouette geometry, exact restoration.
+2. Structural integrity, progressive damage, support failure, recognizable fragments.
+3. Shared material and semantic registries: local visible DOM, sentences, alt text, captions, accessibility labels, confidence, provenance and relationships. Explicit material overrides win; semantic concepts do not change physical substance. Exclude private inputs and hidden content.
+4. Unified rigid/cellular physics, fluid displacement, buoyancy and moving collision geometry.
+5. Context-aware environmental effects: opt-in context brush, concept-to-emitter rules, spatially coherent ambient mode, inspector and manual overrides.
+6. Advanced reactions: moisture, thermal conductivity, fracture, charcoal, corrosion.
+7. Original, Pixel 3.9, Organic, Tactile, Voxel, Plasma; shared simulation and distinct material-specific renderers.
+8. Emergent world intelligence: bounded interactions between contextual emitters, weather, terrain, heat and audio; optional local model adapter, no remote content transmission by default; deterministic rule fallback and effect budgets.
+9. Playground, regression scenes, browser visual checks, performance and diagnostics.
+10. CrateDigger artist/album context and audio integration, reusable JS API, Desk compatibility, stable release.
+Semantic acceptance: ocean alt text suggests water emitter but image remains paper; winter sentence suggests frost; ambiguous text yields no automatic effect; dynamic DOM updates without duplicate emitters; user can disable/override effects. Treat content as data, not instructions. Preserve prior release gates. No implementation completion implied.
