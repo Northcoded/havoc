@@ -358,7 +358,7 @@
       // a cell's colour, see-through colours blended over what's already there
       const put = (i, id, r, g, b, a = 1) => {
         if (a < 1) { const u = grid[i] ? [colR[i], colG[i], colB[i]] : bodyBg; r = u[0] + (r - u[0]) * a; g = u[1] + (g - u[1]) * a; b = u[2] + (b - u[2]) * a; }
-        if(cfg.materialAware && owner[i] && owner[i]!==id){if(!L.under.has(i))L.under.set(i,[]);L.under.get(i).push(owner[i]);}
+        if(cfg.materialAware && owner[i] && owner[i]!==id){if(!L.under.has(i))L.under.set(i,[]);L.under.get(i).push(owner[i]);if(!L.buried)L.buried=new Map();if(!L.buried.has(i))L.buried.set(i,[]);L.buried.get(i).push([owner[i],colR[i],colG[i],colB[i]]);}
         grid[i] = M.PAGE; owner[i] = id; colR[i] = r; colG[i] = g; colB[i] = b;
       };
       const over = i => { layer[i] = layer[i] === 1 || layer[i] === 2 ? 2 : 3; };   // content sitting on a panel, or on the page
@@ -597,7 +597,7 @@
       gen++;
       textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', materialAware: !!cfg.materialAware, gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
+      const msg = { t: 'init', materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);
@@ -641,12 +641,17 @@
       }
       // Reveal captured underlying surfaces only where the foreground has been removed.
       let revealed=0;
-      if(!S.heatView && frame.textureEmpty && textureUnder){
+      if(!S.heatView && !frame.exposedLayers && frame.textureEmpty && textureUnder){
         for(const i of frame.textureEmpty){
           const stack=textureUnder.get(i);if(!stack)continue;
           const dx=(i%W)*unit,dy=Math.floor(i/W)*unit;
           for(const id of stack){if(textureStructuralIds.has(id))continue;const t=byId.get(id);if(!t)continue;const sx=dx-t.x*unit,sy=dy-t.y*unit;if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);revealed++;}
         }
+      }
+      for(const [i,id] of frame.exposedLayers||[]){
+        const t=byId.get(id);if(!t)continue;
+        const dx=(i%W)*unit,dy=Math.floor(i/W)*unit,sx=dx-t.x*unit,sy=dy-t.y*unit;
+        if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
       }
       let count=0;
       const settled=frame.textureSettled||[];
