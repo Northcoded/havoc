@@ -631,11 +631,12 @@
         }
       }
       // Reveal captured underlying surfaces only where the foreground has been removed.
+      let revealed=0;
       if(!S.heatView && frame.textureEmpty && textureUnder){
         for(const i of frame.textureEmpty){
           const stack=textureUnder.get(i);if(!stack)continue;
           const dx=(i%W)*unit,dy=Math.floor(i/W)*unit;
-          for(const id of stack){const t=byId.get(id);if(!t)continue;const sx=dx-t.x*unit,sy=dy-t.y*unit;if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);}
+          for(const id of stack){const t=byId.get(id);if(!t)continue;const sx=dx-t.x*unit,sy=dy-t.y*unit;if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);revealed++;}
         }
       }
       let count=0;
@@ -657,7 +658,7 @@
           if(s.life[k]){g.fillStyle='rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';g.fillRect((s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);}count++;
         }g.restore();
       }
-      api.textureStats={captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
+      api.textureStats={overlapCells:textureUnder?.size||0,revealedCells:revealed,emptyCells:frame.textureEmpty?.length||0,captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
     }
     function onEngine(msg) {
       if (msg.t === 'frame') {
