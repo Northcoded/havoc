@@ -136,3 +136,12 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [ ] Expose material identity to native renderer; implement material-specific flames, liquids, smoke, solids and lighting. Keep original renderer as compatibility baseline; live style changes must preserve state.
 - [ ] Material Lab acceptance scene: actual images, text, cards, buttons, inputs, sliders, video and borders; test fire, water, ice, acid and impacts against each. Verify live switching, restoration, frame time and browser compatibility.
 - [ ] Maintain Desk compatibility and provide opt-in material annotations for CrateDigger. No separate emulated simulation or cosmetic-only presets as substitutes.
+
+### Material-aware implementation pass
+- [x] Opt-in DOM semantic classification, explicit data-havoc-material overrides, native control capture and video frame sampling.
+- [x] Initial worker combustion coefficients and plastic drip conversion; bounded water sampling for native textured fragments.
+- [x] Enable experiment in Material Lab only; add annotated samples and controls.
+- [ ] Verify capture and combustion in browser and deterministic tests; fractional char accumulation, all damage paths, fragment material retention, video/CORS limitations, native control fidelity.
+- [ ] Complete two-way fluid displacement and Matter.js coupling; current buoyancy is approximate native fragment drag only.
+- [ ] Material-ID rendering channel and per-material shading; existing shader styles are not sufficient.
+- [ ] Profile frame time, verify CI and Desk parity, update vendor integrity metadata if required.
