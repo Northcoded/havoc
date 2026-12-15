@@ -112,3 +112,8 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [ ] Add optional host-provided audio analysis (frequency bands, RMS, beat envelope) and artwork palette inputs; no audio playback ownership.
 - [ ] Support artist-specific effect presets, scoped containers, transparent compositing, reduced motion, pause/resume, disposal and performance budgets.
 - [ ] Prototype CrateDigger integration after unified-world stability and Desk compatibility gates; avoid duplicating simulation code in consumer repositories.
+
+## Visual identity — Pixels 2.0
+- [x] Add standalone visual comparison prototype at `/visual-lab.html`: six renderers, shared procedural particles, scene controls and local preference.
+- [ ] Browser and performance verification; compare actual engine material rendering rather than procedural demo particles.
+- [ ] Choose visual direction with user before implementing shared production renderer; preserve Desk compatibility.
