@@ -44,9 +44,12 @@ function ENGINE(env) {
       for (let dx = -1; dx <= 1; dx++) { const c = cx + dx; if (c >= 0 && c < CW) { awake[row + c] = 1; awakeNext[row + c] = 1; } }
     }
   }
+  let moisture = null;
   function set(x, y, m, l) {
     const i = y * W + x;
     const o = owner[i];
+    if (moisture) moisture[i]=0;
+    if(opts.materialAware && layer[i]===1 && grid[i]===PAGE && m!==PAGE) hole[i]=1;
     if (o) { const e = els[o]; if (e) e.lost++; owner[i] = 0; }
     grid[i] = m; life[i] = l || 0; shade[i] = (R() * 256) | 0; stamp[i] = tick; pristine[i] = 0;
     wakeAt(i);
@@ -60,6 +63,7 @@ function ENGINE(env) {
     t = colR[i]; colR[i] = colR[j]; colR[j] = t;
     t = colG[i]; colG[i] = colG[j]; colG[j] = t;
     t = colB[i]; colB[i] = colB[j]; colB[j] = t;
+    if(moisture){t=moisture[i];moisture[i]=moisture[j];moisture[j]=t;}
     stamp[i] = stamp[j] = tick;
     pristine[i] = pristine[j] = 0;
     wakeAt(i);
@@ -95,7 +99,8 @@ function ENGINE(env) {
       if (opts.materialAware) {
         const x=j%W,y=(j/W)|0;
         let wet=0; for(const [dx,dy] of N8){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===WATER)wet++;}
-        if(wet){heatTo(x,y,100,0.08*wet);k*=1/(1+wet*2);if(k<0.5)return;}
+        if(wet) moisture[j]=Math.min(255,moisture[j]+wet*12);
+        if(moisture[j]){heatTo(x,y,100,0.04);k*=1/(1+moisture[j]/32);moisture[j]=Math.max(0,moisture[j]-1);if(k<0.5)return;}
         if(material==='metal'||material==='stone')return;
         // Accumulate visible scorch before allowing a cell to disintegrate.
         char(j, Math.max(1, Math.round(1.5 * k * p[1])));
@@ -126,7 +131,7 @@ function ENGINE(env) {
   function drop(x, y, vx, vy) { return spark(x + 0.5, y + 0.5, vx, vy, [92, 150, 235], 240, 6); }
   function splashAt(i, x, y, v) {
     if (R() > 0.4 || (opts.materialAware && R() > 0.25)) return;
-    const k = Math.min(1, (v - 6) / 18), n = 1 + ((k * 3) | 0);
+    const k = Math.min(1, (v - 6) / 18), n = opts.materialAware ? 1 : 1 + ((k * 3) | 0);
     grid[i] = E; life[i] = 0; wakeAt(i);
     drop(x, y - 1, (R() - 0.5) * 1.4, -(0.6 + k * 1.6 + R() * 0.6));
     for (let c = 0; c < n; c++) {   // a little of the surface goes up too
@@ -996,7 +1001,7 @@ function ENGINE(env) {
       const e = els[id]; if (!e || e.total === 0) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
-      if (e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
+      if ((!opts.materialAware || e.isBox || e.material!=='ink') && e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
     }
   }
   function splitOff(id) {
@@ -1611,7 +1616,7 @@ function ENGINE(env) {
     opts.materialAware = !!msg.materialAware; gen = msg.gen; W = msg.W; H = msg.H; N = W * H;
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
     boxCol = msg.boxCol; bodyBg = msg.bodyBg;
-    life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N);
+    life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N);
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) pristine[i] = 1; }
     initGrid = grid.slice();
     els = [null];
