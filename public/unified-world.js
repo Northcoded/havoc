@@ -172,7 +172,7 @@
       if (!window.Matter) await load('matter.min.js');
       if (!window.__havoc) { window.__havocOpts = { bare: true }; await load('havoc-engine.js'); }
       else window.__havoc.start({ bare: true });
-      if (token !== generation) return;
+      if (token !== generation) { window.__havoc?.stop(); return; }
       physics = window.__havoc;
       // Existing physics stencil/stamps and material forces feed this same world.
       applyWeather();
