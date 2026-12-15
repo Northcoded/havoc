@@ -1754,7 +1754,7 @@ function ENGINE(env) {
     const counts = {};
     for (let i = 0; i < N; i++) counts[grid[i]] = (counts[grid[i]] || 0) + 1;
     let aw = 0; for (const v of awake) aw += v;
-    return { W, H, counts, awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
+    return { W, H, counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
   }
 
   // ---------- frame ----------
