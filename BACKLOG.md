@@ -221,3 +221,11 @@ Semantic acceptance: ocean alt text suggests water emitter but image remains pap
 - Implemented: source-cell provenance through rigid fragments, image and word captures at device resolution, moving and settled texture rendering, laboratory diagnostics.
 - Outstanding: apply independent damage masks to original DOM layers; sub-cell damage geometry; panel/control capture; correct alpha and occlusion with overlapping layers; preserve texture orientation after settling and remapping; bound memory and frame payloads; browser acceptance and RX580 profiling.
 - Do not mark the full-resolution destruction milestone complete until these gates pass.
+
+
+## Unified Physics + Elements impact benchmark (queued)
+- Preserve existing gun impact visuals, branching cracks, shockwaves and typography; connect impact events to material damage, momentum, heat and fluid displacement in a shared world.
+- Replace decorative glass cracks with physical fracture boundaries; material-specific responses for wood, metal, paper, ice, water and snow.
+- Eventually remove mode switch in favor of one toolbar; preserve legacy Desk API.
+- Before integration: fix opaque source-footprint masking over active fluids/fire, rotated texture holes, fragment churn and laboratory boundary isolation.
+- Preserve approved Pixel 3.9 fire appearance. Each implementation pass must include exact manual test steps, expected results, regression risks and verified build status.
