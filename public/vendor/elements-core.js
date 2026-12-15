@@ -1554,7 +1554,7 @@ function ENGINE(env) {
   function render() {
     const relight = (fc & 1) === 0;
     if (relight) { sweepLight(); spR.fill(0); spG.fill(0); spB.fill(0); }
-    for (let c = 0; c < CW * CH; c++) rendered[c] = awake[c] || ((c + fc) & 3) === 0 ? 1 : 0;
+    for (let c = 0; c < CW * CH; c++) rendered[c] = (opts.materialAware && sprites.length>0) || awake[c] || ((c + fc) & 3) === 0 ? 1 : 0;
     depthA.fill(0); liqA.fill(0);
     const sharp = opts.sharp, bgR = bodyBg[0], bgG = bodyBg[1], bgB = bodyBg[2];
     for (let y = 0; y < H; y++) {
