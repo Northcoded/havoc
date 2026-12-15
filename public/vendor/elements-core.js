@@ -1265,6 +1265,7 @@ function ENGINE(env) {
           const i = y * W + x; if (grid[i] !== E && grid[i] !== SURF) continue;
           // the whole word box is page, so a burn eats clean through (soft letter edges included); blank cells carry the background colour
           const ink = px[k * 4 + 3] >= 40, bc = boxCol[base + bi];
+          if (!ink) continue; // Transparent glyph cells must not become solid page material.
           grid[i] = PAGE; life[i] = 0; pristine[i] = 1; owner[i] = 0; colR[i] = ink ? px[k * 4] : bc[0]; colG[i] = ink ? px[k * 4 + 1] : bc[1]; colB[i] = ink ? px[k * 4 + 2] : bc[2];
           layer[i] = 2; boxOf[i] = base + bgIdx[k];
         }
