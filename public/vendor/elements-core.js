@@ -999,9 +999,31 @@ function ENGINE(env) {
   }
 
   // ---------- page pieces: break loose, tumble, bounce, crack, and settle ----------
+  function checkStructures(){
+    if(!opts.materialAware || !els.some(e=>e&&e.structure))return;
+    const groups=new Map();
+    for(let id=1;id<els.length;id++){const e=els[id];if(!e||!e.structure)continue; if(!groups.has(e.structure))groups.set(e.structure,[]);groups.get(e.structure).push(id);}
+    for(const ids of groups.values()){
+      if(!ids.some(id=>els[id].lost!==els[id].structureChecked))continue;
+      const cells=new Set(), anchors=new Set();
+      for(const id of ids){const e=els[id];e.structureChecked=e.lost;
+        for(const i of e.cells){if(grid[i]!==PAGE||owner[i]!==id)continue;cells.add(i);if(e.anchor&&Math.floor(i/W)>=e.supportY-1)anchors.add(i);}
+        for(const child of e.children){const ce=els[child];if(ce)for(const i of ce.cells)if(grid[i]===PAGE&&owner[i]===child)cells.add(i);}
+      }
+      const neighbors=i=>[i%W>0?i-1:-1,i%W<W-1?i+1:-1,i-W,i+W];
+      const supported=[...anchors];for(const i of supported)cells.delete(i);
+      for(let q=0;q<supported.length;q++)for(const j of neighbors(supported[q]))if(cells.delete(j))supported.push(j);
+      while(cells.size){const first=cells.values().next().value,part=[first];cells.delete(first);
+        for(let q=0;q<part.length;q++)for(const j of neighbors(part[q]))if(cells.delete(j))part.push(j);
+        for(const i of part){const e=els[owner[i]];if(e)e.lost++;hole[i]=1;}
+        makeSprite(part,0,els[ids[0]].material);
+      }
+    }
+  }
   function checkReleases() {
+    checkStructures();
     for (let id = 1; id < els.length; id++) {
-      const e = els[id]; if (!e || e.total === 0) continue;
+      const e = els[id]; if (!e || e.total === 0 || e.structure) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
       if ((!opts.materialAware || e.isBox || e.material!=='ink') && e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
@@ -1646,7 +1668,7 @@ function ENGINE(env) {
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } }
     initGrid = grid.slice();
     els = [null];
-    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox, material: e.material || 'legacy' });
+    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, material: e.material || 'legacy' });
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
     for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);
