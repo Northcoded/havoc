@@ -475,6 +475,11 @@
         tx.fillText(text, r.left - x0 * CELL, r.top - y0 * CELL + asc);
         const d = tx.getImageData(0, 0, tc.width, tc.height).data;
         const id = newEl(0.12, false, materialOf(el, 'ink')), par = boxAbove(el); if (par) els[par - 1].children.push(id);
+        if(cfg.materialAware){
+          const hi=document.createElement('canvas');hi.width=Math.ceil(cw*CELL*DPR);hi.height=Math.ceil(ch*CELL*DPR);
+          const hx=hi.getContext('2d');hx.scale(DPR,DPR);hx.font=tx.font;hx.fillStyle=cs.color;if('letterSpacing' in hx)hx.letterSpacing=tx.letterSpacing;hx.fillText(text,r.left-x0*CELL,r.top-y0*CELL+asc);
+          L.textures.push({id,canvas:hi,x:x0,y:y0,w:cw,h:ch});
+        }
         const cx0 = Math.max(0, Math.floor(clip.l / CELL)), cx1 = Math.min(W, Math.ceil(clip.r / CELL)), cy0 = Math.max(0, Math.floor(clip.t / CELL)), cy1 = Math.min(H, Math.ceil(clip.b / CELL));
         for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
           const gx = x0 + cx, gy = y0 + cy; if (gx < cx0 || gx >= cx1 || gy < cy0 || gy >= cy1) continue;
@@ -600,6 +605,14 @@
       if(frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
       const byId=new Map(textureAtlas.map(t=>[t.id,t]));
       let count=0;
+      const settled=frame.textureSettled||[];
+      for(let k=0;k<settled.length;k+=3){
+        const dest=settled[k],i=settled[k+1],t=byId.get(textureOwners[i]);if(!t)continue;
+        const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit,dx=(dest%W)*unit,dy=Math.floor(dest/W)*unit;
+        if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
+        g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+        if(settled[k+2]){g.fillStyle='rgba(20,10,5,'+Math.min(.95,settled[k+2]/255)+')';g.fillRect(dx,dy,unit,unit);}
+      }
       for(const s of frame.textureFragments||[]){
         g.save();g.translate((s.x+.5)*unit,(s.y+.5)*unit);g.rotate(s.a);
         for(let k=0;k<s.uv.length;k++){
