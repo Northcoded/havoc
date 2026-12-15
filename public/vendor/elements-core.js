@@ -1004,9 +1004,10 @@ function ENGINE(env) {
     const groups=new Map();
     for(let id=1;id<els.length;id++){const e=els[id];if(!e||!e.structure)continue; if(!groups.has(e.structure))groups.set(e.structure,[]);groups.get(e.structure).push(id);}
     for(const ids of groups.values()){
-      if(!ids.some(id=>els[id].lost!==els[id].structureChecked))continue;
+      // Check actual occupancy as well as accounting: direct grid mutations must not hide a severed support.
+      if(!ids.some(id=>{const e=els[id];return e.lost!==e.structureChecked || e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)!==e.structureRemaining;}))continue;
       const cells=new Set(), anchors=new Set();
-      for(const id of ids){const e=els[id];e.structureChecked=e.lost;
+      for(const id of ids){const e=els[id];e.structureChecked=e.lost;e.structureRemaining=e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0);
         for(const i of e.cells){if(grid[i]!==PAGE||owner[i]!==id)continue;cells.add(i);if(e.anchor&&Math.floor(i/W)>=e.supportY-1)anchors.add(i);}
         for(const child of e.children){const ce=els[child];if(ce)for(const i of ce.cells)if(grid[i]===PAGE&&owner[i]===child)cells.add(i);}
       }
