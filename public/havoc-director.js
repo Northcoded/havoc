@@ -13,7 +13,7 @@ if(!e.element.isConnected||r.bottom<0||r.top>innerHeight||r.right<0||r.left>inne
 if(Math.random()>intensity*e.confidence*(name==='FIRE'?.12:1))return;
 const id=world.M[name],g=generation;pending=true;
 try{const n=await world.count({left:0,top:0,right:innerWidth,bottom:innerHeight},id);if(stopped||g!==generation||!world.active||!Number.isFinite(n))return;pop[name]=n;const cap=Math.max(1,Math.floor(innerWidth*innerHeight/(world.CELL||4)**2*(name==='FIRE'?.0003:.012)*intensity));if(n>=cap)return;
-const x=Math.max(3,Math.min(innerWidth-3,r.left+r.width*(.2+Math.random()*.6))),y=Math.max(3,Math.min(innerHeight-3,name==='FIRE'?r.bottom+4:r.top-8));world.spawn(x,y,id,1,.25,5,12);budget++;
+const x=Math.max(3,Math.min(innerWidth-3,r.left+r.width*(name==='WATER'?.5:.2+Math.random()*.6))),y=Math.max(3,Math.min(innerHeight-3,name==='FIRE'||name==='WATER'?r.bottom+4:r.top-8));world.spawn(x,y,id,name==='WATER'?0:1,name==='WATER'?1:.25,5,12);budget++;
 }catch(e){console.warn('Havoc director count failed',e)}finally{pending=false;}}
 function stop(){stopped=true;generation++;clearInterval(timer);}
 refresh();last=Date.now();timer=setInterval(tick,650);
