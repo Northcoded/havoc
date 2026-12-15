@@ -86,7 +86,7 @@
         col = col * (1.0 - oa) + ov.rgb * oa; a = a + oa * (1.0 - a);
         vec3 bl = textureLod(uLight, vUv, 1.0).rgb * 0.55 + textureLod(uLight, vUv, 2.0).rgb * 0.8
                 + textureLod(uLight, vUv, 3.0).rgb * 1.6 + textureLod(uLight, vUv, 4.0).rgb * 0.5;
-        col += bl * uGlow * (uStyle > 3.5 ? 0.22 : 1.0);                                      // glow, added on top
+        col += bl * uGlow * (uStyle > 3.5 ? 0.12 : 1.0);                                      // glow, added on top
         // light (2026-11-24): fire, lava and embers cast a wide warm light on the page around them (about 200px),
         // tinting the words and cards it reaches; it flickers with the flames because it's built from them
         vec3 wide = vec3(0.0); vec2 st = (uStyle > 0.5 ? 7.0 : 22.0) / uSize;        // a soft 5x5 blur of a coarse level: no blocky edges
