@@ -170,6 +170,7 @@
       window.CadenceFX = fxAdapter;
       addEventListener('havoc:fx', fxHandler);
       if (!window.Matter) await load('matter.min.js');
+      if (token !== generation) return;
       if (!window.__havoc) { window.__havocOpts = { bare: true }; await load('havoc-engine.js'); }
       else window.__havoc.start({ bare: true });
       if (token !== generation) { window.__havoc?.stop(); return; }
