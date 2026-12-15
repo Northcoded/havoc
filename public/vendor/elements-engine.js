@@ -343,7 +343,7 @@
       // the backdrop: the page's own background colour
       const pick = el => { const c = parseColor(getComputedStyle(el).backgroundColor); return c[3] > 0.5 ? c : null; };
       let found = null; for (let e = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5); e && !found; e = e.parentElement) found = pick(e);
-      const bodyBg = (found || pick(document.body) || pick(document.documentElement) || [255, 255, 255]).slice(0, 3);
+      const bodyBg = (cfg.materialAware ? (pick(document.body) || pick(document.documentElement) || found || [255,255,255]) : (found || pick(document.body) || pick(document.documentElement) || [255,255,255])).slice(0,3);
       const L = { W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
       if (AMBIENT) return L;
       const materialOf = (el, fallback) => {
