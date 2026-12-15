@@ -205,3 +205,13 @@ Semantic acceptance: ocean alt text suggests water emitter but image remains pap
 - [ ] Preserve full-resolution page textures and localized destruction masks; never smooth intact text.
 - [ ] Add side-by-side Pixel 3.9 / Organic playground scenes, visual regressions and RX580 frame-time benchmarks.
 - [ ] Schedule after core destruction, collision and fluid stability gates; retain Voxel and Plasma roadmap.
+
+## Destruction 2.0 acceptance laboratory
+- [x] Add standalone lab route and sandbox navigation, six selectable native-engine experiments, reset and live whole-world stats (implementation committed; browser verification pending).
+- [ ] Add per-object support connectivity and fragment position metrics; assert beam release after support removal.
+- [ ] Add thermal fracture, buoyancy and ice mass assertions with deterministic fixtures.
+- [ ] Independent visual layer: capture source textures at device resolution with correct object-fit, clipping and stacking.
+- [ ] Independent damage mask: retain source coverage separately from collision cells; composite localized damage without ghost text.
+- [ ] High-resolution rigid fragments: carry source UV and per-fragment coverage through split, rotation, settling and re-fracture.
+- [ ] Compare intact and damaged screenshots in layered photo experiment; measure edge error and frame time.
+- [ ] Verify all six experiments in deployed browser, CI and RX580 performance before marking complete.
