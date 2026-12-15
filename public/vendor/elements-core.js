@@ -1073,13 +1073,13 @@ function ENGINE(env) {
         for(const i of part){
           const x=i%W;sum+=x;
           const j=i+W,t=grid[j];
-          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW)){
+          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW&&t!==SURF)){
             min=Math.min(min,x);max=Math.max(max,x);
           }
         }
         const cx=sum/part.length;
         if(cx>=min-1.5&&cx<=max+1.5){for(const i of part)kept.push(i);continue;}
-        const s=makeSprite(part,0,e.material);s.vx=0;
+        const s=makeSprite(part,0,e.material);s.bodyIdentity=e.bodyIdentity||id;s.vx=0;
         s.va=min===Infinity?0:Math.max(-.025,Math.min(.025,(cx-(min+max)/2)*.001));
       }
       if(!kept.length)els[id]=null;
@@ -1326,8 +1326,26 @@ function ENGINE(env) {
     els.push({ cells: [], total: 0, lost: 0, children: [], thresh: 0.35, isBox: false, material: s.material || 'legacy' });
     const id = els.length - 1;
     const e = els[id];
-    for (let k = 0; k < s.n; k++) {
-      const x = Math.round(s.x + c * s.dx[k] - sn * s.dy[k]), y = Math.round(s.y + sn * s.dx[k] + c * s.dy[k]);
+    let samples=null;
+    if(opts.materialAware && s.n>0){
+      // Inverse sample the rotated footprint instead of rounding forward into duplicate cells.
+      const ox=s.dx[0],oy=s.dy[0],lookup=new Map();
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      for(let k=0;k<s.n;k++){
+        lookup.set(Math.round(s.dx[k]-ox)+','+Math.round(s.dy[k]-oy),k);
+        const x=s.x+c*s.dx[k]-sn*s.dy[k],y=s.y+sn*s.dx[k]+c*s.dy[k];
+        minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+      }
+      samples=[];
+      for(let y=Math.max(0,Math.floor(minY));y<=Math.min(H-1,Math.ceil(maxY));y++)for(let x=Math.max(0,Math.floor(minX));x<=Math.min(W-1,Math.ceil(maxX));x++){
+        const u=c*(x-s.x)+sn*(y-s.y),v=-sn*(x-s.x)+c*(y-s.y);
+        const k=lookup.get(Math.round(u-ox)+','+Math.round(v-oy));
+        if(k!==undefined&&Math.abs(u-s.dx[k])<=.72&&Math.abs(v-s.dy[k])<=.72)samples.push([k,x,y]);
+      }
+    }
+    for (let q = 0; q < (samples?samples.length:s.n); q++) {
+      const k=samples?samples[q][0]:q;
+      const x = samples?samples[q][1]:Math.round(s.x + c * s.dx[k] - sn * s.dy[k]), y = samples?samples[q][2]:Math.round(s.y + sn * s.dx[k] + c * s.dy[k]);
       if (x < 0 || x >= W || y < 0 || y >= H) continue;
       const i = y * W + x, t = grid[i];
       if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && t===SNOW)) continue;
@@ -1338,7 +1356,7 @@ function ENGINE(env) {
       if (owner[i]) e.cells.push(i);
     }
     e.total = e.cells.length;
-    if(opts.materialAware){e.dynamicBody=true;e.settledAt=fc;e.supportY=e.cells.reduce((y,i)=>Math.max(y,Math.floor(i/W)),-1);}
+    if(opts.materialAware){e.dynamicBody=true;e.bodyIdentity=s.bodyIdentity||id;e.settledAt=fc;e.supportY=e.cells.reduce((y,i)=>Math.max(y,Math.floor(i/W)),-1);}
     if (e.total === 0 || id >= 65536) els[id] = null;
     events.push(['land', s.n]);
   }
