@@ -1424,6 +1424,20 @@
     restore = []; touched = new Map(); letters = []; images = []; bodyMap.clear(); cards = []; loose = []; dentBoxes = null;
   }
   H.start = start; H.stop = stop;
+  // Standalone one-world adapter: the legacy toolbar stays available to Desk.
+  // The host supplies the only input dispatcher when the rigid engine is bare.
+  H.selectTool = id => { if (TOOLS.some(t => t.id === id)) pick(id); };
+  H.applyTool = (id, x, y) => {
+    if (!H.active) return;
+    if (id === 'grab') return; // interactive grabbing uses Matter mouse constraints
+    if (id === 'blast') return blast(x, y);
+    if (TOOLS.some(t => t.id === id)) {
+      if (id === 'rain' || id === 'zerog' || id === 'quake') return pick(id);
+      tool = id;
+      return act(x, y);
+    }
+  };
+  H.pointerSurface = () => hit;
   H.blast = (x, y) => { if (H.active) blast(x, y); };
   H.toolList = () => TOOLS.map(t => ({ key: t.key, name: t.name, id: t.id, color: t.color }));   // for the phone controller (havoc.js)
   H.tools = () => ({ bombs: bombs.length, vents: vents.length, words: letters.filter(o => o.alive).length, panes: panes.length, shards: shards.length });   // tests
