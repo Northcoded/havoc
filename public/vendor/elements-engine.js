@@ -68,9 +68,26 @@
           float left=floor(texture(uMaterial,vUv-vec2(d.x,0)).r*255.0+0.5);
           float grain=fract(sin(dot(floor(vUv*uSize),vec2(12.9898,78.233)))*43758.5453);
           if(m==1.0||m==7.0||m==11.0||m==13.0){ b.rgb*=0.72+grain*0.38; if(above!=m)b.rgb+=0.10; if(left!=m)b.rgb*=0.84; }
-          else if(m==2.0||m==19.0||m==8.0){ b.rgb*=0.86+grain*0.14; if(above!=m)b.rgb=mix(b.rgb,vec3(0.78,0.94,1.0),0.30); }
+          else if(m==2.0||m==19.0||m==8.0){
+            float below=floor(texture(uMaterial,vUv+vec2(0,d.y)).r*255.0+0.5);
+            float right=floor(texture(uMaterial,vUv+vec2(d.x,0)).r*255.0+0.5);
+            float ripple=0.5+0.5*sin(vUv.x*uSize.x*0.21+vUv.y*uSize.y*0.37);
+            b.rgb*=0.88+0.08*grain+0.04*ripple;
+            if(above!=m)b.rgb=mix(b.rgb,vec3(0.78,0.94,1.0),0.36);
+            if(below!=m)b.rgb*=0.83;
+            if(left!=m||right!=m)b.rgb=mix(b.rgb,vec3(0.55,0.76,0.85),0.12);
+          }
           else if(m==4.0||m==9.0||m==10.0){ b.rgb *= vec3(0.88,0.58+0.30*grain,0.48+0.40*grain); b.rgb *= 0.62+0.38*grain; }
-          else if(m==3.0||m==15.0){ if(above!=m||left!=m)b.rgb=mix(b.rgb,vec3(0.85,0.97,1.0),0.35); }
+          else if(m==3.0||m==15.0){
+            float facet=step(0.83,fract((floor(vUv.x*uSize.x)+floor(vUv.y*uSize.y)*0.47)/9.0));
+            b.rgb=mix(b.rgb,vec3(0.75,0.90,0.98),facet*(m==3.0?0.14:0.06));
+            if(above!=m||left!=m)b.rgb=mix(b.rgb,vec3(0.85,0.97,1.0),0.35);
+          }
+          else if(m==5.0){
+            float fibre=fract(sin(floor(vUv.y*uSize.y)*17.13)*4375.1);
+            b.rgb*=0.85+0.18*fibre+0.07*grain;
+            if(above!=m)b.rgb*=1.12;
+          }
         } else if (uStyle > 2.5) {
           // Rounded granular coverage, preserving dense contiguous surfaces.
           float n=texture(uBase,vUv+vec2(1.0/uSize.x,0.0)).a;
