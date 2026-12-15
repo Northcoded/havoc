@@ -1017,7 +1017,9 @@ function ENGINE(env) {
       while(cells.size){const first=cells.values().next().value,part=[first];cells.delete(first);
         for(let q=0;q<part.length;q++)for(const j of neighbors(part[q]))if(cells.delete(j))part.push(j);
         for(const i of part){const e=els[owner[i]];if(e)e.lost++;hole[i]=1;}
-        makeSprite(part,0,els[ids[0]].material);
+        const s=makeSprite(part,0,els[ids[0]].material);
+        // Start with pure gravity: random rotation of a wide beam can collide with its former support before it has moved a single cell.
+        s.vx=0;s.va=0;
       }
     }
   }
