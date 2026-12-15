@@ -125,7 +125,7 @@ function ENGINE(env) {
   let fv = null;
   function drop(x, y, vx, vy) { return spark(x + 0.5, y + 0.5, vx, vy, [92, 150, 235], 240, 6); }
   function splashAt(i, x, y, v) {
-    if (R() > 0.4) return;
+    if (R() > 0.4 || (opts.materialAware && R() > 0.25)) return;
     const k = Math.min(1, (v - 6) / 18), n = 1 + ((k * 3) | 0);
     grid[i] = E; life[i] = 0; wakeAt(i);
     drop(x, y - 1, (R() - 0.5) * 1.4, -(0.6 + k * 1.6 + R() * 0.6));
@@ -146,7 +146,7 @@ function ENGINE(env) {
   }
   function liquid(i, x, y, m, spread) {
     if (fall(i, m, x, y + 1)) { if (m === WATER && fv) { const j = i + W; if (grid[j] === WATER) { fv[j] = fv[i] < 250 ? fv[i] + 1 : 250; fv[i] = 0; } } return; }
-    if (m === WATER && fv && fv[i]) { const v = fv[i]; fv[i] = 0; if (v > 7) { splashAt(i, x, y, v); if (grid[i] !== WATER) return; } }
+    if (m === WATER && fv && fv[i]) { const v = fv[i]; fv[i] = 0; if (v > (opts.materialAware ? 24 : 7)) { splashAt(i, x, y, v); if (grid[i] !== WATER) return; } }
     // tilted: water on top climbs toward the low side, so the surface leans and the pool piles up there
     const tl = opts.tilt || 0;
     if (Math.abs(tl) > 0.15 && y > 0 && grid[i - W] === E && R() < (Math.abs(tl) - 0.1) * 0.6) {
@@ -996,7 +996,7 @@ function ENGINE(env) {
       const e = els[id]; if (!e || e.total === 0) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
-      if (e.total > (opts.materialAware ? 240 : 1500) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
+      if (e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
     }
   }
   function splitOff(id) {
