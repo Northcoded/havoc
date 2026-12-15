@@ -1035,7 +1035,7 @@ function ENGINE(env) {
         }
       }
       for (const c of comp) owner[c] = 0;
-      makeSprite(comp, 0);
+      makeSprite(comp, 0, e.material);
       events.push(['crack']);
     }
   }
@@ -1047,14 +1047,15 @@ function ENGINE(env) {
       els[cid] = null; boxGone[cid] = 1;
     }
     const cells = e.cells.filter(c => owner[c] === id);
+    if (cells.length) makeSprite(cells, 0, e.material);
     els[id] = null; boxGone[id] = 1;
-    if (cells.length) makeSprite(cells, 0);
+    if (opts.materialAware && e.isBox) for(let i=0;i<N;i++) if(boxOf[i]===id) {hole[i]=1;wakeAt(i);}
   }
-  function makeSprite(cells, depth) {
+  function makeSprite(cells, depth, material = 'legacy') {
     let sx = 0, sy = 0;
     for (const i of cells) { sx += i % W; sy += (i / W) | 0; }
     const n = cells.length, cx = sx / n, cy = sy / n;
-    const s = { x: cx, y: cy, vx: (R() - 0.5) * 0.3, vy: 0, a: 0, va: n < 25000 ? (R() - 0.5) * 0.012 : 0, n, depth, bounces: 0,
+    const s = { x: cx, y: cy, vx: (R() - 0.5) * 0.3, vy: 0, a: 0, va: n < 25000 ? (R() - 0.5) * 0.012 : 0, n, depth, material, bounces: 0,
       dx: new Float32Array(n), dy: new Float32Array(n), cr: new Uint8Array(n), cg: new Uint8Array(n), cb: new Uint8Array(n), cl: new Uint8Array(n), cm: new Uint8Array(n), edge: null, maxR: 0 };
     const seen = new Set(cells);
     const edge = [];
@@ -1096,7 +1097,8 @@ function ENGINE(env) {
         }
       }
       const immersion = wet / Math.max(1,samples);
-      s.vy = Math.min(s.vy + 0.18 - immersion*0.24, 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12;
+      const density = ({wood:0.65,paper:0.8,ink:1.1,plastic:0.95,glass:2.5,metal:7.8,stone:2.7,panel:0.85})[s.material] || 1;
+      s.vy = Math.min(s.vy + 0.18 - immersion*0.24/(opts.materialAware ? density : 1), 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(s.vy), Math.abs(s.vx), Math.abs(s.va) * s.maxR)));
       let alive = true;
       for (let st = 0; st < steps; st++) {
@@ -1105,7 +1107,7 @@ function ENGINE(env) {
         if (Math.abs(na) > 0.35) { na = Math.sign(na) * 0.35; s.va = 0; }
         if (spriteHits(s, nx, ny, na)) {
           const impact = s.vy;
-          if (impact > 2.6 && s.n > 80 && s.depth < 2 && crack(s, impact, next)) { alive = false; break; }
+          if (impact > (opts.materialAware ? ({glass:1.5,metal:5.5,wood:3.5,paper:4,stone:4.5})[s.material] || 2.6 : 2.6) && s.n > 80 && s.depth < 2 && crack(s, impact, next)) { alive = false; break; }
           if (impact > 1.1 && s.bounces < 2) {
             s.vy = -impact * 0.3; s.vx += (R() - 0.5) * 0.6; if (s.n < 25000) s.va += (R() - 0.5) * 0.02; s.bounces++;
             crumble(s, 0.01);
@@ -1140,7 +1142,7 @@ function ENGINE(env) {
       const wxs = new Float32Array(m), wys = new Float32Array(m);
       for (let q = 0; q < m; q++) { const [wx, wy] = worldOf(s, grp[q]); wxs[q] = wx; wys[q] = wy; sx += wx; sy += wy; }
       const cx = sx / m, cy = sy / m;
-      const p = { x: cx, y: cy - 0.5, vx: s.vx + sign * nx * (0.4 + R() * 0.4), vy: -impact * 0.25, a: 0, va: m < 25000 ? sign * (0.01 + R() * 0.015) : 0, n: m, depth: s.depth + 1, bounces: 0,
+      const p = { x: cx, y: cy - 0.5, vx: s.vx + sign * nx * (0.4 + R() * 0.4), vy: -impact * 0.25, a: 0, va: m < 25000 ? sign * (0.01 + R() * 0.015) : 0, n: m, depth: s.depth + 1, material: s.material, bounces: 0,
         dx: new Float32Array(m), dy: new Float32Array(m), cr: new Uint8Array(m), cg: new Uint8Array(m), cb: new Uint8Array(m), cl: new Uint8Array(m), cm: new Uint8Array(m), edge: null, maxR: 0 };
       const key = new Set(); const pos = [];
       for (let q = 0; q < m; q++) {
@@ -1159,7 +1161,7 @@ function ENGINE(env) {
   }
   function settle(s) {   // turn back into page cells where it landed; a new piece that can break loose again
     const c = Math.cos(s.a), sn = Math.sin(s.a);
-    els.push({ cells: [], total: 0, lost: 0, children: [], thresh: 0.35, isBox: false });
+    els.push({ cells: [], total: 0, lost: 0, children: [], thresh: 0.35, isBox: false, material: s.material || 'legacy' });
     const id = els.length - 1;
     const e = els[id];
     for (let k = 0; k < s.n; k++) {
@@ -1188,7 +1190,7 @@ function ENGINE(env) {
       if (cur === WIRE || cur === BULB || cur === SURF) continue;
       if (tool === E) { if (cur !== E) set(x, y, E); continue; }
       if (tool === FIRE) {
-        if (cur === WOOD || cur === PAGE) { if (R() < 0.5) set(x, y, EMBER, cur === PAGE ? rr(40, 110) : rr(140, 250)); }
+        if (cur === WOOD || cur === PAGE) { if (opts.materialAware && cur === PAGE) { heat(i,PAGE,3); heatTo(x,y,420,0.12); wakeAt(i); } else if (R() < 0.5) set(x, y, EMBER, cur === PAGE ? rr(40, 110) : rr(140, 250)); }
         else if (cur === OIL) set(x, y, FIRE, rr(30, 60));
         else if (cur === E && R() < 0.3) set(x, y, FIRE, rr(20, 45));
         continue;
