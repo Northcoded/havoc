@@ -388,7 +388,7 @@
             hx.beginPath();hx.roundRect(x,y,rect.width,rect.height,Math.max(0,parseFloat(cs.borderTopLeftRadius)||0));hx.clip();
             hx.fillStyle=cs.backgroundColor;hx.fillRect(x,y,rect.width,rect.height);
             for(const [side,xx,yy,ww,hh] of [['Top',x,y,rect.width,parseFloat(cs.borderTopWidth)||0],['Bottom',x,y+rect.height-(parseFloat(cs.borderBottomWidth)||0),rect.width,parseFloat(cs.borderBottomWidth)||0],['Left',x,y,parseFloat(cs.borderLeftWidth)||0,rect.height],['Right',x+rect.width-(parseFloat(cs.borderRightWidth)||0),y,parseFloat(cs.borderRightWidth)||0,rect.height]]){hx.fillStyle=cs['border'+side+'Color'];hx.fillRect(xx,yy,ww,hh);}
-            L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h});
+            L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h,sourceRect:[rect.left,rect.top,rect.width,rect.height]});
           }
         }
         const rad = Math.round(parseFloat(cs.borderTopLeftRadius) / CELL) || 0;
@@ -621,6 +621,10 @@
       // Structural source holes must occlude the original DOM even when the low-resolution compositor is transparent.
       if(frame.textureDamage && textureStructuralIds.size){
         g.fillStyle='rgb('+textureBackdrop.join(',')+')';
+        const surviving=new Set();
+        for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]!==1&&textureStructuralIds.has(textureOwners[i]))surviving.add(textureOwners[i]);
+        // Cover the exact CSS footprint, including sub-cell edges omitted by rasterization.
+        for(const t of textureAtlas)if(t.sourceRect&&textureStructuralIds.has(t.id)&&!surviving.has(t.id)){const [x,y,w,h]=t.sourceRect;g.fillRect(Math.floor(x*DPR),Math.floor(y*DPR),Math.ceil((x+w)*DPR)-Math.floor(x*DPR),Math.ceil((y+h)*DPR)-Math.floor(y*DPR));}
         for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureStructuralIds.has(textureOwners[i]))g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);
       }
       // Restore fine surface detail over the coarse scorch pass, clipped to surviving source cells.
