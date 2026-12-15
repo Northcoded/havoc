@@ -1076,7 +1076,19 @@ function ENGINE(env) {
   function updateSprites() {
     const next = [];
     for (const s of sprites) {
-      s.vy = Math.min(s.vy + 0.18, 6); s.vx *= 0.995;
+      // Sample the fragment boundary rather than scanning every textured cell.
+      let wet = 0, samples = 0;
+      if (opts.materialAware) {
+        const stride = Math.max(1, Math.ceil(s.edge.length / 32));
+        const co = Math.cos(s.a), si = Math.sin(s.a);
+        for(let q=0;q<s.edge.length;q+=stride){
+          const k=s.edge[q], x=Math.round(s.x+co*s.dx[k]-si*s.dy[k]), y=Math.round(s.y+si*s.dx[k]+co*s.dy[k]);
+          if(x<0||x>=W||y<0||y>=H)continue;
+          samples++; if(grid[y*W+x]===WATER)wet++;
+        }
+      }
+      const immersion = wet / Math.max(1,samples);
+      s.vy = Math.min(s.vy + 0.18 - immersion*0.24, 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(s.vy), Math.abs(s.vx), Math.abs(s.va) * s.maxR)));
       let alive = true;
       for (let st = 0; st < steps; st++) {
