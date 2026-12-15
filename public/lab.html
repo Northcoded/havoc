@@ -21,9 +21,9 @@ if(k==='support')world.clearAt(x,r.top+r.height*.55,r.width*.05);
 if(k==='glass')world.heatAt(x,y,700,3);
 if(k==='float')for(let j=0;j<9;j++)world.spawn(r.left+r.width*(.2+j*.07),r.top+r.height*.65,M.WATER,8,1);
 if(k==='ice'){world.spawn(x,y,M.ICE,10,1);setTimeout(()=>{if(token===epoch)world.melt(x,y,80)},1500)}
-if(k==='photo')world.heatAt(x,y,500,2);
+if(k==='photo'){world.clearAt(x,y,Math.max(12,r.width*.04));world.heatAt(x,y,500,2);}
 if(k==='context')director=HavocDirector.start(world,{mode:'living',intensity:.5});
-const start=performance.now();let pending=false;timer=setInterval(async()=>{if(pending||token!==epoch||!world?.active)return;pending=true;try{const s=await world.stats_();if(token!==epoch||!s)return;out.textContent=['Elapsed: '+((performance.now()-start)/1000).toFixed(1)+' s','Page cells: '+(s.counts[M.PAGE]||0)+' (initial '+(initial?.counts[M.PAGE]||0)+')','Rigid fragments: '+s.sprites+' | Released entries: '+s.released,'Water: '+(s.counts[M.WATER]||0)+' | Ice: '+(s.counts[M.ICE]||0)+' | Snow: '+(s.counts[M.SNOW]||0),'Simulation: '+Number(s.stepMs).toFixed(2)+' ms | Render: '+Number(s.renderMs).toFixed(2)+' ms'].join('\n')}finally{pending=false}},500);
+const start=performance.now();let pending=false;timer=setInterval(async()=>{if(pending||token!==epoch||!world?.active)return;pending=true;try{const s=await world.stats_();if(token!==epoch||!s)return;out.textContent=['Elapsed: '+((performance.now()-start)/1000).toFixed(1)+' s','Page cells: '+(s.counts[M.PAGE]||0)+' (initial '+(initial?.counts[M.PAGE]||0)+')','Rigid fragments: '+s.sprites+' | Released entries: '+s.released,'Water: '+(s.counts[M.WATER]||0)+' | Ice: '+(s.counts[M.ICE]||0)+' | Snow: '+(s.counts[M.SNOW]||0),'Texture captures: '+(world.textureStats?.captures??0)+' | Textured fragment cells: '+(world.textureStats?.fragmentCells??0),'Damage mask: '+(world.textureStats?.maskWidth??0)+' × '+(world.textureStats?.maskHeight??0),'Simulation: '+Number(s.stepMs).toFixed(2)+' ms | Render: '+Number(s.renderMs).toFixed(2)+' ms'].join('\n')}finally{pending=false}},500);
 }catch(e){out.textContent=String(e)}finally{busy=false}};
 reset();
 </script></html>
