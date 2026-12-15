@@ -105,3 +105,10 @@ Push directly to main for all repositories; no manual PR review. This supersedes
 - [ ] Run Desk compatibility validation against pinned assets before updating lockfile; avoid promoting untested source changes.
 
 Implementation priorities remain: preserve realistic reactions first, one intuitive toolbar, spatially correct interactions, beautiful localized light, stable 60fps where feasible, measured profiling before ambitious optimizations. Do not mark the overarching Physics+Elements milestone complete until browser and Desk parity gates pass.
+
+## Future host integration — CrateDigger
+- [ ] Define a versioned, host-independent effects API shared by Havoc Lab, Desk and CrateDigger; retain Desk legacy adapters.
+- [ ] Support independently loadable ambient effects without starting rigid-body physics or capturing host input.
+- [ ] Add optional host-provided audio analysis (frequency bands, RMS, beat envelope) and artwork palette inputs; no audio playback ownership.
+- [ ] Support artist-specific effect presets, scoped containers, transparent compositing, reduced motion, pause/resume, disposal and performance budgets.
+- [ ] Prototype CrateDigger integration after unified-world stability and Desk compatibility gates; avoid duplicating simulation code in consumer repositories.
