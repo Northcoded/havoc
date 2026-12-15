@@ -158,4 +158,7 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [ ] Voxel: dimensional faces, directional lighting, occlusion, depth and physical debris.
 - [ ] Plasma: material-specific emissive energy, electrical arcs, luminous fluid and smoke, particle trails and music-reactive parameters.
 - [ ] Compare identical seeded scenes; reject global-filter-only variants. Browser screenshots and frame-time measurements required before claiming visual parity.
-- Other proposed renderer families are out of scope.
+- [ ] Pixel 2.0: crisp pixel textures, rich lighting, sharp material boundaries and detailed combustion edges; Noita-inspired.
+- [ ] Organic: continuous liquid surfaces, turbulent flames, soft smoke, surface tension and droplets without an obvious grid.
+- [ ] Tactile: dimensional materials, granular sand, reflective glass, textured debris and molten surfaces with depth.
+- Ink & Pigment, Thermal, Claymation and Prismatic remain out of scope.
