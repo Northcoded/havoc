@@ -69,7 +69,7 @@
           float grain=fract(sin(dot(floor(vUv*uSize),vec2(12.9898,78.233)))*43758.5453);
           if(m==1.0||m==7.0||m==11.0||m==13.0){ b.rgb*=0.72+grain*0.38; if(above!=m)b.rgb+=0.10; if(left!=m)b.rgb*=0.84; }
           else if(m==2.0||m==19.0||m==8.0){ b.rgb*=0.86+grain*0.14; if(above!=m)b.rgb=mix(b.rgb,vec3(0.78,0.94,1.0),0.48); }
-          else if(m==4.0||m==9.0||m==10.0){ b.rgb=pow(max(b.rgb,vec3(0.0)),vec3(0.78,0.92,1.12)); }
+          else if(m==4.0||m==9.0||m==10.0){ b.rgb *= vec3(0.88,0.58+0.30*grain,0.48+0.40*grain); b.rgb *= 0.70+0.30*grain; }
           else if(m==3.0||m==15.0){ if(above!=m||left!=m)b.rgb=mix(b.rgb,vec3(0.85,0.97,1.0),0.35); }
         } else if (uStyle > 2.5) {
           // Rounded granular coverage, preserving dense contiguous surfaces.
@@ -86,14 +86,14 @@
         col = col * (1.0 - oa) + ov.rgb * oa; a = a + oa * (1.0 - a);
         vec3 bl = textureLod(uLight, vUv, 1.0).rgb * 0.55 + textureLod(uLight, vUv, 2.0).rgb * 0.8
                 + textureLod(uLight, vUv, 3.0).rgb * 1.6 + textureLod(uLight, vUv, 4.0).rgb * 0.5;
-        col += bl * uGlow;                                      // glow, added on top
+        col += bl * uGlow * (uStyle > 3.5 ? 0.22 : 1.0);                                      // glow, added on top
         // light (2026-11-24): fire, lava and embers cast a wide warm light on the page around them (about 200px),
         // tinting the words and cards it reaches; it flickers with the flames because it's built from them
         vec3 wide = vec3(0.0); vec2 st = (uStyle > 0.5 ? 7.0 : 22.0) / uSize;        // a soft 5x5 blur of a coarse level: no blocky edges
         for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float w = 1.0 / (1.0 + float(i * i + j * j)); wide += textureLod(uLight, vUv + vec2(float(i), float(j)) * st, 4.0).rgb * w; }
-        wide *= uStyle > 0.5 ? 0.12 : 0.55;
+        wide *= uStyle > 3.5 ? 0.035 : (uStyle > 0.5 ? 0.12 : 0.55);
         float wl = max(wide.r, max(wide.g, wide.b));
-        float la = clamp(sqrt(wl) * 1.3 - 0.04, 0.0, uStyle > 0.5 ? 0.16 : 0.5) * min(1.0, 0.5 + uGlow) * uLit;
+        float la = clamp(sqrt(wl) * 1.3 - 0.04, 0.0, uStyle > 3.5 ? 0.07 : (uStyle > 0.5 ? 0.16 : 0.5)) * min(1.0, 0.5 + uGlow) * uLit;
         vec3 lc = mix(wide / max(wl, 0.001), vec3(1.0, 0.72, 0.36), 0.6);
         col = col * (1.0 - la) + lc * la; a = a + la * (1.0 - a);
         if (uHeatOn > 0.5) { vec4 h = texture(uHeat, vUv); col = col * (1.0 - h.a) + h.rgb * h.a; a = a + h.a * (1.0 - a); }
