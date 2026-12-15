@@ -145,3 +145,9 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [ ] Complete two-way fluid displacement and Matter.js coupling; current buoyancy is approximate native fragment drag only.
 - [ ] Material-ID rendering channel and per-material shading; existing shader styles are not sufficient.
 - [ ] Profile frame time, verify CI and Desk parity, update vendor integrity metadata if required.
+
+### Consolidated standalone playground
+- [x] Move native material-aware Elements lab and live renderer selector to `/`; redirect `/visual-lab.html`.
+- [x] Add local SVG artwork, controls, charts and material samples.
+- [ ] Add locally hosted photographic imagery and verify pixel capture, controls and restoration in browser.
+- [ ] Reintegrate unified rigid tools and wizard access after parity; homepage currently prioritizes native Elements host over experimental unified controller.
