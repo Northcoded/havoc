@@ -820,7 +820,7 @@
       if (pending && lastFrame) {
         comp.draw({ style: S.renderStyle || 0, glow: S.glow, flash: lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
         const sk = lastFrame.shake;
-        cv.style.transform = sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
+        cv.style.transform = !cfg.materialAware && sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
         drawTextureFragments(lastFrame);
         pending = false;
       }
