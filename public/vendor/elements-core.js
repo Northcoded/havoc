@@ -165,20 +165,6 @@ function ENGINE(env) {
   const leanDir = () => { const t = opts.tilt || 0; return R() < 0.5 + t * 0.45 ? 1 : -1; };
   function powder(i, x, y, m) {
     if (fall(i, m, x, y + 1)) return;
-    if(opts.materialAware&&m===WATER&&Math.abs(tl)<=.15){
-      // Equalize connected columns without creating or deleting liquid.
-      let head=0;while(head<12&&y-head-1>=0&&grid[i-(head+1)*W]===WATER)head++;
-      if(head>=2){
-        for(const dir of (tick%2?[1,-1]:[-1,1])){
-          for(let dist=1;dist<=Math.min(12,head+2);dist++){
-            const nx=x+dir*dist;if(nx<0||nx>=W)break;
-            const j=y*W+nx;if(grid[j]!==WATER)break;
-            let h=0;while(h<head&&y-h-1>=0&&grid[j-(h+1)*W]===WATER)h++;
-            if(h+1<head&&y-h-1>=0&&grid[j-(h+1)*W]===E){swap(i-head*W,j-(h+1)*W);return;}
-          }
-        }
-      }
-    }
     const d = leanDir();
     if (fall(i, m, x + d, y + 1)) return;
     if (fall(i, m, x - d, y + 1)) return;
