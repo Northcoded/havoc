@@ -40,9 +40,36 @@
     const fs = `#version 300 es
       precision mediump float;
       in vec2 vUv; out vec4 o;
-      uniform sampler2D uBase, uLight, uOv, uHeat; uniform vec2 uSize; uniform float uGlow, uFlash, uHeatOn, uLit;
+      uniform sampler2D uBase, uLight, uOv, uHeat; uniform vec2 uSize; uniform float uGlow, uFlash, uHeatOn, uLit, uStyle;
       void main(){
         vec4 b = texture(uBase, vUv);
+        // Experimental rendering only: the worker's material state is unchanged.
+        vec2 cell = fract(vUv * uSize);
+        if (uStyle > 0.5 && uStyle < 1.5) {
+          // Bevel each occupied cell, with a directional key light.
+          float bevel = smoothstep(0.0, 0.24, cell.x) * smoothstep(0.0, 0.24, cell.y);
+          float rim = (1.0-smoothstep(0.0,0.22,min(cell.x,cell.y)));
+          b.rgb = b.rgb * (0.68 + 0.32 * bevel) + rim * 0.16;
+        } else if (uStyle > 1.5 && uStyle < 2.5) {
+          // Reconstruct continuous premultiplied surfaces from four cells.
+          vec2 q = vUv*uSize-0.5; ivec2 k=ivec2(floor(q)); vec2 f=fract(q);
+          f=f*f*(3.0-2.0*f);
+          ivec2 hi=ivec2(uSize)-1;
+          vec4 c0=texelFetch(uBase,clamp(k,ivec2(0),hi),0);
+          vec4 c1=texelFetch(uBase,clamp(k+ivec2(1,0),ivec2(0),hi),0);
+          vec4 c2=texelFetch(uBase,clamp(k+ivec2(0,1),ivec2(0),hi),0);
+          vec4 c3=texelFetch(uBase,clamp(k+ivec2(1,1),ivec2(0),hi),0);
+          c0.rgb*=c0.a;c1.rgb*=c1.a;c2.rgb*=c2.a;c3.rgb*=c3.a;
+          b=mix(mix(c0,c1,f.x),mix(c2,c3,f.x),f.y);
+          b.rgb/=max(b.a,0.001);
+        } else if (uStyle > 2.5) {
+          // Rounded granular coverage, preserving dense contiguous surfaces.
+          float n=texture(uBase,vUv+vec2(1.0/uSize.x,0.0)).a;
+          float m=texture(uBase,vUv-vec2(1.0/uSize.x,0.0)).a;
+          float d=length(cell-0.5);
+          b.a*=mix(1.0-smoothstep(0.35,0.67,d),1.0,min(n,m));
+          b.rgb*=0.8+0.2*(1.0-d);
+        }
         vec3 col = b.rgb * b.a; float a = b.a;
         ivec2 px = ivec2(min(vUv * uSize, uSize - 1.0));
         float mask = texelFetch(uLight, px, 0).a;              // 1 where the real page shows through untouched
@@ -53,11 +80,11 @@
         col += bl * uGlow;                                      // glow, added on top
         // light (2026-11-24): fire, lava and embers cast a wide warm light on the page around them (about 200px),
         // tinting the words and cards it reaches; it flickers with the flames because it's built from them
-        vec3 wide = vec3(0.0); vec2 st = 22.0 / uSize;        // a soft 5x5 blur of a coarse level: no blocky edges
+        vec3 wide = vec3(0.0); vec2 st = (uStyle > 0.5 ? 7.0 : 22.0) / uSize;        // a soft 5x5 blur of a coarse level: no blocky edges
         for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float w = 1.0 / (1.0 + float(i * i + j * j)); wide += textureLod(uLight, vUv + vec2(float(i), float(j)) * st, 4.0).rgb * w; }
-        wide *= 0.55;
+        wide *= uStyle > 0.5 ? 0.12 : 0.55;
         float wl = max(wide.r, max(wide.g, wide.b));
-        float la = clamp(sqrt(wl) * 1.3 - 0.04, 0.0, 0.5) * min(1.0, 0.5 + uGlow) * uLit;
+        float la = clamp(sqrt(wl) * 1.3 - 0.04, 0.0, uStyle > 0.5 ? 0.16 : 0.5) * min(1.0, 0.5 + uGlow) * uLit;
         vec3 lc = mix(wide / max(wl, 0.001), vec3(1.0, 0.72, 0.36), 0.6);
         col = col * (1.0 - la) + lc * la; a = a + la * (1.0 - a);
         if (uHeatOn > 0.5) { vec4 h = texture(uHeat, vUv); col = col * (1.0 - h.a) + h.rgb * h.a; a = a + h.a * (1.0 - a); }
@@ -72,7 +99,7 @@
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const U = n => gl.getUniformLocation(prog, n);
-    const uni = { base: U('uBase'), light: U('uLight'), ov: U('uOv'), heat: U('uHeat'), size: U('uSize'), glow: U('uGlow'), flash: U('uFlash'), heatOn: U('uHeatOn'), lit: U('uLit') };
+    const uni = { base: U('uBase'), light: U('uLight'), ov: U('uOv'), heat: U('uHeat'), size: U('uSize'), glow: U('uGlow'), flash: U('uFlash'), heatOn: U('uHeatOn'), lit: U('uLit'), style: U('uStyle') };
     const mkTex = (unit, minF, magF) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minF); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magF);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
@@ -92,7 +119,7 @@
       },
       draw(p) {
         gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.uniform2f(uni.size, W, H); gl.uniform1f(uni.glow, p.glow); gl.uniform1f(uni.flash, p.flash); gl.uniform1f(uni.heatOn, p.heatOn ? 1 : 0); gl.uniform1f(uni.lit, p.lit ? 1 : 0);
+        gl.uniform2f(uni.size, W, H); gl.uniform1f(uni.glow, p.glow); gl.uniform1f(uni.flash, p.flash); gl.uniform1f(uni.heatOn, p.heatOn ? 1 : 0); gl.uniform1f(uni.lit, p.lit ? 1 : 0); gl.uniform1f(uni.style, p.style || 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };
@@ -637,7 +664,7 @@
         bufs = null;
       }
       if (pending && lastFrame) {
-        comp.draw({ glow: S.glow, flash: lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
+        comp.draw({ style: S.renderStyle || 0, glow: S.glow, flash: lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
         const sk = lastFrame.shake;
         cv.style.transform = sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
         pending = false;
@@ -914,6 +941,7 @@
       melt(x, y, r = 40, rx = r) { if (!ready) return; const [cx, cy] = cell(x, y); q(['melt', cx, cy, Math.max(1, Math.round(r / CELL)), Math.max(1, Math.round(rx / CELL))]); },
       // { snow, everywhere, wind, rain, storm, lights: 'twinkle'|'chase'|'steady'|null, palette }
       set(o) {
+        if ('renderStyle' in o && Number.isInteger(o.renderStyle)) S.renderStyle = Math.max(0, Math.min(3, o.renderStyle));
         if ('glow' in o && Number.isFinite(o.glow)) S.glow = Math.max(0, Math.min(2, o.glow));
         if ('sharp' in o) setOpt('sharp', !!o.sharp);
         if ('snow' in o) {
