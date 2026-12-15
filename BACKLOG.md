@@ -215,3 +215,9 @@ Semantic acceptance: ocean alt text suggests water emitter but image remains pap
 - [ ] High-resolution rigid fragments: carry source UV and per-fragment coverage through split, rotation, settling and re-fracture.
 - [ ] Compare intact and damaged screenshots in layered photo experiment; measure edge error and frame time.
 - [ ] Verify all six experiments in deployed browser, CI and RX580 performance before marking complete.
+
+
+### Experimental texture compositor
+- Implemented: source-cell provenance through rigid fragments, image and word captures at device resolution, moving and settled texture rendering, laboratory diagnostics.
+- Outstanding: apply independent damage masks to original DOM layers; sub-cell damage geometry; panel/control capture; correct alpha and occlusion with overlapping layers; preserve texture orientation after settling and remapping; bound memory and frame payloads; browser acceptance and RX580 profiling.
+- Do not mark the full-resolution destruction milestone complete until these gates pass.
