@@ -914,6 +914,8 @@
       melt(x, y, r = 40, rx = r) { if (!ready) return; const [cx, cy] = cell(x, y); q(['melt', cx, cy, Math.max(1, Math.round(r / CELL)), Math.max(1, Math.round(rx / CELL))]); },
       // { snow, everywhere, wind, rain, storm, lights: 'twinkle'|'chase'|'steady'|null, palette }
       set(o) {
+        if ('glow' in o && Number.isFinite(o.glow)) S.glow = Math.max(0, Math.min(2, o.glow));
+        if ('sharp' in o) setOpt('sharp', !!o.sharp);
         if ('snow' in o) {
           const was = S.snowing; setOpt('snowing', !!o.snow);
           // switched off means off: the flakes still in the air go, and what has settled is cleared
