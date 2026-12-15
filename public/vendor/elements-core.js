@@ -1097,6 +1097,19 @@ function ENGINE(env) {
     }
     return false;
   }
+  function displaceFragment(s) {
+    const co=Math.cos(s.a),si=Math.sin(s.a),stride=Math.max(1,Math.ceil(s.edge.length/48));
+    for(let q=0;q<s.edge.length;q+=stride){
+      const k=s.edge[q],x=Math.round(s.x+co*s.dx[k]-si*s.dy[k]),y=Math.round(s.y+si*s.dx[k]+co*s.dy[k]);
+      if(x<0||x>=W||y<0||y>=H)continue;
+      const i=y*W+x;if(!fluid[grid[i]]&&grid[i]!==SNOW)continue;
+      const side=s.dx[k]<0?-1:1;
+      for(const [dx,dy] of [[side,0],[side*2,0],[0,-1],[-side,0]]){
+        const nx=x+dx,ny=y+dy;if(nx<0||nx>=W||ny<0||ny>=H)continue;
+        const j=ny*W+nx;if(grid[j]===E){swap(i,j);break;}
+      }
+    }
+  }
   function updateSprites() {
     const next = [];
     for (const s of sprites) {
@@ -1111,6 +1124,7 @@ function ENGINE(env) {
           samples++; if(grid[y*W+x]===WATER)wet++;
         }
       }
+      if(opts.materialAware && Math.abs(s.vy)+Math.abs(s.vx)>.3)displaceFragment(s);
       const immersion = wet / Math.max(1,samples);
       const density = ({wood:0.65,paper:0.8,ink:1.1,plastic:0.95,glass:2.5,metal:7.8,stone:2.7,panel:0.85})[s.material] || 1;
       s.vy = Math.min(s.vy + 0.18 - immersion*0.24/(opts.materialAware ? density : 1), 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12;
@@ -1183,8 +1197,8 @@ function ENGINE(env) {
       const x = Math.round(s.x + c * s.dx[k] - sn * s.dy[k]), y = Math.round(s.y + sn * s.dx[k] + c * s.dy[k]);
       if (x < 0 || x >= W || y < 0 || y >= H) continue;
       const i = y * W + x, t = grid[i];
-      if (t !== E && !gas[t] && !fluid[t]) continue;
-      if(opts.materialAware && fluid[t]) { let dest=-1; for(let d=1;d<=4&&dest<0;d++){for(const [dx,dy] of [[-d,0],[d,0],[0,-d],[0,d]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===E){dest=ny*W+nx;break;}}} if(dest<0)continue;swap(i,dest); }
+      if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && t===SNOW)) continue;
+      if(opts.materialAware && (fluid[t]||t===SNOW)) { let dest=-1; for(let d=1;d<=4&&dest<0;d++){for(const [dx,dy] of [[-d,0],[d,0],[0,-d],[0,d]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===E){dest=ny*W+nx;break;}}} if(dest<0)continue;swap(i,dest); }
       grid[i] = s.cm[k]; life[i] = s.cl[k]; colR[i] = s.cr[k]; colG[i] = s.cg[k]; colB[i] = s.cb[k]; shade[i] = (R() * 256) | 0;
       owner[i] = id < 65536 ? id : 0; pristine[i] = 0; stamp[i] = tick; wakeAt(i);
       if (owner[i]) e.cells.push(i);
