@@ -320,7 +320,7 @@
       const cy = y < b.ry0 + rad ? b.ry0 + rad : y >= b.ry1 - rad ? b.ry1 - rad - 1 : y;
       return (x - cx) ** 2 + (y - cy) ** 2 <= rad * rad;
     }
-    const ours = el => el && el.closest && el.closest('#elements-host, #elements-ambient, #havoc-host');
+    const ours = el => el && el.closest && el.closest('#elements-host, #elements-ambient, #havoc-host, [data-havoc-ignore]');
 
     let run = 0, pictures = 0, foreign = 0;   // last read: images/icons turned into material, and how many came from other sites   // bumped on every start and stop, so callbacks from a closed run do nothing
 
@@ -335,7 +335,13 @@
       const bodyBg = (found || pick(document.body) || pick(document.documentElement) || [255, 255, 255]).slice(0, 3);
       const L = { W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
       if (AMBIENT) return L;
-      const newEl = (thresh, isBox) => { els.push({ thresh, children: [], isBox }); boxCol.push([0, 0, 0]); return els.length; };
+      const materialOf = (el, fallback) => {
+        if (!cfg.materialAware) return 'legacy';
+        const explicit = el.closest('[data-havoc-material]')?.dataset.havocMaterial;
+        if (['paper','ink','glass','plastic','metal','wood','panel','stone'].includes(explicit)) return explicit;
+        return fallback;
+      };
+      const newEl = (thresh, isBox, material = 'legacy') => { els.push({ thresh, children: [], isBox, material }); boxCol.push([0, 0, 0]); return els.length; };
       // a cell's colour, see-through colours blended over what's already there
       const put = (i, id, r, g, b, a = 1) => {
         if (a < 1) { const u = grid[i] ? [colR[i], colG[i], colB[i]] : bodyBg; r = u[0] + (r - u[0]) * a; g = u[1] + (g - u[1]) * a; b = u[2] + (b - u[2]) * a; }
@@ -356,7 +362,7 @@
         if (bgc[3] < 0.02 && !sides.some(s => s.w && s.c[3] > 0.08)) continue;
         if (!seen(el)) continue;
         const b = cellBox(r, clipOf(el.parentElement)); if (b.x1 <= b.x0 || b.y1 <= b.y0) continue;
-        const id = newEl(0.2, true); idOf.set(el, id);
+        const id = newEl(0.2, true, materialOf(el, /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? 'glass' : el.tagName === 'BUTTON' ? 'plastic' : 'panel')); idOf.set(el, id);
         const rad = Math.round(parseFloat(cs.borderTopLeftRadius) / CELL) || 0;
         const mid = (((b.y0 + b.y1) >> 1) * W + ((b.x0 + b.x1) >> 1)), u = grid[mid] ? [colR[mid], colG[mid], colB[mid]] : bodyBg;
         boxCol[id] = bgc[3] >= 0.02 ? [u[0] + (bgc[0] - u[0]) * bgc[3], u[1] + (bgc[1] - u[1]) * bgc[3], u[2] + (bgc[2] - u[2]) * bgc[3]] : u.slice();
@@ -377,7 +383,7 @@
         const w = b.rx1 - b.rx0, h = b.ry1 - b.ry0; if (w <= 0 || h <= 0) return;
         const oc = document.createElement('canvas'); oc.width = w; oc.height = h;
         let d; try { const ox = oc.getContext('2d', { willReadFrequently: true }); ox.drawImage(src, 0, 0, w, h); d = ox.getImageData(0, 0, w, h).data; } catch (e) { return 'tainted'; }   // another site's picture
-        pictures++; const id = newEl(0.18, false), par = boxAbove(el); if (par) els[par - 1].children.push(id);
+        pictures++; const id = newEl(0.18, false, materialOf(el, el.tagName === 'VIDEO' ? 'glass' : 'paper')), par = boxAbove(el); if (par) els[par - 1].children.push(id);
         const rad = Math.round((parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) / CELL);
         for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
           if (!inRound(x, y, b, rad)) continue;
@@ -386,7 +392,7 @@
         }
       };
       const pics = []; pictures = 0; foreign = 0;
-      for (const el of document.body.querySelectorAll('img, canvas, svg')) {
+      for (const el of document.body.querySelectorAll('img, canvas, svg, video')) {
         if (ours(el) || el.classList.contains('foil-cv') || (el.tagName === 'svg' && el.ownerSVGElement)) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 3 || r.height < 3 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || !seen(el)) continue;
@@ -405,7 +411,7 @@
           }));
           continue;
         }
-        else if (el.tagName === 'CANVAS') sample(el, el, r);
+        else if (el.tagName === 'CANVAS' || el.tagName === 'VIDEO') sample(el, el, r);
         else if (r.width <= 96 && r.height <= 96 && pics.length < 400) {
           // icons are painted by the stylesheet: carry the computed paint onto a copy of every shape before rasterizing it
           const cs = getComputedStyle(el), copy = el.cloneNode(true);
@@ -435,7 +441,7 @@
         const asc = tx.measureText(text).fontBoundingBoxAscent || r.height * 0.8;
         tx.fillText(text, r.left - x0 * CELL, r.top - y0 * CELL + asc);
         const d = tx.getImageData(0, 0, tc.width, tc.height).data;
-        const id = newEl(0.12, false), par = boxAbove(el); if (par) els[par - 1].children.push(id);
+        const id = newEl(0.12, false, materialOf(el, 'ink')), par = boxAbove(el); if (par) els[par - 1].children.push(id);
         const cx0 = Math.max(0, Math.floor(clip.l / CELL)), cx1 = Math.min(W, Math.ceil(clip.r / CELL)), cy0 = Math.max(0, Math.floor(clip.t / CELL)), cy1 = Math.min(H, Math.ceil(clip.b / CELL));
         for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
           const gx = x0 + cx, gy = y0 + cy; if (gx < cx0 || gx >= cx1 || gy < cy0 || gy >= cy1) continue;
@@ -461,6 +467,20 @@
         tx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
         const lh = parseFloat(cs.fontSize) * 1.3, left = r.left + parseFloat(cs.paddingLeft), top = r.top + (el.tagName === 'TEXTAREA' ? parseFloat(cs.paddingTop) : (r.height - lh) / 2), w = tx.measureText(text).width;
         drawWord(text.slice(0, 200), { left, top, right: Math.min(r.right, left + w), bottom: top + lh, width: w, height: lh }, el, { color: el.value ? cs.color : 'rgba(138,135,127,1)', fontStyle: cs.fontStyle, fontWeight: cs.fontWeight, fontSize: cs.fontSize, fontFamily: cs.fontFamily, letterSpacing: cs.letterSpacing, textTransform: 'none' });
+      }
+      if (cfg.materialAware) for (const el of document.body.querySelectorAll('input[type=range], input[type=checkbox], input[type=radio]')) {
+        if (ours(el) || !seen(el)) continue;
+        const r = el.getBoundingClientRect(), b = cellBox(r, clipOf(el.parentElement));
+        const id = newEl(0.24, false, materialOf(el, 'metal')), par = boxAbove(el);
+        if (par) els[par-1].children.push(id);
+        const range = el.type === 'range', min = Number(el.min || 0), max = Number(el.max || 100);
+        const frac = Math.max(0, Math.min(1, (Number(el.value)-min)/Math.max(0.001,max-min)));
+        const cx = b.rx0 + (b.rx1-b.rx0)*frac, cy = (b.ry0+b.ry1)/2;
+        for(let y=b.y0;y<b.y1;y++) for(let x=b.x0;x<b.x1;x++){
+          const thumb = range && Math.abs(x-cx)<=Math.max(2,(b.ry1-b.ry0)*0.35);
+          if(range && !thumb && Math.abs(y-cy)>1) continue;
+          const i=y*W+x; over(i); const color=thumb||(!range&&el.checked)?[95,160,220]:[125,135,145]; put(i,id,...color);
+        }
       }
       clipCache.clear();
       return L;
