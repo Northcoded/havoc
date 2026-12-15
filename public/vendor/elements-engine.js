@@ -377,6 +377,18 @@
         if (!seen(el)) continue;
         const b = cellBox(r, clipOf(el.parentElement)); if (b.x1 <= b.x0 || b.y1 <= b.y0) continue;
         const id = newEl(0.2, true, materialOf(el, /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? 'glass' : el.tagName === 'BUTTON' ? 'plastic' : 'panel')); idOf.set(el, id);
+        if(cfg.materialAware){
+          const w=b.rx1-b.rx0,h=b.ry1-b.ry0;
+          if(w>0&&h>0&&w*h<=W*H){
+            const hi=document.createElement('canvas');hi.width=Math.ceil(w*CELL*DPR);hi.height=Math.ceil(h*CELL*DPR);
+            const hx=hi.getContext('2d');hx.scale(DPR,DPR);
+            const rect=el.getBoundingClientRect(),x=rect.left-b.rx0*CELL,y=rect.top-b.ry0*CELL;
+            hx.beginPath();hx.roundRect(x,y,rect.width,rect.height,Math.max(0,parseFloat(cs.borderTopLeftRadius)||0));hx.clip();
+            hx.fillStyle=cs.backgroundColor;hx.fillRect(x,y,rect.width,rect.height);
+            for(const [side,xx,yy,ww,hh] of [['Top',x,y,rect.width,parseFloat(cs.borderTopWidth)||0],['Bottom',x,y+rect.height-(parseFloat(cs.borderBottomWidth)||0),rect.width,parseFloat(cs.borderBottomWidth)||0],['Left',x,y,parseFloat(cs.borderLeftWidth)||0,rect.height],['Right',x+rect.width-(parseFloat(cs.borderRightWidth)||0),y,parseFloat(cs.borderRightWidth)||0,rect.height]]){hx.fillStyle=cs['border'+side+'Color'];hx.fillRect(xx,yy,ww,hh);}
+            L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h});
+          }
+        }
         const rad = Math.round(parseFloat(cs.borderTopLeftRadius) / CELL) || 0;
         const mid = (((b.y0 + b.y1) >> 1) * W + ((b.x0 + b.x1) >> 1)), u = grid[mid] ? [colR[mid], colG[mid], colB[mid]] : bodyBg;
         boxCol[id] = bgc[3] >= 0.02 ? [u[0] + (bgc[0] - u[0]) * bgc[3], u[1] + (bgc[1] - u[1]) * bgc[3], u[2] + (bgc[2] - u[2]) * bgc[3]] : u.slice();
