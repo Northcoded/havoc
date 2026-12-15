@@ -18,6 +18,8 @@
   let running = false, disposed = false, generation = 0;
   let selected = byId.water, brush = 8, pointer = null, hud = null, status = null, enabledRain = false, enabledSnow = false;
   let mode = 'world', world = null, physics = null;
+  const originalFX = window.CadenceFX;
+  const relay = (type, data) => window.dispatchEvent(new CustomEvent('havoc:fx', { detail: { type, ...data } }));
   const listeners = new Set();
   const update = () => {
     if (!hud) return;
@@ -118,11 +120,20 @@
     document.documentElement.append(hud);
     update();
   }
+  const fxAdapter = {
+    ...(originalFX || {}),
+    world: () => Promise.resolve(world),
+    want(key, options) {
+      if (key === 'havoc') { world?.set({ rain: options?.rain || 0 }); return Promise.resolve(world); }
+      return originalFX?.want ? originalFX.want(key, options) : Promise.resolve(world);
+    }
+  };
   function stop() {
     ++generation; running = false; pointer = null;
     removeEventListener('keydown', onKey, true);
-    if (world?.active) world.stop();
     if (physics?.active) physics.stop();
+    if (world?.active) world.stop();
+    if (window.CadenceFX === fxAdapter) window.CadenceFX = originalFX;
     document.getElementById('havoc-unified-input')?.remove();
     hud?.remove(); hud = null;
     document.documentElement.classList.remove('havoc-open');
@@ -135,16 +146,17 @@
     running = true; mode = 'world'; const token = ++generation;
     try {
       if (!window.ElementsWorld) await load('elements-engine.js');
+      if (token !== generation) return;
+      world = window.__havocUnifiedMatter || (window.__havocUnifiedMatter = window.ElementsWorld.create({ kind: 'ambient', cell: 3, floor: false, z: 2147483645 }));
+      await world.start();
+      if (token !== generation) return;
+      window.CadenceFX = fxAdapter;
       if (!window.Matter) await load('matter.min.js');
       if (!window.__havoc) { window.__havocOpts = { bare: true }; await load('havoc-engine.js'); }
       else window.__havoc.start({ bare: true });
       if (token !== generation) return;
       physics = window.__havoc;
-      world = window.__havocUnifiedMatter || (window.__havocUnifiedMatter = window.ElementsWorld.create({ kind: 'ambient', cell: 3, floor: false, z: 2147483645 }));
-      await world.start();
-      if (token !== generation) return;
       // Existing physics stencil/stamps and material forces feed this same world.
-      window.CadenceFX = { ...window.CadenceFX, world: () => Promise.resolve(world) };
       applyWeather();
       const hit = document.createElement('div'); hit.id = 'havoc-unified-input';
       hit.style.cssText = 'position:fixed;inset:0;z-index:2147483646;touch-action:none;cursor:crosshair;background:transparent';
