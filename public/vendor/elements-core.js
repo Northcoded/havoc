@@ -93,6 +93,10 @@ function ENGINE(env) {
     if (t === PAGE) {
       const material = els[owner[j]]?.material || 'legacy', p = PAGE_PROPERTIES[material] || PAGE_PROPERTIES.legacy;
       if (opts.materialAware) {
+        const x=j%W,y=(j/W)|0;
+        let wet=0; for(const [dx,dy] of N8){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===WATER)wet++;}
+        if(wet){heatTo(x,y,100,0.08*wet);k*=1/(1+wet*2);if(k<0.5)return;}
+        if(material==='metal'||material==='stone')return;
         // Accumulate visible scorch before allowing a cell to disintegrate.
         char(j, Math.max(1, Math.round(1.5 * k * p[1])));
         if (life[j] < 95) return;
@@ -1064,6 +1068,7 @@ function ENGINE(env) {
       s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i];
       s.maxR = Math.max(s.maxR, Math.hypot(s.dx[k], s.dy[k]));
       if (x === 0 || x === W - 1 || !seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
+      if(opts.materialAware && layer[i]===1)hole[i]=1;
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
@@ -1169,6 +1174,7 @@ function ENGINE(env) {
       if (x < 0 || x >= W || y < 0 || y >= H) continue;
       const i = y * W + x, t = grid[i];
       if (t !== E && !gas[t] && !fluid[t]) continue;
+      if(opts.materialAware && fluid[t]) { let dest=-1; for(let d=1;d<=4&&dest<0;d++){for(const [dx,dy] of [[-d,0],[d,0],[0,-d],[0,d]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===E){dest=ny*W+nx;break;}}} if(dest<0)continue;swap(i,dest); }
       grid[i] = s.cm[k]; life[i] = s.cl[k]; colR[i] = s.cr[k]; colG[i] = s.cg[k]; colB[i] = s.cb[k]; shade[i] = (R() * 256) | 0;
       owner[i] = id < 65536 ? id : 0; pristine[i] = 0; stamp[i] = tick; wakeAt(i);
       if (owner[i]) e.cells.push(i);
@@ -1376,7 +1382,7 @@ function ENGINE(env) {
             const Ly = layer[i];
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
-              if (m === PAGE && sharp && (opts.materialAware ? life[i] < 24 && pristine[i] : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
+              if (m === PAGE && sharp && (opts.materialAware ? life[i] < 64 && pristine[i] : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
               if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
