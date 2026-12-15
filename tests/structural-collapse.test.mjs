@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../public/vendor/elements-core.js',import.meta.url),'utf8');
+test('severing a shared support releases a textured beam and gravity moves it',()=>{
+ const engine=new Function(source+';return ENGINE')();
+ let receive, messages=[];
+ engine({on:f=>receive=f,post:m=>messages.push(m)});
+ const W=80,H=60,N=W*H,grid=new Uint8Array(N),owner=new Uint16Array(N),layer=new Uint8Array(N),boxOf=new Uint16Array(N);
+ for(let y=10;y<45;y++)for(let x=10;x<70;x++)if(y<15||x>=37&&x<43){const i=y*W+x;grid[i]=14;owner[i]=boxOf[i]=y<15?1:2;layer[i]=1;}
+ receive({t:'opt',key:'lights',value:false});
+ receive({t:'init',gen:1,W,H,grid,owner,layer,boxOf,colR:new Uint8Array(N),colG:new Uint8Array(N),colB:new Uint8Array(N),els:[{children:[],isBox:true,structure:'beam',material:'wood'},{children:[],isBox:true,structure:'beam',anchor:true,material:'wood'}],boxCol:[[0,0,0],[100,50,20],[100,50,20]],bodyBg:[0,0,0],materialAware:true});
+ const frame=input=>{messages=[];receive({t:'frame',gen:1,view:{top:0,viewH:H},input,bufs:{buf:new ArrayBuffer(N*4),lbuf:new ArrayBuffer(N*4),ov:new ArrayBuffer(N*4),heat:new ArrayBuffer(N*4),solid:new ArrayBuffer(N)}});assert.equal(messages.some(m=>m.t==='error'),false,JSON.stringify(messages.filter(m=>m.t==='error')));return messages.find(m=>m.t==='frame');};
+ assert.equal(frame([]).textureFragments.length,0);
+ const first=frame([['clearAt',40,28,5]]).textureFragments[0];
+ assert.ok(first);assert.ok(first.uv.length>300);
+ const next=frame([]).textureFragments[0];assert.ok(next.y>first.y);
+});
