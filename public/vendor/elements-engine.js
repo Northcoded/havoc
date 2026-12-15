@@ -365,6 +365,8 @@
       // 1. panels: a visible background or border, smaller than most of the screen (the big ones are the backdrop)
       for (const el of document.body.querySelectorAll('*')) {
         if (ours(el) || /^(SCRIPT|STYLE|SVG|PATH|IMG|CANVAS|BR|HTML|BODY)$/i.test(el.tagName)) continue;
+        // Native controls are captured by their dedicated silhouette pass, not their UA background rectangle.
+        if (cfg.materialAware && el.matches('input[type=range], input[type=checkbox], input[type=radio]')) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
         if (r.width * r.height > area * 0.55) continue;
