@@ -1054,6 +1054,7 @@ function ENGINE(env) {
     const limit=els.length;
     for(let id=1;id<limit;id++){
       const e=els[id];if(!e?.dynamicBody)continue;
+      if(fc-(e.settledAt||0)<20 || fc%6!==id%6)continue;
       const cells=e.cells.filter(i=>grid[i]===PAGE&&owner[i]===id);
       if(!cells.length){els[id]=null;continue;}
       const unseen=new Set(cells),parts=[];
@@ -1061,7 +1062,7 @@ function ENGINE(env) {
         const first=unseen.values().next().value,part=[first];unseen.delete(first);
         for(let q=0;q<part.length;q++){
           const i=part[q],x=i%W;
-          for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W])
+          for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W,x>0?i-W-1:-1,x<W-1?i-W+1:-1,x>0?i+W-1:-1,x<W-1?i+W+1:-1])
             if(unseen.delete(j))part.push(j);
         }
         parts.push(part);
@@ -1077,7 +1078,7 @@ function ENGINE(env) {
           }
         }
         const cx=sum/part.length;
-        if(cx>=min-.5&&cx<=max+.5){for(const i of part)kept.push(i);continue;}
+        if(cx>=min-1.5&&cx<=max+1.5){for(const i of part)kept.push(i);continue;}
         const s=makeSprite(part,0,e.material);s.vx=0;
         s.va=min===Infinity?0:Math.max(-.025,Math.min(.025,(cx-(min+max)/2)*.001));
       }
@@ -1089,7 +1090,7 @@ function ENGINE(env) {
     checkStructures();
     wakeUnsupportedBodies();
     for (let id = 1; id < els.length; id++) {
-      const e = els[id]; if (!e || e.total === 0 || e.structure) continue;
+      const e = els[id]; if (!e || e.total === 0 || e.structure || (opts.materialAware&&e.dynamicBody)) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
       if ((!opts.materialAware || e.isBox || e.material!=='ink') && e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
@@ -1337,7 +1338,7 @@ function ENGINE(env) {
       if (owner[i]) e.cells.push(i);
     }
     e.total = e.cells.length;
-    if(opts.materialAware){e.dynamicBody=true;e.supportY=e.cells.reduce((y,i)=>Math.max(y,Math.floor(i/W)),-1);}
+    if(opts.materialAware){e.dynamicBody=true;e.settledAt=fc;e.supportY=e.cells.reduce((y,i)=>Math.max(y,Math.floor(i/W)),-1);}
     if (e.total === 0 || id >= 65536) els[id] = null;
     events.push(['land', s.n]);
   }
