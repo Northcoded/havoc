@@ -37,7 +37,12 @@ test('the source keeps compatibility entrypoints and avoids loading from a remot
   assert.match(host, /kind: 'ambient'/);
   assert.match(host, /window\.CadenceFX = fxAdapter/);
   assert.match(host, /removeEventListener\('havoc:fx', fxHandler\)/);
-  assert.match(lab, /tool-registry\.js/);
-  assert.match(lab, /unified-world\.js/);
+  assert.match(lab, /data-havoc-material-lab/);
+  assert.match(lab, /src="havoc\.js"/);
+  assert.match(lab, /Havoc\.start\('elements'\)/);
+  assert.match(lab, /renderStyle:style/);
+  const redirect = readFileSync(new URL('../public/visual-lab.html', import.meta.url), 'utf8');
+  assert.match(redirect, /url=\//);
+  for (const match of lab.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(match[1]);
   assert.doesNotMatch(host, /https?:\/\//);
 });
