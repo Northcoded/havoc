@@ -488,7 +488,7 @@
         const asc = tx.measureText(text).fontBoundingBoxAscent || r.height * 0.8;
         tx.fillText(text, r.left - x0 * CELL, r.top - y0 * CELL + asc);
         const d = tx.getImageData(0, 0, tc.width, tc.height).data;
-        const id = newEl(0.12, false, materialOf(el, 'ink')), par = boxAbove(el); if (par) els[par - 1].children.push(id);
+        const id = newEl(0.12, false, materialOf(el, 'ink')), par = idOf.get(el) || boxAbove(el); if (par) els[par - 1].children.push(id);
         if(cfg.materialAware){
           const hi=document.createElement('canvas');hi.width=Math.ceil(cw*CELL*DPR);hi.height=Math.ceil(ch*CELL*DPR);
           const hx=hi.getContext('2d');hx.scale(DPR,DPR);hx.font=tx.font;hx.fillStyle=cs.color;if('letterSpacing' in hx)hx.letterSpacing=tx.letterSpacing;hx.fillText(text,r.left-x0*CELL,r.top-y0*CELL+asc);
