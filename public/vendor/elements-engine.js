@@ -247,6 +247,7 @@
     let CELL = cfg.cell || (innerWidth < 700 ? 3 : 2);
     let W = 0, H = 0, HW = 0, HH = 0, gen = 0, ready = false, busy = false, bufs = null, pending = false, lastFrame = null, lastSent = 0;
     let solidCopy = new Uint8Array(0), comp = null, inputQ = [], lightsBottom = 0, sleeping = false, idleFrames = 0, engineWind = 0.3, port = null;
+    let textureAtlas=null, textureMask=null, textureCanvas=null, textureOwners=null;
     let host = null, root = null, cv = null, airCv = null, ax = null, raf = 0, flakes = [], down = false, px = 0, py = 0, holdN = 0;
     const S = { tool: FIRE, brush: 6, glow: 1, snowing: false, storm: false, heatView: false, sharp: true, paused: false, snowEverywhere: true,   // no lights in Havoc to settle on (2026-11-24)
       lightMode: 0, windBase: 0.3, lights: false,   // no string lights in Havoc (user, 2026-11-24); the ambient layer hangs them only when asked
@@ -344,7 +345,7 @@
       const pick = el => { const c = parseColor(getComputedStyle(el).backgroundColor); return c[3] > 0.5 ? c : null; };
       let found = null; for (let e = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5); e && !found; e = e.parentElement) found = pick(e);
       const bodyBg = (cfg.materialAware ? (pick(document.body) || pick(document.documentElement) || found || [255,255,255]) : (found || pick(document.body) || pick(document.documentElement) || [255,255,255])).slice(0,3);
-      const L = { W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
+      const L = { textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
       if (AMBIENT) return L;
       const materialOf = (el, fallback) => {
         if (!cfg.materialAware) return 'legacy';
@@ -411,6 +412,11 @@
           }else ox.drawImage(src,0,0,w,h);
         }else ox.drawImage(src, 0, 0, w, h); d = ox.getImageData(0, 0, w, h).data; } catch (e) { return 'tainted'; }   // another site's picture
         pictures++; const id = newEl(0.18, false, materialOf(el, el.tagName === 'VIDEO' ? 'glass' : 'paper')), par = boxAbove(el); if (par) els[par - 1].children.push(id);
+        if(cfg.materialAware){
+          const hi=document.createElement('canvas'); hi.width=Math.ceil(w*CELL*DPR); hi.height=Math.ceil(h*CELL*DPR);
+          const hx=hi.getContext('2d'); const cs=getComputedStyle(el); const sw=src.naturalWidth||src.videoWidth||src.width,sh=src.naturalHeight||src.videoHeight||src.height;
+          try{let dw=hi.width,dh=hi.height;if(el.tagName==='IMG'&&sw&&sh&&cs.objectFit!=='fill'){let scale=cs.objectFit==='cover'?Math.max(r.width/sw,r.height/sh):Math.min(r.width/sw,r.height/sh);if(cs.objectFit==='none')scale=1;if(cs.objectFit==='scale-down')scale=Math.min(1,scale);dw=sw*scale*hi.width/r.width;dh=sh*scale*hi.height/r.height;}const pos=cs.objectPosition.split(/\s+/);const off=(v,space)=>v?.endsWith('%')?space*parseFloat(v)/100:v?.endsWith('px')?parseFloat(v)*DPR:space/2;hx.drawImage(src,off(pos[0],hi.width-dw),off(pos[1],hi.height-dh),dw,dh);L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h});}catch{}
+        }
         const rad = Math.round((parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) / CELL);
         for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
           if (!inRound(x, y, b, rad)) continue;
@@ -570,6 +576,8 @@
     }
     function sendInit(L, remapFrom) {
       gen++;
+      textureAtlas=L.textures; textureOwners=L.owner.slice();
+      if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
       const msg = { t: 'init', materialAware: !!cfg.materialAware, gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
@@ -584,6 +592,26 @@
     }
 
     /* ---------------- frames back from the engine ---------------- */
+    function drawTextureFragments(frame){
+      if(!textureCanvas||!textureMask||!textureAtlas)return;
+      const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
+      g.clearRect(0,0,textureCanvas.width,textureCanvas.height);
+      mask.clearRect(0,0,textureMask.width,textureMask.height);
+      if(frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
+      const byId=new Map(textureAtlas.map(t=>[t.id,t]));
+      let count=0;
+      for(const s of frame.textureFragments||[]){
+        g.save();g.translate((s.x+.5)*unit,(s.y+.5)*unit);g.rotate(s.a);
+        for(let k=0;k<s.uv.length;k++){
+          const i=s.uv[k];if(i<0)continue;const t=byId.get(textureOwners[i]);if(!t)continue;
+          const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
+          if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
+          g.drawImage(t.canvas,sx,sy,unit,unit,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);
+          if(s.life[k]){g.fillStyle='rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';g.fillRect((s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);}count++;
+        }g.restore();
+      }
+      api.textureStats={captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
+    }
     function onEngine(msg) {
       if (msg.t === 'frame') {
         if (msg.stale || msg.gen !== gen) { if (msg.gen === gen && msg.bufs) bufs = msg.bufs; busy = false; return; }
@@ -714,6 +742,7 @@
         comp.draw({ style: S.renderStyle || 0, glow: S.glow, flash: lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
         const sk = lastFrame.shake;
         cv.style.transform = sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
+        drawTextureFragments(lastFrame);
         pending = false;
       }
       if (S.snowing || flakes.length) { updateAir(dt); drawAir(); } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
@@ -931,6 +960,7 @@
       if (AMBIENT) { cv.style.pointerEvents = 'none'; cv.style.cursor = 'default'; }
       const busyEl = document.createElement('div'); busyEl.className = 'busy'; busyEl.textContent = AMBIENT ? '' : 'MATERIALISING';
       root.append(cv, airCv, busyEl);
+      if(cfg.materialAware&&!AMBIENT){textureCanvas=document.createElement('canvas');textureCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none';root.insertBefore(textureCanvas,airCv);}
       (document.fullscreenElement || document.documentElement).appendChild(host);
       if (!AMBIENT) addEventListener('keydown', onKey, true);   // Esc works even while the page is still being read
       sizeAir();
@@ -968,6 +998,7 @@
       locked.forEach(([el, v]) => { el.style.overflow = v; if (!el.getAttribute('style')) el.removeAttribute('style'); }); locked = [];
       Sound.disable(); S.sound = false;
       watchLedges(false);
+      textureAtlas=textureMask=textureCanvas=textureOwners=null;
       host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = [];
       if (port) { port.kill(); port = null; }   // a fresh engine next time
     }
