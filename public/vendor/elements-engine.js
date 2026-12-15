@@ -68,8 +68,8 @@
           float left=floor(texture(uMaterial,vUv-vec2(d.x,0)).r*255.0+0.5);
           float grain=fract(sin(dot(floor(vUv*uSize),vec2(12.9898,78.233)))*43758.5453);
           if(m==1.0||m==7.0||m==11.0||m==13.0){ b.rgb*=0.72+grain*0.38; if(above!=m)b.rgb+=0.10; if(left!=m)b.rgb*=0.84; }
-          else if(m==2.0||m==19.0||m==8.0){ b.rgb*=0.86+grain*0.14; if(above!=m)b.rgb=mix(b.rgb,vec3(0.78,0.94,1.0),0.48); }
-          else if(m==4.0||m==9.0||m==10.0){ b.rgb *= vec3(0.88,0.58+0.30*grain,0.48+0.40*grain); b.rgb *= 0.70+0.30*grain; }
+          else if(m==2.0||m==19.0||m==8.0){ b.rgb*=0.86+grain*0.14; if(above!=m)b.rgb=mix(b.rgb,vec3(0.78,0.94,1.0),0.30); }
+          else if(m==4.0||m==9.0||m==10.0){ b.rgb *= vec3(0.88,0.58+0.30*grain,0.48+0.40*grain); b.rgb *= 0.62+0.38*grain; }
           else if(m==3.0||m==15.0){ if(above!=m||left!=m)b.rgb=mix(b.rgb,vec3(0.85,0.97,1.0),0.35); }
         } else if (uStyle > 2.5) {
           // Rounded granular coverage, preserving dense contiguous surfaces.
