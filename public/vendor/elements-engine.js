@@ -40,7 +40,7 @@
     const fs = `#version 300 es
       precision mediump float;
       in vec2 vUv; out vec4 o;
-      uniform sampler2D uBase, uLight, uOv, uHeat; uniform vec2 uSize; uniform float uGlow, uFlash, uHeatOn, uLit, uStyle;
+      uniform sampler2D uBase, uLight, uOv, uHeat, uMaterial; uniform vec2 uSize; uniform float uGlow, uFlash, uHeatOn, uLit, uStyle;
       void main(){
         vec4 b = texture(uBase, vUv);
         // Experimental rendering only: the worker's material state is unchanged.
@@ -62,6 +62,15 @@
           c0.rgb*=c0.a;c1.rgb*=c1.a;c2.rgb*=c2.a;c3.rgb*=c3.a;
           b=mix(mix(c0,c1,f.x),mix(c2,c3,f.x),f.y);
           b.rgb/=max(b.a,0.001);
+        } else if (uStyle > 3.5) {
+          vec2 d=1.0/uSize; float m=floor(texture(uMaterial,vUv).r*255.0+0.5);
+          float above=floor(texture(uMaterial,vUv-vec2(0,d.y)).r*255.0+0.5);
+          float left=floor(texture(uMaterial,vUv-vec2(d.x,0)).r*255.0+0.5);
+          float grain=fract(sin(dot(floor(vUv*uSize),vec2(12.9898,78.233)))*43758.5453);
+          if(m==1.0||m==7.0||m==11.0||m==13.0){ b.rgb*=0.72+grain*0.38; if(above!=m)b.rgb+=0.10; if(left!=m)b.rgb*=0.84; }
+          else if(m==2.0||m==19.0||m==8.0){ b.rgb*=0.86+grain*0.14; if(above!=m)b.rgb=mix(b.rgb,vec3(0.78,0.94,1.0),0.48); }
+          else if(m==4.0||m==9.0||m==10.0){ b.rgb=pow(max(b.rgb,vec3(0.0)),vec3(0.78,0.92,1.12)); }
+          else if(m==3.0||m==15.0){ if(above!=m||left!=m)b.rgb=mix(b.rgb,vec3(0.85,0.97,1.0),0.35); }
         } else if (uStyle > 2.5) {
           // Rounded granular coverage, preserving dense contiguous surfaces.
           float n=texture(uBase,vUv+vec2(1.0/uSize.x,0.0)).a;
@@ -99,20 +108,22 @@
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const U = n => gl.getUniformLocation(prog, n);
-    const uni = { base: U('uBase'), light: U('uLight'), ov: U('uOv'), heat: U('uHeat'), size: U('uSize'), glow: U('uGlow'), flash: U('uFlash'), heatOn: U('uHeatOn'), lit: U('uLit'), style: U('uStyle') };
+    const uni = { base: U('uBase'), light: U('uLight'), ov: U('uOv'), heat: U('uHeat'), size: U('uSize'), glow: U('uGlow'), flash: U('uFlash'), heatOn: U('uHeatOn'), lit: U('uLit'), style: U('uStyle'), material: U('uMaterial') };
     const mkTex = (unit, minF, magF) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minF); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magF);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
     const tBase = mkTex(0, gl.NEAREST, gl.NEAREST), tLight = mkTex(1, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR), tOv = mkTex(2, gl.LINEAR, gl.LINEAR), tHeat = mkTex(3, gl.LINEAR, gl.LINEAR);
+    const tMaterial = mkTex(4, gl.NEAREST, gl.NEAREST); gl.uniform1i(uni.material, 4);
     gl.uniform1i(uni.base, 0); gl.uniform1i(uni.light, 1); gl.uniform1i(uni.ov, 2); gl.uniform1i(uni.heat, 3);
     let W = 1, H = 1, HW = 1, HH = 1;
     const alloc = (unit, tex, w, h) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); };
     const up = (unit, tex, w, h, data) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data); };
     return {
       kind: 'webgl2',
-      resize(w, h, hw, hh) { W = w; H = h; HW = hw; HH = hh; alloc(0, tBase, W, H); alloc(1, tLight, W, H); alloc(2, tOv, HW, HH); alloc(3, tHeat, HW, HH); },
+      resize(w, h, hw, hh) { W = w; H = h; HW = hw; HH = hh; alloc(0, tBase, W, H); alloc(1, tLight, W, H); alloc(2, tOv, HW, HH); alloc(3, tHeat, HW, HH); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,tMaterial); gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,W,H,0,gl.RED,gl.UNSIGNED_BYTE,null); },
       upload(b, heatOn) {
         up(0, tBase, W, H, new Uint8Array(b.buf));
+        if(b.material){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,tMaterial);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array(b.material));gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);}
         up(1, tLight, W, H, new Uint8Array(b.lbuf)); gl.generateMipmap(gl.TEXTURE_2D);
         up(2, tOv, HW, HH, new Uint8Array(b.ov));
         if (heatOn) up(3, tHeat, HW, HH, new Uint8Array(b.heat));
@@ -535,7 +546,7 @@
 
     /* ---------------- sending the page to the engine ---------------- */
     let lay = null;
-    function allocBufs() { bufs = { buf: new ArrayBuffer(W * H * 4), lbuf: new ArrayBuffer(W * H * 4), ov: new ArrayBuffer(HW * HH * 4), heat: new ArrayBuffer(HW * HH * 4), solid: new ArrayBuffer(W * H) }; solidCopy = new Uint8Array(W * H); }
+    function allocBufs() { bufs = { buf: new ArrayBuffer(W * H * 4), lbuf: new ArrayBuffer(W * H * 4), ov: new ArrayBuffer(HW * HH * 4), heat: new ArrayBuffer(HW * HH * 4), solid: new ArrayBuffer(W * H), material: new ArrayBuffer(W * H) }; solidCopy = new Uint8Array(W * H); }
     function sizeCanvas() {
       cv.width = W * CELL * DPR; cv.height = H * CELL * DPR; cv.style.width = W * CELL + 'px'; cv.style.height = H * CELL + 'px';
       if (!comp) comp = makeGL(cv) || make2D(cv);
@@ -680,7 +691,7 @@
         }
         const input = inputQ; inputQ = [];
         busy = true; lastSent = now;
-        port.post({ t: 'frame', gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid]);
+        port.post({ t: 'frame', gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
         bufs = null;
       }
       if (pending && lastFrame) {
@@ -961,7 +972,7 @@
       melt(x, y, r = 40, rx = r) { if (!ready) return; const [cx, cy] = cell(x, y); q(['melt', cx, cy, Math.max(1, Math.round(r / CELL)), Math.max(1, Math.round(rx / CELL))]); },
       // { snow, everywhere, wind, rain, storm, lights: 'twinkle'|'chase'|'steady'|null, palette }
       set(o) {
-        if ('renderStyle' in o && Number.isInteger(o.renderStyle)) S.renderStyle = Math.max(0, Math.min(3, o.renderStyle));
+        if ('renderStyle' in o && Number.isInteger(o.renderStyle)) S.renderStyle = Math.max(0, Math.min(4, o.renderStyle));
         if ('glow' in o && Number.isFinite(o.glow)) S.glow = Math.max(0, Math.min(2, o.glow));
         if ('sharp' in o) setOpt('sharp', !!o.sharp);
         if ('snow' in o) {
