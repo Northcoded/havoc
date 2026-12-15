@@ -158,7 +158,20 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [ ] Voxel: dimensional faces, directional lighting, occlusion, depth and physical debris.
 - [ ] Plasma: material-specific emissive energy, electrical arcs, luminous fluid and smoke, particle trails and music-reactive parameters.
 - [ ] Compare identical seeded scenes; reject global-filter-only variants. Browser screenshots and frame-time measurements required before claiming visual parity.
-- [ ] Pixel 2.0: crisp pixel textures, rich lighting, sharp material boundaries and detailed combustion edges; Noita-inspired.
+- [ ] Pixel 3.9: crisp pixel textures, rich lighting, sharp material boundaries and detailed combustion edges; Noita-inspired.
 - [ ] Organic: continuous liquid surfaces, turbulent flames, soft smoke, surface tension and droplets without an obvious grid.
 - [ ] Tactile: dimensional materials, granular sand, reflective glass, textured debris and molten surfaces with depth.
 - Ink & Pigment, Thermal, Claymation and Prismatic remain out of scope.
+
+## Master roadmap — prioritized execution
+1. Foundation: eliminate ghost glyphs, card remnants, invisible collision geometry; correct nested backdrop coverage; preserve untouched DOM and exact restoration; test resize/scroll/restart.
+2. Progressive destruction: full-resolution damage masks, local scorch/cracks/holes, recognizable fragments, gradual combustion/melting/corrosion, adjustable durability. Acceptance: photo remains recognizable until physical failure.
+3. Material registry: density, ignition, conductivity, friction, strength, elasticity, porosity and optics; paper, ink, glass, metal, plastic, wood, stone, fabric, water and ice.
+4. Unified physics: one toolbar/world, silhouette collision, buoyancy, displacement, supports, impact damage, fragment momentum, pressure and heat coupling.
+5. Six renderers: Original compatibility; Pixel 3.9 flagship; Organic continuous fluids; Tactile physical textures; Voxel dimensional faces; Plasma emissive trails. Shared state, no reset on switch; material IDs for particles/fragments; reject cosmetic-only variants.
+6. Lighting/environment: directional shadows, local emission, controlled bloom, remove vertical streaks, reflection/refraction, smoke, weather and temperature.
+7. Main playground: local photos/album art, video, controls, material stations, speed/pause/step, save/load, comparison scenes, FPS/frame time and deployed commit.
+8. Performance: target 60 FPS normal and 30+ heavy on RX580; bounded memory, adaptive quality, idle efficiency, exact restoration. Targets not measured results.
+9. Library/integration: standalone JS API, non-destructive ambient mode, audio frequency/beat inputs, album palette, artist configs, Vue integration, Desk compatibility.
+
+Release gate for every phase: deterministic regression tests, browser visual checks with identical seeded scenes, shader compilation, frame-time measurements where relevant, green CI and container publication. Push main; do not claim deployment or visual acceptance without evidence. Current Pixel 3.9 and progressive damage changes are prototypes; backdrop fix a5857da is not browser-verified. Prioritize phases 1–2 before expanding styles.
