@@ -117,3 +117,10 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [x] Add standalone visual comparison prototype at `/visual-lab.html`: six renderers, shared procedural particles, scene controls and local preference.
 - [ ] Browser and performance verification; compare actual engine material rendering rather than procedural demo particles.
 - [ ] Choose visual direction with user before implementing shared production renderer; preserve Desk compatibility.
+
+### Native material lab revision
+- [x] Replace disposable particle emulation with native legacy Havoc physics and Elements ambient bridge on `/visual-lab.html`.
+- [x] Four live rendering treatments using native sharp/glow options and limited compositing filters; one scene, no duplicate preview loops.
+- [ ] Browser verify startup, restoration, style switching and performance; verify vendor integrity and Desk compatibility before promoting vendor changes.
+- [ ] Develop genuinely distinct material rendering, combustion fronts, surface damage, fluid shading and debris; current presets are exploratory, not finished art directions.
+- [ ] Move lab to unified host once input routing and lifecycle parity are verified.
