@@ -727,7 +727,7 @@ function ENGINE(env) {
         if (p.kind === 6) { landDrop(p); continue; }
         if (m === SNOW && R() < 0.5) set(x, y, WATER);
         else if (m === WATER && R() < 0.2) set(x, y, STEAM, rr(60, 120));
-        else if (m === PAGE || m === WOOD) { char(i, p.kind === 2 ? 4 : 12); pristine[i] = 0; wakeAt(i); if (R() < (p.kind === 2 ? 0.003 : 0.006)) set(x, y, EMBER, rr(30, 70)); }
+        else if (m === PAGE || m === WOOD) { if (opts.materialAware && m === PAGE) heat(i, PAGE, p.kind === 2 ? 1 : 2); else { char(i, p.kind === 2 ? 4 : 12); pristine[i] = 0; if (R() < (p.kind === 2 ? 0.003 : 0.006)) set(x, y, EMBER, rr(30, 70)); } wakeAt(i); }
         else if (m === PLANT && R() < 0.04) set(x, y, EMBER, rr(20, 50));
         else if (m === POWDER) explode(x, y, 4);
         continue;
@@ -836,7 +836,7 @@ function ENGINE(env) {
         const x = bx + ((R() * HB) | 0), y = by + ((R() * HB) | 0); if (x >= W || y >= H) continue;
         const i = y * W + x, m = grid[i];
         if (m === PAGE || m === WOOD) {
-          if (R() < (t - 160) / 400) { char(i, 1 + (((t - 160) * 0.02) | 0)); pristine[i] = 0; wakeAt(i); }
+          if (R() < (t - 160) / 400) { if (opts.materialAware && m === PAGE) heat(i, PAGE, 1); else { char(i, 1 + (((t - 160) * 0.02) | 0)); pristine[i] = 0; } wakeAt(i); }
           if (t > (m === PAGE ? 330 : 380) && R() < 0.01) { if (m === PAGE && els[owner[i]]?.material && els[owner[i]].material !== 'legacy') heat(i, PAGE, 2); else set(x, y, EMBER, m === PAGE ? rr(40, 110) : rr(140, 250)); }
         } else if (m === PLANT && t > 220 && R() < 0.05) set(x, y, EMBER, rr(20, 50));
       }
@@ -992,7 +992,7 @@ function ENGINE(env) {
       const e = els[id]; if (!e || e.total === 0) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
-      if (e.total > 1500 && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
+      if (e.total > (opts.materialAware ? 240 : 1500) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
     }
   }
   function splitOff(id) {
@@ -1063,7 +1063,7 @@ function ENGINE(env) {
       const i = cells[k], x = i % W, y = (i / W) | 0;
       s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i];
       s.maxR = Math.max(s.maxR, Math.hypot(s.dx[k], s.dy[k]));
-      if (!seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
+      if (x === 0 || x === W - 1 || !seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
