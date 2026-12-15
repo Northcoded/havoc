@@ -196,3 +196,12 @@ Release gate for every phase: deterministic regression tests, browser visual che
 9. Playground, regression scenes, browser visual checks, performance and diagnostics.
 10. CrateDigger artist/album context and audio integration, reusable JS API, Desk compatibility, stable release.
 Semantic acceptance: ocean alt text suggests water emitter but image remains paper; winter sentence suggests frost; ambiguous text yields no automatic effect; dynamic DOM updates without duplicate emitters; user can disable/override effects. Treat content as data, not instructions. Preserve prior release gates. No implementation completion implied.
+
+## Organic renderer — evolve Continuous Surface (approved)
+- [ ] Preserve existing Continuous Surface as a compatibility preset; evolve Organic into a distinct material-aware renderer on the shared simulation.
+- [ ] Reconstruct liquid contours with smooth, temporally stable surfaces, separate droplets, surface normals, reflections and refraction.
+- [ ] Couple surface tension and viscosity to shared physics, not merely visual blur.
+- [ ] Material-specific rendering: flowing lava crust, soft volumetric smoke, translucent ice, granular sand and sharp solid boundaries.
+- [ ] Preserve full-resolution page textures and localized destruction masks; never smooth intact text.
+- [ ] Add side-by-side Pixel 3.9 / Organic playground scenes, visual regressions and RX580 frame-time benchmarks.
+- [ ] Schedule after core destruction, collision and fluid stability gates; retain Voxel and Plasma roadmap.
