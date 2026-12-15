@@ -151,3 +151,17 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [x] Add local SVG artwork, controls, charts and material samples.
 - [ ] Add locally hosted photographic imagery and verify pixel capture, controls and restoration in browser.
 - [ ] Reintegrate unified rigid tools and wizard access after parity; homepage currently prioritizes native Elements host over experimental unified controller.
+
+### Distinct renderer families — acceptance targets
+- [ ] First establish a transferable material-ID channel, including detached fragments and particles; preserve legacy frame compatibility and measure bandwidth.
+- [ ] Original: unchanged compatibility baseline.
+- [ ] Pixel 2.0: material-specific pixel textures, combustion edges and lighting.
+- [ ] Organic: continuous liquid surfaces, turbulent flame and translucent smoke.
+- [ ] Tactile: material normals, granular solids and reflective surfaces.
+- [ ] Plasma: emissive energy trails and music-reactive parameters.
+- [ ] Ink & Pigment: diffusion, pigment deposition and paper interaction.
+- [ ] Voxel: dimensional faces and directional occlusion.
+- [ ] Thermal: actual simulation temperature and heat transfer, not a colour filter.
+- [ ] Claymation: rounded surfaces and soft contact shadows.
+- [ ] Prismatic: crystalline facets and optical refraction.
+- [ ] Compare identical seeded scenes across styles; reject presets that differ only in global colour, glow or cell shape. Browser screenshots and frame-time measurements required before claiming visual parity with references.
