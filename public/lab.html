@@ -1,0 +1,29 @@
+<!doctype html><html data-havoc-material-lab><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Havoc / Experiments</title><style>
+body{background:#171a17;color:#e5e7dc;font:16px system-ui;margin:0}main{max-width:1000px;margin:auto;padding:24px}a{color:#c6e58b}nav,header,footer{display:flex;gap:12px;flex-wrap:wrap;align-items:center}button,select{background:#30382e;color:inherit;border:1px solid #697561;padding:10px;border-radius:6px}#stage{position:relative;height: min(48vh,380px);min-height:240px;border:1px dashed #687264;margin:20px 0;overflow:hidden}#stage>*{position:absolute;box-sizing:border-box}#readout{white-space:pre-wrap;font:14px monospace;line-height:1.6}h1{font-size:40px;margin:12px 0}p{color:#b9c2b3}img{object-fit:cover}</style>
+<main><header data-havoc-ignore><a href="/">← Sandbox</a><small>HAVOC / EXPERIMENTS</small></header><div data-havoc-ignore><h1>Material laboratory</h1><nav><select id="experiment" aria-label="Experiment"></select><button id="run">Run experiment</button><button id="reset">Reset experiment</button></nav><p id="instructions"></p></div><div id="stage"></div><footer data-havoc-ignore><pre id="readout" aria-live="polite">Ready.</pre></footer></main>
+<script src="havoc-context.js"></script><script src="havoc-director.js"></script><script src="havoc.js"></script><script>
+const stage=document.querySelector('#stage'),select=document.querySelector('#experiment'),out=document.querySelector('#readout');
+const experiments={
+ support:['Load-bearing structure','Remove the central support; observe whether the beam falls.','<div data-havoc-material="wood" style="left:20%;top:24%;width:60%;height:12%;background:#b17b4c">BEAM / LOAD</div><div data-havoc-material="wood" style="left:46%;top:36%;width:8%;height:48%;background:#b17b4c"></div>'],
+ glass:['Glass fracture','Apply heat to the glass; observe fracture and debris.','<div data-havoc-material="glass" style="left:25%;top:20%;width:50%;height:55%;background:#81aab5;border:3px solid #d1e9ee">GLASS</div>'],
+ float:['Floating objects','Generate water below wood and metal; compare movement.','<div data-havoc-material="wood" style="left:25%;top:20%;width:20%;height:10%;background:#b17b4c">WOOD</div><div data-havoc-material="metal" style="left:55%;top:20%;width:20%;height:10%;background:#909997">METAL</div>'],
+ ice:['Melting ice','Seed ice, then apply warmth. Compare ice and water counts.',''],
+ photo:['Layered photographs','Damage overlapping image surfaces and inspect texture continuity.','<img data-havoc-material="paper" src="assets/field-mountains.svg" alt="Alpine snow" style="left:12%;top:10%;width:55%;height:65%"><img data-havoc-material="paper" src="assets/field-record.svg" alt="Record artwork" style="left:40%;top:30%;width:48%;height:60%">'],
+ context:['Contextual environments','Observe automatic material generation from semantic content.','<div style="left:10%;top:25%;width:35%;background:#34483c;padding:12px">Snow covers the mountain.</div><div style="left:55%;top:25%;width:35%;background:#244353;padding:12px">Water flows down the river.</div>']
+};
+for(const [k,v] of Object.entries(experiments))select.add(new Option(v[0],k));
+let world,director,timer,epoch=0,busy=false;
+function reset(){epoch++;clearInterval(timer);director?.stop();director=null;Havoc.stop();world?.stop();world=null;stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
+select.onchange=reset;document.querySelector('#reset').onclick=reset;
+document.querySelector('#run').onclick=async()=>{if(busy)return;busy=true;reset();const token=epoch;try{await Havoc.start('elements');if(token!==epoch){Havoc.stop();return}world=window.__elements;if(!world)throw Error('Engine unavailable');world.set({renderStyle:4,sharp:true,glow:.7});const r=stage.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,M=world.M,k=select.value;
+const initial=await world.stats_();if(token!==epoch)return;
+if(k==='support')world.clearAt(x,r.top+r.height*.55,r.width*.05);
+if(k==='glass')world.heatAt(x,y,700,3);
+if(k==='float')for(let j=0;j<9;j++)world.spawn(r.left+r.width*(.2+j*.07),r.top+r.height*.65,M.WATER,8,1);
+if(k==='ice'){world.spawn(x,y,M.ICE,10,1);setTimeout(()=>{if(token===epoch)world.melt(x,y,80)},1500)}
+if(k==='photo')world.heatAt(x,y,500,2);
+if(k==='context')director=HavocDirector.start(world,{mode:'living',intensity:.5});
+const start=performance.now();let pending=false;timer=setInterval(async()=>{if(pending||token!==epoch||!world?.active)return;pending=true;try{const s=await world.stats_();if(token!==epoch||!s)return;out.textContent=['Elapsed: '+((performance.now()-start)/1000).toFixed(1)+' s','Page cells: '+(s.counts[M.PAGE]||0)+' (initial '+(initial?.counts[M.PAGE]||0)+')','Rigid fragments: '+s.sprites+' | Released entries: '+s.released,'Water: '+(s.counts[M.WATER]||0)+' | Ice: '+(s.counts[M.ICE]||0)+' | Snow: '+(s.counts[M.SNOW]||0),'Simulation: '+Number(s.stepMs).toFixed(2)+' ms | Render: '+Number(s.renderMs).toFixed(2)+' ms'].join('\n')}finally{pending=false}},500);
+}catch(e){out.textContent=String(e)}finally{busy=false}};
+reset();
+</script></html>
