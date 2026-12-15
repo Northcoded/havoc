@@ -1413,7 +1413,7 @@ function ENGINE(env) {
             const Ly = layer[i];
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
-              if (m === PAGE && sharp && (opts.materialAware ? life[i] < 64 && pristine[i] : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
+              if (m === PAGE && sharp && (opts.materialAware ? life[i] < 64 && textureSource[i] === i : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
               if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
@@ -1761,10 +1761,12 @@ function ENGINE(env) {
     let aw = 0; for (let c = 0; c < awake.length; c++) aw += awake[c];
     // Texture metadata is optional and only emitted for the material-aware renderer.
     const textureFragments = textureSource ? sprites.filter(s=>s.uv).map(s=>({x:s.x,y:s.y,a:s.a,dx:s.dx,dy:s.dy,uv:s.uv,life:s.cl})) : [];
-    const textureDamage = textureSource ? Uint8Array.from(grid,(m,i)=>m===PAGE && pristine[i] ? 0 : 1) : null;
+    const textureDamage = opts.materialAware && textureSource ? Uint8Array.from(grid,(m,i)=>m===PAGE && textureSource[i]===i ? (life[i]<64 ? 0 : 2) : 1) : null;
+    const textureScorch = [];
+    if(opts.materialAware && textureSource) for(let i=0;i<N;i++) if(grid[i]===PAGE && textureSource[i]===i && life[i]>=64) textureScorch.push(i,life[i]);
     const textureSettled = [];
     if(textureSource) for(let i=0;i<N;i++) if(grid[i]===PAGE && textureSource[i]>=0 && textureSource[i]!==i) textureSettled.push(i,textureSource[i],life[i]);
-    const out = { t: 'frame', textureSettled, textureFragments, textureDamage, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { t: 'frame', textureScorch, textureSettled, textureFragments, textureDamage, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }
