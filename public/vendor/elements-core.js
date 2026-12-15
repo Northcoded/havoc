@@ -92,6 +92,14 @@ function ENGINE(env) {
     const c = life[j] / 255;
     if (t === PAGE) {
       const material = els[owner[j]]?.material || 'legacy', p = PAGE_PROPERTIES[material] || PAGE_PROPERTIES.legacy;
+      if (opts.materialAware) {
+        // Accumulate visible scorch before allowing a cell to disintegrate.
+        char(j, Math.max(1, Math.round(1.5 * k * p[1])));
+        if (life[j] < 95) return;
+        if (material === 'plastic' && life[j] > 160 && R() < 0.015*k) { setI(j, DRIP, rr(90,220)); return; }
+        if (R() < 0.025 * k * p[0] * (life[j]/255)) setI(j, EMBER, rr(40,110));
+        return;
+      }
       if (material === 'plastic' && life[j] > 110 && R() < 0.04*k) { setI(j, DRIP, rr(90,220)); return; }
       if (R() < (0.012 + c * 0.14) * k * p[0]) setI(j, EMBER, rr(40, 110)); else char(j, 4 * k * p[1]);
     }
@@ -982,7 +990,7 @@ function ENGINE(env) {
   function checkReleases() {
     for (let id = 1; id < els.length; id++) {
       const e = els[id]; if (!e || e.total === 0) continue;
-      if (e.lost > e.total * e.thresh) { release(id); continue; }
+      if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
       if (e.total > 1500 && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
     }
@@ -1366,7 +1374,7 @@ function ENGINE(env) {
             const Ly = layer[i];
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
-              if (m === PAGE && pristine[i] && life[i] === 0 && sharp) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
+              if (m === PAGE && sharp && (opts.materialAware ? life[i] < 24 && pristine[i] : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
               if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
