@@ -111,7 +111,18 @@ function ENGINE(env) {
         let wet=0; for(const [dx,dy] of N8){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===WATER)wet++;}
         if(wet) moisture[j]=Math.min(255,moisture[j]+wet*12);
         if(moisture[j]){heatTo(x,y,100,0.04);k*=1/(1+moisture[j]/32);moisture[j]=Math.max(0,moisture[j]-1);if(k<0.5)return;}
-        if(material==='metal'||material==='stone')return;
+        if(material==='metal'){
+          const temp=tAt(x,y);
+          for(const [dx,dy] of [[-4,0],[4,0],[0,-4],[0,4]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&els[owner[ny*W+nx]]?.material==='metal')heatTo(nx,ny,temp,.08);}
+          return;
+        }
+        if(material==='stone')return;
+        if(material==='glass'){
+          const temp=tAt(x,y);let gradient=0;
+          for(const [dx,dy] of [[-4,0],[4,0],[0,-4],[0,4]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H)gradient=Math.max(gradient,Math.abs(temp-tAt(nx,ny)));}
+          if(gradient>65){char(j,Math.min(20,Math.ceil(gradient/20)));if(life[j]>110)setI(j,E);}
+          return;
+        }
         // Accumulate visible scorch before allowing a cell to disintegrate.
         char(j, Math.max(1, Math.round(1.5 * k * p[1])));
         if (life[j] < 95) return;
@@ -490,6 +501,12 @@ function ENGINE(env) {
               if (t < -3 && R() < 0.01) { const j = randN(x, y); if (j >= 0 && (grid[j] === ICE || grid[j] === SNOW)) { set(x, y, ICE); break; } }
               if (y > 0 && grid[i - W] === E && R() < 0.0004) { grid[i] = E; break; }
               if (opts.snowing && y > 0 && y < H - 1 && grid[i + W] === E && R() < 0.15 && hangsFromLights(x, y)) { set(x, y, ICE); break; }
+              if(opts.materialAware){
+                for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const nx=x+dx,ny=y+dy;if(nx<0||nx>=W||ny<0||ny>=H)continue;const j=ny*W+nx;
+                  if(grid[j]===EMBER||grid[j]===FIRE){setI(j,STEAM,rr(60,120));heatTo(nx,ny,100,.2);break;}
+                  if(grid[j]===PAGE)moisture[j]=Math.min(255,moisture[j]+8);
+                }
+              }
               liquid(i, x, y, m, 8); break;
             }
             case BULB: {
@@ -516,7 +533,7 @@ function ENGINE(env) {
                 if (t === WATER && R() < 0.004) { set(x, y, WATER); break; }
               }
               { const t = tAt(x, y); if (t > 2 && R() < (t - 2) * 0.0004) { set(x, y, WATER); break; } }
-              if (y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < 0.00025) { set(x, y, ICE); break; }
+              if (y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < (opts.materialAware&&tAt(x,y)<0?0.001:0.00025)) { set(x, y, ICE); break; }
               if (R() < 0.45) break;
               if (life[i] === 1 && y + 1 < H && (grid[i + W] === WIRE || grid[i + W] === BULB) && R() < (opts.snowEverywhere ? 0.85 : 0.35)) {
                 let moved = false;
@@ -544,7 +561,7 @@ function ENGINE(env) {
             case ICE: {
               { const t = tAt(x, y); if (t > 6 && R() < (t - 6) * 0.0002) { set(x, y, WATER); break; } }
               const j = randN(x, y);
-              if (j >= 0 && grid[j] === WATER && R() < 0.004) setI(j, ICE);
+              if (j >= 0 && grid[j] === WATER && (!opts.materialAware || tAt(j%W,Math.floor(j/W))<0) && R() < 0.004) setI(j, ICE);
               break;
             }
             case FIRE: {
@@ -1224,6 +1241,15 @@ function ENGINE(env) {
         if (!opts.materialAware && Math.abs(na) > 0.35) { na = Math.sign(na) * 0.35; s.va = 0; }
         if (spriteHits(s, nx, ny, na)) {
           const impact = s.vy;
+          if(opts.materialAware&&impact>2.5){
+            const co=Math.cos(na),si=Math.sin(na),budget=Math.min(12,Math.ceil(impact*density));
+            let hits=0;
+            for(const k of s.edge){if(hits>=budget)break;const x=Math.round(nx+co*s.dx[k]-si*s.dy[k]),y=Math.round(ny+si*s.dx[k]+co*s.dy[k]);if(x<0||x>=W||y<0||y>=H)continue;
+              const j=y*W+x;if(grid[j]!==PAGE)continue;
+              const mat=els[owner[j]]?.material, strength=({glass:2,paper:1,ink:1,wood:5,plastic:4,metal:20,stone:20})[mat]||4;
+              if(impact*density>strength){setI(j,E);hits++;}
+            }
+          }
           if(opts.materialAware && impact>=0){
             const arm=contactArm(s,nx,ny,na);
             // Off-centre upward contact generates angular impulse; centred support stays stable.
@@ -1266,7 +1292,7 @@ function ENGINE(env) {
     }
   }
   function crack(s, impact, out) {
-    const th = R() * Math.PI, nx = Math.cos(th), ny = Math.sin(th), off = (R() - 0.5) * s.maxR * 0.4;
+    const th = opts.materialAware&&s.material==='wood'?Math.PI/2+(R()-.5)*.3:R()*Math.PI, nx = Math.cos(th), ny = Math.sin(th), off = (R() - 0.5) * s.maxR * 0.4;
     const A = [], B = [];
     for (let k = 0; k < s.n; k++) (s.dx[k] * nx + s.dy[k] * ny > off ? A : B).push(k);
     if (A.length < 12 || B.length < 12) return false;
