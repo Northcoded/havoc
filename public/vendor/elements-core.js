@@ -1216,6 +1216,32 @@ function ENGINE(env) {
       }
     }
   }
+  function transferDebris(s,x,y,a,density,next){
+    const co=Math.cos(a),si=Math.sin(a),ids=new Set();
+    const speed=Math.hypot(s.vx,s.vy);
+    if(speed<.35)return false;
+    for(const k of s.edge){
+      const px=Math.round(x+co*s.dx[k]-si*s.dy[k]),py=Math.round(y+si*s.dx[k]+co*s.dy[k]);
+      if(px<0||px>=W||py<0||py>=H)continue;
+      const i=py*W+px,id=owner[i],e=els[id];
+      if(grid[i]===PAGE&&e?.dynamicBody&&e.total<s.n*.35)ids.add(id);
+    }
+    let moved=false;
+    for(const id of ids){
+      const e=els[id];if(!e)continue;
+      const cells=e.cells.filter(i=>owner[i]===id&&grid[i]===PAGE);
+      if(!cells.length)continue;
+      const d=({wood:.65,paper:.8,glass:2.5,metal:7.8,stone:2.7})[e.material]||1;
+      const ratio=cells.length*d/Math.max(1,s.n*density);
+      if(ratio>.35)continue;
+      const p=makeSprite(cells,0,e.material);sprites.pop();els[id]=null;
+      p.bodyIdentity=e.bodyIdentity||id;
+      const impulse=Math.min(3,speed/(1+ratio));
+      p.vx=(p.x<s.x?-1:1)*impulse*.65;p.vy=Math.max(-1,s.vy*.25);p.va=p.vx*.015;
+      s.vx*=1-ratio*.5;s.vy*=1-ratio*.5;next.push(p);moved=true;
+    }
+    return moved;
+  }
   function updateSprites() {
     const next = [];
     for (const s of sprites) {
@@ -1241,6 +1267,7 @@ function ENGINE(env) {
         let na = s.a + s.va / steps;
         if (!opts.materialAware && Math.abs(na) > 0.35) { na = Math.sign(na) * 0.35; s.va = 0; }
         if (spriteHits(s, nx, ny, na)) {
+          if(opts.materialAware&&transferDebris(s,nx,ny,na,density,next)&&!spriteHits(s,nx,ny,na)){s.x=nx;s.y=ny;s.a=na;continue;}
           const impact = s.vy;
           if(opts.materialAware&&impact>2.5){
             const co=Math.cos(na),si=Math.sin(na),budget=Math.min(12,Math.ceil(impact*density));
@@ -1270,7 +1297,7 @@ function ENGINE(env) {
           }
           if (impact > (opts.materialAware ? ({glass:1.5,metal:5.5,wood:3.5,paper:4,stone:4.5})[s.material] || 2.6 : 2.6) && s.n > 80 && s.depth < 2 && crack(s, impact, next)) { alive = false; break; }
           if (impact > 1.1 && s.bounces < 2) {
-            s.vy = -impact * 0.3; s.vx += (R() - 0.5) * 0.6; if (s.n < 25000) s.va += (R() - 0.5) * 0.02; s.bounces++;
+            s.vy = -impact * (opts.materialAware?(({wood:.22,metal:.38,glass:.12,paper:.08,stone:.18})[s.material]||.25):.3); s.vx = opts.materialAware?s.vx*.72:s.vx+(R()-.5)*.6; if (s.n < 25000) s.va += (R() - 0.5) * 0.02; s.bounces++;
             crumble(s, 0.01);
           } else { settle(s); alive = false; }
           break;
