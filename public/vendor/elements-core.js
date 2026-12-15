@@ -1127,6 +1127,18 @@ function ENGINE(env) {
     }
     return false;
   }
+  // Estimate the contact lever arm from the actual fragment silhouette.
+  function contactArm(s,x,y,a) {
+    const co=Math.cos(a),si=Math.sin(a);let sum=0,n=0;
+    for(const k of s.edge){
+      const rx=co*s.dx[k]-si*s.dy[k],ry=si*s.dx[k]+co*s.dy[k];
+      const px=Math.round(x+rx),py=Math.round(y+ry);
+      if(px<0||px>=W||py<0)continue;
+      const t=py>=H?STONE:grid[py*W+px];
+      if(t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW){sum+=rx;n++;}
+    }
+    return n?sum/n:0;
+  }
   function displaceFragment(s) {
     const co=Math.cos(s.a),si=Math.sin(s.a),stride=Math.max(1,Math.ceil(s.edge.length/48));
     for(let q=0;q<s.edge.length;q+=stride){
@@ -1163,9 +1175,26 @@ function ENGINE(env) {
       for (let st = 0; st < steps; st++) {
         const nx = s.x + s.vx / steps, ny = s.y + s.vy / steps;
         let na = s.a + s.va / steps;
-        if (Math.abs(na) > 0.35) { na = Math.sign(na) * 0.35; s.va = 0; }
+        if (!opts.materialAware && Math.abs(na) > 0.35) { na = Math.sign(na) * 0.35; s.va = 0; }
         if (spriteHits(s, nx, ny, na)) {
           const impact = s.vy;
+          if(opts.materialAware && impact>=0){
+            const arm=contactArm(s,nx,ny,na);
+            // Off-centre upward contact generates angular impulse; centred support stays stable.
+            const inertia=Math.max(4,s.maxR*s.maxR*.35);
+            const torque=-arm*Math.max(.18,impact)/inertia;
+            s.va=Math.max(-.08,Math.min(.08,s.va*.65+torque));
+            if(impact<1.1 && Math.abs(arm)>Math.max(2,s.maxR*.12)){
+              const turn=Math.sign(s.va)*Math.min(Math.abs(s.va),.6/Math.max(1,s.maxR));
+              let tipped=false;
+              for(const lift of [0,.25,.5,1]){
+                if(!spriteHits(s,s.x,s.y-lift,s.a+turn)){
+                  s.y-=lift;s.a+=turn;s.vy=0;tipped=true;break;
+                }
+              }
+              if(tipped){s.tipFrames=(s.tipFrames||0)+1;if(s.tipFrames<180)break;}
+            }
+          }
           if (impact > (opts.materialAware ? ({glass:1.5,metal:5.5,wood:3.5,paper:4,stone:4.5})[s.material] || 2.6 : 2.6) && s.n > 80 && s.depth < 2 && crack(s, impact, next)) { alive = false; break; }
           if (impact > 1.1 && s.bounces < 2) {
             s.vy = -impact * 0.3; s.vx += (R() - 0.5) * 0.6; if (s.n < 25000) s.va += (R() - 0.5) * 0.02; s.bounces++;
