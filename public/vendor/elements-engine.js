@@ -614,8 +614,20 @@
       const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
       g.clearRect(0,0,textureCanvas.width,textureCanvas.height);
       mask.clearRect(0,0,textureMask.width,textureMask.height);
-      if(frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
+      if(frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
       const byId=new Map(textureAtlas.map(t=>[t.id,t]));
+      // Restore fine surface detail over the coarse scorch pass, clipped to surviving source cells.
+      if(!S.heatView && S.sharp){
+        const scorch=frame.textureScorch||[];
+        for(let k=0;k<scorch.length;k+=2){
+          const i=scorch[k],t=byId.get(textureOwners[i]);if(!t)continue;
+          const dx=(i%W)*unit,dy=Math.floor(i/W)*unit,sx=dx-t.x*unit,sy=dy-t.y*unit;
+          if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
+          g.save();g.beginPath();g.rect(dx,dy,unit,unit);g.clip();
+          g.globalAlpha=Math.max(0,1-scorch[k+1]/255);
+          g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);g.restore();
+        }
+      }
       let count=0;
       const settled=frame.textureSettled||[];
       for(let k=0;k<settled.length;k+=3){
