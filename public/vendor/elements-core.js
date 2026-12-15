@@ -1023,6 +1023,7 @@ function ENGINE(env) {
       comps.push(comp);
     }
     for (const c of cells) mark[c] = 0;
+    if (opts.materialAware && e.isBox && e.supportY>=0 && !cells.some(c=>((c/W)|0)>=e.supportY-1)) { release(id); return; }
     if (comps.length < 2) return;
     if(opts.materialAware && e.isBox){
       // Keep the component connected to the original lower support, not simply the largest piece.
@@ -1407,7 +1408,7 @@ function ENGINE(env) {
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
               if (m === PAGE && sharp && (opts.materialAware ? life[i] < 64 && pristine[i] : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
-              if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
+              if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
             switch (m) {
