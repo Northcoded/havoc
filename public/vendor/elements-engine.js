@@ -1039,7 +1039,7 @@
       if (AMBIENT) { cv.style.pointerEvents = 'none'; cv.style.cursor = 'default'; }
       const busyEl = document.createElement('div'); busyEl.className = 'busy'; busyEl.textContent = AMBIENT ? '' : 'MATERIALISING';
       root.append(cv, airCv, busyEl);
-      if(cfg.materialAware&&!AMBIENT){textureCanvas=document.createElement('canvas');textureCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none';root.insertBefore(textureCanvas,airCv);}
+      if(cfg.materialAware&&!AMBIENT){textureCanvas=document.createElement('canvas');textureCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none';root.insertBefore(textureCanvas,cv);}
       (document.fullscreenElement || document.documentElement).appendChild(host);
       if (!AMBIENT) addEventListener('keydown', onKey, true);   // Esc works even while the page is still being read
       sizeAir();
