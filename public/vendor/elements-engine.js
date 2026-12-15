@@ -395,7 +395,21 @@
         const b = cellBox(r, clipOf(el.parentElement)); if (b.x1 <= b.x0 || b.y1 <= b.y0) return;
         const w = b.rx1 - b.rx0, h = b.ry1 - b.ry0; if (w <= 0 || h <= 0) return;
         const oc = document.createElement('canvas'); oc.width = w; oc.height = h;
-        let d; try { const ox = oc.getContext('2d', { willReadFrequently: true }); ox.drawImage(src, 0, 0, w, h); d = ox.getImageData(0, 0, w, h).data; } catch (e) { return 'tainted'; }   // another site's picture
+        let d; try { const ox = oc.getContext('2d', { willReadFrequently: true }); if (cfg.materialAware && el.tagName === 'IMG') {
+          const cs=getComputedStyle(el), sw=src.naturalWidth||src.width, sh=src.naturalHeight||src.height;
+          if(sw>0&&sh>0){
+            let dw=w,dh=h;
+            if(cs.objectFit==='cover'||cs.objectFit==='contain'||cs.objectFit==='scale-down'||cs.objectFit==='none'){
+              let scale=cs.objectFit==='cover'?Math.max(r.width/sw,r.height/sh):Math.min(r.width/sw,r.height/sh);
+              if(cs.objectFit==='none')scale=1;
+              if(cs.objectFit==='scale-down')scale=Math.min(1,scale);
+              dw=sw*scale*w/r.width;dh=sh*scale*h/r.height;
+            }
+            const pos=cs.objectPosition.split(/\s+/);
+            const offset=(v,space,ratio)=>v?.endsWith('%')?space*parseFloat(v)/100:v?.endsWith('px')?parseFloat(v)*ratio:space*.5;
+            ox.drawImage(src,offset(pos[0],w-dw,w/r.width),offset(pos[1],h-dh,h/r.height),dw,dh);
+          }else ox.drawImage(src,0,0,w,h);
+        }else ox.drawImage(src, 0, 0, w, h); d = ox.getImageData(0, 0, w, h).data; } catch (e) { return 'tainted'; }   // another site's picture
         pictures++; const id = newEl(0.18, false, materialOf(el, el.tagName === 'VIDEO' ? 'glass' : 'paper')), par = boxAbove(el); if (par) els[par - 1].children.push(id);
         const rad = Math.round((parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) / CELL);
         for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
