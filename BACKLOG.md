@@ -124,3 +124,6 @@ Implementation priorities remain: preserve realistic reactions first, one intuit
 - [ ] Browser verify startup, restoration, style switching and performance; verify vendor integrity and Desk compatibility before promoting vendor changes.
 - [ ] Develop genuinely distinct material rendering, combustion fronts, surface damage, fluid shading and debris; current presets are exploratory, not finished art directions.
 - [ ] Move lab to unified host once input routing and lifecycle parity are verified.
+
+- [x] Material Lab defaults to the native interactive Elements world; rendering presets target that world directly rather than the Physics ambient bridge.
+- [ ] Verify live preset changes in Elements mode in browser; retain native material tools and prioritize Elements rendering for art direction.
