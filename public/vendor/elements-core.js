@@ -1023,8 +1023,26 @@ function ENGINE(env) {
       }
     }
   }
+  // Settled bodies remain gravity-sensitive: removal of their external contact
+  // releases the surviving material, even when the body itself was not damaged.
+  function wakeUnsupportedBodies(){
+    if(!opts.materialAware)return;
+    for(let id=1;id<els.length;id++){
+      const e=els[id];if(!e?.dynamicBody)continue;
+      const cells=e.cells.filter(i=>grid[i]===PAGE&&owner[i]===id);
+      if(!cells.length){els[id]=null;continue;}
+      let supported=false;
+      for(const i of cells){
+        if(i+W>=N){supported=true;break;}
+        const j=i+W,t=grid[j];
+        if(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW){supported=true;break;}
+      }
+      if(!supported){const s=makeSprite(cells,0,e.material);s.vx=0;s.va=0;els[id]=null;}
+    }
+  }
   function checkReleases() {
     checkStructures();
+    wakeUnsupportedBodies();
     for (let id = 1; id < els.length; id++) {
       const e = els[id]; if (!e || e.total === 0 || e.structure) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
@@ -1265,6 +1283,7 @@ function ENGINE(env) {
       if (owner[i]) e.cells.push(i);
     }
     e.total = e.cells.length;
+    if(opts.materialAware){e.dynamicBody=true;e.supportY=e.cells.reduce((y,i)=>Math.max(y,Math.floor(i/W)),-1);}
     if (e.total === 0 || id >= 65536) els[id] = null;
     events.push(['land', s.n]);
   }
