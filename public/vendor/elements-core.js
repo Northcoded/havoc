@@ -1034,17 +1034,38 @@ function ENGINE(env) {
   // releases the surviving material, even when the body itself was not damaged.
   function wakeUnsupportedBodies(){
     if(!opts.materialAware)return;
-    for(let id=1;id<els.length;id++){
+    const limit=els.length;
+    for(let id=1;id<limit;id++){
       const e=els[id];if(!e?.dynamicBody)continue;
       const cells=e.cells.filter(i=>grid[i]===PAGE&&owner[i]===id);
       if(!cells.length){els[id]=null;continue;}
-      let supported=false;
-      for(const i of cells){
-        if(i+W>=N){supported=true;break;}
-        const j=i+W,t=grid[j];
-        if(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW){supported=true;break;}
+      const unseen=new Set(cells),parts=[];
+      while(unseen.size){
+        const first=unseen.values().next().value,part=[first];unseen.delete(first);
+        for(let q=0;q<part.length;q++){
+          const i=part[q],x=i%W;
+          for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W])
+            if(unseen.delete(j))part.push(j);
+        }
+        parts.push(part);
       }
-      if(!supported){const s=makeSprite(cells,0,e.material);s.vx=0;s.va=0;els[id]=null;}
+      const kept=[];
+      for(const part of parts){
+        let sum=0,min=Infinity,max=-Infinity;
+        for(const i of part){
+          const x=i%W;sum+=x;
+          const j=i+W,t=grid[j];
+          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW)){
+            min=Math.min(min,x);max=Math.max(max,x);
+          }
+        }
+        const cx=sum/part.length;
+        if(cx>=min-.5&&cx<=max+.5){for(const i of part)kept.push(i);continue;}
+        const s=makeSprite(part,0,e.material);s.vx=0;
+        s.va=min===Infinity?0:Math.max(-.025,Math.min(.025,(cx-(min+max)/2)*.001));
+      }
+      if(!kept.length)els[id]=null;
+      else {e.cells=kept;e.total=kept.length;e.lost=0;e.checked=0;}
     }
   }
   function checkReleases() {
