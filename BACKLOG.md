@@ -243,3 +243,7 @@ Hybrid physical rules and supernatural forces; granular destruction; cinematic e
 
 ### Owner-selected deformation direction D
 Combine material destruction, physical deformation and reality distortion in the same world. Separate physical strain/fracture from reversible optical distortion; share effect coordinates and timing. Preserve intact DOM fidelity, crisp granular debris, and legacy visuals. Introduce bounded strain for flexible materials, shockwave refraction and gravity lensing behind opt-in material-aware mode. Validate accessibility/reduced motion and performance before enabling by default.
+
+
+### Owner-selected intensity
+Default destruction intensity: 60%, adjustable 0–100%. Keep intensity separate from simulation speed and renderer quality. Scale tool energy and cinematic effects with bounded budgets; preserve material properties and reduced-motion preferences. Ambient integrations may override the default. Implementation and tests pending.
