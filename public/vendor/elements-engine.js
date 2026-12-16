@@ -1141,6 +1141,7 @@
       sink(x, y, r = 280, secs = 7, now = false) { if (!ready) return; const [cx, cy] = cell(x, y); q(['sink', cx, cy, Math.ceil(r / CELL), Math.round(secs * 60), now ? 1 : 0]); },
       // Cadence: the fan blowing from (x, y) towards (dx, dy) (a unit direction), len and width in page pixels
       gust(x, y, dx, dy, len = 260, wid = 70, secs = 0.15) { if (!ready) return; const [cx, cy] = cell(x, y); q(['gust', cx, cy, dx, dy, Math.round(len / CELL), Math.round(wid / CELL), Math.max(1, Math.round(secs * 60))]); },
+      dropAt(x,y,vx=0,vy=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy]); },
       clearAt(x, y, r) { const [cx, cy] = cell(x, y); q(['clearAt', cx, cy, Math.ceil(r / CELL)]); },
       // how many cells of a material are inside a screen rect (async: the engine has the grid)
       // Cadence: how many fish are swimming (the deep-pool ecosystems)
