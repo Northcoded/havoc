@@ -846,7 +846,7 @@
         pending = false;
       }
       if (!busy && bufs && now - lastSent > (idle ? 250 : Math.max(14, S.labFrameInterval || 14))) {
-        if (down && S.tool !== -1 && !AMBIENT) {
+        if (down && !S.worldTool && S.tool !== -1 && !AMBIENT) {
           if (S.tool === FIREWORK) { if (holdN++ % 10 === 0) q(['launch', px, py]); }
           else if (S.tool === LIGHTNING) { if (holdN++ % 25 === 0) q(['strike', px, py]); }
           else q(['paint', px, py, px, py, S.tool, S.brush]);
@@ -993,6 +993,7 @@
       if (PHONE) hud.classList.add('phone');
       hud.innerHTML = (PHONE ? `<div class="grab" aria-hidden="true"></div><div class="mini"></div>` : '') + `<div class="full"><div class="brand"><i></i>ELEMENTS</div>`
         + `<div class="modes" role="group" aria-label="Mode"><button data-mode="physics" aria-pressed="false">Physics</button><button data-mode="elements" class="on" aria-pressed="true">Elements</button></div><div class="sep"></div>`
+        + (cfg.materialAware?'<div class="modes"><button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
         + TOOLS.map(t => btn('t' + t.id, t.name, t.color, t.key, t.icon)).join('')
         + `<div class="sep"></div><label class="size">Size <input type="range" min="1" max="16" value="${S.brush}" aria-label="Brush size"></label><label class="size">Wind <input class="wind" type="range" min="-20" max="20" value="${Math.round(S.windBase * 10)}" aria-label="Wind"></label>`
         + (TILT_OK ? btn('tilt', 'Tilt to pour', '#9fd3c7', '', ICONS.tilt) : '') + btn('ignite', 'Ignite', '#ff7a1f', 'I', ICONS.ignite) + btn('snowfall', 'Snowfall', '#dfe8f7', 'S', ICONS.snowfall) + btn('storm', 'Storm', '#9fb4ff', 'T', ICONS.storm) + btn('heat', 'Heat view', '#ff6b3d', 'V', ICONS.heat) + btn('look', 'Look: sharp or pixel', '#fff', 'P', ICONS.look)
@@ -1006,6 +1007,8 @@
       hud.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
         if (b.dataset.mode) { if (b.dataset.mode === 'physics') { stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
+        if(b.dataset.world){S.worldTool=({blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];hud.querySelectorAll('[data-world]').forEach(n=>n.classList.toggle('on',n===b));return;}
+        if(b.dataset.id?.startsWith('t')){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
         act(b.dataset.id);
       });
       hud.querySelector('.size input').addEventListener('input', e => { S.brush = +e.target.value; });
@@ -1099,8 +1102,8 @@
       addEventListener('pointermove', onMouse, { passive: true });
       addEventListener('resize', onResize);
       if (!AMBIENT) {
-        cv.addEventListener('pointerdown', e => { down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
-        cv.addEventListener('pointermove', e => { if (!down) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
+        cv.addEventListener('pointerdown', e => { down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
+        cv.addEventListener('pointermove', e => { if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
         const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         cv.addEventListener('contextmenu', e => e.preventDefault());
         // hold the page still underneath while it's matter
@@ -1141,6 +1144,7 @@
       melt(x, y, r = 40, rx = r) { if (!ready) return; const [cx, cy] = cell(x, y); q(['melt', cx, cy, Math.max(1, Math.round(r / CELL)), Math.max(1, Math.round(rx / CELL))]); },
       // { snow, everywhere, wind, rain, storm, lights: 'twinkle'|'chase'|'steady'|null, palette }
       set(o) {
+        if ('intensity' in o && Number.isFinite(o.intensity)) setOpt('intensity',Math.max(0,Math.min(1,o.intensity)));
         if ('renderStyle' in o && Number.isInteger(o.renderStyle)) S.renderStyle = Math.max(0, Math.min(4, o.renderStyle));
         if ('glow' in o && Number.isFinite(o.glow)) S.glow = Math.max(0, Math.min(2, o.glow));
         if ('sharp' in o) setOpt('sharp', !!o.sharp);
@@ -1185,7 +1189,7 @@
       // Cadence: the fan blowing from (x, y) towards (dx, dy) (a unit direction), len and width in page pixels
       gust(x, y, dx, dy, len = 260, wid = 70, secs = 0.15) { if (!ready) return; const [cx, cy] = cell(x, y); q(['gust', cx, cy, dx, dy, Math.round(len / CELL), Math.round(wid / CELL), Math.max(1, Math.round(secs * 60))]); },
       labBounds(left,top,right,bottom) { const [x0,y0]=cell(left,top),[x1,y1]=cell(right,bottom);q(['labBounds',x0,y0,x1,y1]); },
-      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
+      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
       labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },
       singleStep() { setOpt('paused',true); q(['singleStep']); },
       dropAt(x,y,vx=0,vy=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy]); },
