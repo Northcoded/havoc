@@ -1,6 +1,6 @@
 <!doctype html><html data-havoc-material-lab><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Havoc / Experiments</title><style>
 body{background:#171a17;color:#e5e7dc;font:16px system-ui;margin:0}main{max-width:1000px;margin:auto;padding:24px}a{color:#c6e58b}nav,header,footer{display:flex;gap:12px;flex-wrap:wrap;align-items:center}button,select{background:#30382e;color:inherit;border:1px solid #697561;padding:10px;border-radius:6px}#stage{position:relative;height: min(48vh,380px);min-height:240px;border:1px dashed #687264;margin:20px 0;overflow:hidden}#stage>*{position:absolute;box-sizing:border-box}#readout{white-space:pre-wrap;font:14px monospace;line-height:1.6}h1{font-size:40px;margin:12px 0}p{color:#b9c2b3}img{object-fit:cover}</style>
-<main><header data-havoc-ignore><a href="/">← Sandbox</a><small>HAVOC / EXPERIMENTS</small></header><div data-havoc-ignore><h1>Material laboratory</h1><nav><select id="experiment" aria-label="Experiment"></select><button id="run">Run experiment</button><button id="reset">Reset experiment</button></nav><p id="instructions"></p></div><div id="stage" data-havoc-lab-stage></div><footer data-havoc-ignore><pre id="readout" aria-live="polite">Ready.</pre></footer></main>
+<main><header data-havoc-ignore><a href="/">← Sandbox</a><small>HAVOC / EXPERIMENTS</small></header><div data-havoc-ignore><h1>Material laboratory</h1><nav><select id="experiment" aria-label="Experiment"></select><button id="run">Run experiment</button><button id="drop">Drop object</button><button id="reset">Reset experiment</button></nav><p id="instructions"></p></div><div id="stage" data-havoc-lab-stage></div><footer data-havoc-ignore><pre id="readout" aria-live="polite">Ready.</pre></footer></main>
 <script src="havoc-context.js"></script><script src="havoc-director.js"></script><script src="havoc.js"></script><script>
 const stage=document.querySelector('#stage'),select=document.querySelector('#experiment'),out=document.querySelector('#readout');
 const experiments={
@@ -18,14 +18,17 @@ impact:["Glass impact","Release the metal block toward the glass; inspect fractu
 };
 for(const [k,v] of Object.entries(experiments))select.add(new Option(v[0],k));
 let world,director,timer,epoch=0,busy=false;
-function reset(){epoch++;clearInterval(timer);director?.stop();director=null;Havoc.stop();world?.stop();world=null;stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
+function reset(){dropMode=false;epoch++;clearInterval(timer);director?.stop();director=null;Havoc.stop();world?.stop();world=null;stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
+let dropMode=false;document.querySelector('#drop').onclick=()=>{dropMode=true;out.textContent='Click an object to release it.';};document.addEventListener('pointerdown',e=>{if(!dropMode||!world?.active)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;dropMode=false;e.stopImmediatePropagation();e.preventDefault();world.dropAt(e.clientX,e.clientY);},true);
 select.onchange=reset;document.querySelector('#reset').onclick=reset;
 document.querySelector('#run').onclick=async()=>{if(busy)return;busy=true;reset();const token=epoch;try{await Havoc.start('elements');if(token!==epoch){Havoc.stop();return}world=window.__elements;if(!world)throw Error('Engine unavailable');world.set({renderStyle:4,sharp:true,glow:.7});const r=stage.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,M=world.M,k=select.value;
 const initial=await world.stats_();if(token!==epoch)return;
 if(k==='bridge')world.clearAt(x,r.top+r.height*.55,r.width*.045);
 if(k==='displace')for(let j=0;j<12;j++)world.spawn(r.left+r.width*(.12+j*.065),r.top+r.height*.78,M.WATER,10,1);
-if(k==='domino'||k==='heavy'||k==='impact')out.textContent='Use the toolbar to release or damage the first object; observe the collision.';
-if(k==='support')world.clearAt(x,r.top+r.height*.55,r.width*.05);
+if(k==='domino')world.dropAt(r.left+r.width*.195,r.top+r.height*.6,3,0);
+if(k==='heavy'||k==='impact')world.dropAt(x,r.top+r.height*.17);
+if(k==='displace'||k==='float')setTimeout(()=>{if(token===epoch){world.dropAt(r.left+r.width*.33,r.top+r.height*.25);world.dropAt(r.left+r.width*.64,r.top+r.height*.25)}},1000);
+if(k==='support')world.clearAt(x,r.top+r.height*.55,Math.max(r.width*.065,r.height*.08));
 if(k==='glass')world.heatAt(x,y,700,3);
 if(k==='float')for(let j=0;j<9;j++)world.spawn(r.left+r.width*(.2+j*.07),r.top+r.height*.65,M.WATER,8,1);
 if(k==='ice'){world.spawn(x,y,M.ICE,10,1);setTimeout(()=>{if(token===epoch)world.melt(x,y,80)},1500)}
