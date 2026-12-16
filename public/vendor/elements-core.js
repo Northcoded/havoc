@@ -1057,6 +1057,19 @@ function ENGINE(env) {
   function wakeUnsupportedBodies(){
     if(!opts.materialAware)return;
     const limit=els.length;
+    // Resolve support chains from the floor/static world upward; floating bodies cannot support each other.
+    const grounded=new Set(), links=new Map();
+    for(let id=1;id<limit;id++){
+      const e=els[id];if(!e?.dynamicBody)continue;
+      const contacts=new Map();links.set(id,contacts);
+      for(const i of e.cells){if(grid[i]!==PAGE||owner[i]!==id)continue;const j=i+W,t=grid[j],other=owner[j];
+        if(j>=N){contacts.set(0,(contacts.get(0)||0)+1);continue;}
+        if(other===id||t===E||gas[t]||fluid[t]||t===SNOW||t===SURF)continue;
+        const key=els[other]?.dynamicBody?other:0;contacts.set(key,(contacts.get(key)||0)+1);
+      }
+    }
+    let changed=true;
+    while(changed){changed=false;for(const [id,contacts] of links){if(grounded.has(id))continue;if([...contacts.keys()].some(k=>k===0||grounded.has(k))){grounded.add(id);changed=true;}}}
     for(let id=1;id<limit;id++){
       const e=els[id];if(!e?.dynamicBody)continue;
       if(fc-(e.settledAt||0)<20 || fc%6!==id%6)continue;
@@ -1072,19 +1085,19 @@ function ENGINE(env) {
         }
         parts.push(part);
       }
-      const kept=[];
+      const kept=[];let inherited=false;
       for(const part of parts){
         let sum=0,min=Infinity,max=-Infinity;
         for(const i of part){
           const x=i%W;sum+=x;
           const j=i+W,t=grid[j];
-          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW&&t!==SURF)){
+          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW&&t!==SURF&&(!els[owner[j]]?.dynamicBody||grounded.has(owner[j])))){
             min=Math.min(min,x);max=Math.max(max,x);
           }
         }
         const cx=sum/part.length;
         if(cx>=min-1.5&&cx<=max+1.5){for(const i of part)kept.push(i);continue;}
-        const s=makeSprite(part,0,e.material);s.bodyIdentity=e.bodyIdentity||s.bodyIdentity;s.vx=0;
+        const s=makeSprite(part,0,e.material);if(!inherited&&parts.length===1){s.bodyIdentity=e.bodyIdentity||s.bodyIdentity;inherited=true;}else{s.parentIdentity=e.bodyIdentity;}s.vx=0;
         s.va=min===Infinity?0:Math.max(-.025,Math.min(.025,(cx-(min+max)/2)*.001));
       }
       if(!kept.length)els[id]=null;
