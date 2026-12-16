@@ -1615,11 +1615,18 @@ function ENGINE(env) {
         const radius=Math.max(1,Math.min(80,Math.round(r)));
         if(kind==='cut'&&intensityScale()>0){
           const rr=Math.max(1,Math.round(radius*.35*Math.sqrt(intensityScale())));
-          for(let dy=-rr;dy<=rr;dy++)for(let dx=-rr;dx<=rr;dx++){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy>rr*rr||xx<0||xx>=W||yy<0||yy>=H)continue;const i=yy*W+xx;if(grid[i]===PAGE){const m=materialOf(els[owner[i]]?.material);if(m.strength<=5||intensityScale()>1.2)setI(i,E);else{char(i,Math.round(50*intensityScale()));heatTo(xx,yy,900,.5);}}}
+          for(let dy=-rr;dy<=rr;dy++)for(let dx=-rr;dx<=rr;dx++){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy>rr*rr||xx<0||xx>=W||yy<0||yy>=H)continue;const i=yy*W+xx;if(grid[i]===PAGE){const m=materialOf(els[owner[i]]?.material);if(m.strength<=5||intensityScale()>1.2)setI(i,E,0);else{char(i,Math.round(100*intensityScale()));pristine[i]=0;wakeAt(i);heatTo(xx,yy,900,.5);}}}
         }
         else if(kind==='blast')explode(Math.round(x),Math.round(y),radius);
-        else if(kind==='force')radialImpulse(x,y,radius,Math.max(-6,Math.min(6,power)));
-        else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale())),.5);wakeAt(yy*W+xx);}}
+        else if(kind==='force'){
+          if(intensityScale()>0){
+            const hits=new Map();
+            for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){const xx=x+dx,yy=y+dy;if(xx<0||xx>=W||yy<0||yy>=H||dx*dx+dy*dy>radius*radius)continue;const i=yy*W+xx,id=owner[i];if(grid[i]===PAGE&&id&&els[id])hits.set(id,(hits.get(id)||0)+1);}
+            for(const [id] of [...hits].sort((a,b)=>b[1]-a[1]).slice(0,6))if(els[id])release(id);
+            radialImpulse(x,y,radius,Math.max(-6,Math.min(6,power)));
+          }
+        }
+        else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale())),.85);const i=yy*W+xx;if(grid[i]===PAGE){char(i,Math.round(85*intensityScale()));pristine[i]=0;}wakeAt(i);}}
         break;
       }
       case 'singleStep': opts.singleStep=true; break;
