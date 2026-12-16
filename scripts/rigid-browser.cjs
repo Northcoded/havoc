@@ -32,6 +32,7 @@ const assert=require('node:assert/strict');
     await page.mouse.click(160,120);
     await page.waitForTimeout(500);
     assert.ok((await stats()).bodies.some(b=>b.material==='metal'));
+    await page.getByText('Experimental forces',{exact:true}).click();
     await tool('sink');
     const target=(await stats()).bodies.find(b=>b.glyph && b.y>50 && b.y<300);
     assert.ok(target);

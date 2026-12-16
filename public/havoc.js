@@ -147,6 +147,7 @@
     if (rigid && !window.Matter) await load('matter.min.js');
     if(m==='elements'){
       if(!window.ElementsWorld) await load('elements-engine.js');
+      if(window.__elements && window.__elements.rigidEnabled!==rigid)window.__elements=null;
       window.__elements ||= window.ElementsWorld.create({kind:'havoc',rigid,materialAware:document.documentElement.hasAttribute('data-havoc-material-lab')});
       await window.__elements.start();
     } else {

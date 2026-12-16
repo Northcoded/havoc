@@ -1,0 +1,65 @@
+// With npm start running, set CHROMIUM_PATH if using system Chromium.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{
+    const p=await browser.newPage({viewport:{width:1280,height:900}});
+    const errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    p.setDefaultTimeout(15000);
+    const stats=()=>p.evaluate(()=>__elements.stats_());
+    async function advance(steps){
+      const first=await stats(), start=Date.now();
+      let s=first;
+      while(s.simulationSteps-first.simulationSteps<steps){
+        assert.ok(Date.now()-start<30000,'simulation stalled');
+        await p.waitForTimeout(200);
+        s=await stats();
+      }
+      console.log(s.simulationSteps,s.bodies.length,'bodies',s.counts[2],'water',s.displaced,'displacements',
+        ((s.simulationSteps-first.simulationSteps)*1000/(Date.now()-start)).toFixed(1),'steps/s');
+      return s;
+    }
+    await p.goto('http://127.0.0.1:8797/lab.html');
+    await p.selectOption('#experiment','collapse');
+    await p.click('#run');
+    await p.waitForSelector('#remove-post:enabled');
+    const initial=await advance(40);
+    assert.deepEqual(initial.bodies.map(b=>b.material),['wood','metal']);
+    assert.ok(initial.counts[2]>10000 && initial.displaced===0);
+    await p.click('#remove-post');
+    const end=await advance(125);
+    assert.ok(end.bodies.filter(b=>b.material==='glass').length>=2);
+    assert.ok(end.bodies.find(b=>b.material==='metal').y>initial.bodies[1].y+50);
+    assert.ok(end.displaced>0);
+    assert.equal(end.counts[2],initial.counts[2]);
+    const r=await p.locator('#stage').boundingBox();
+    for(const b of end.bodies){
+      assert.ok(b.x*2>=r.x && b.x*2<=r.x+r.width && b.y*2>=r.y && b.y*2<=r.y+r.height);
+    }
+    await p.click('#reset');
+    assert.equal(await p.locator('#stage>*:visible').count(),4);
+    await p.goto('http://127.0.0.1:8797/');
+    await p.click('#launch');
+    await p.click('[data-world="dent"]');
+    const card=await p.locator('.gallery article').nth(2).boundingBox();
+    await p.mouse.click(card.x+card.width*.6,card.y+14);
+    const bent=await advance(3);
+    assert.ok(bent.bodies.some(b=>b.strain>0));
+    await p.getByText('Destruction',{exact:true}).click();
+    await p.click('[data-world="fracture"]');
+    const b=bent.bodies.find(b=>b.strain);
+    await p.mouse.click(b.x*2,b.y*2);
+    const broken=await advance(4);
+    assert.ok(broken.bodies.filter(f=>f.parent).length>=2);
+    assert.ok(await p.evaluate(()=>__elements.textureStats.fragmentCells>0));
+    await p.getByText('Materials',{exact:true}).click();
+    await p.click('.tooltray [data-id=t2]');
+    assert.equal(await p.locator('[data-world][aria-pressed=true]').count(),0);
+    await p.click('summary');
+    await p.click('[data-restore]');
+    await p.waitForSelector('#elements-host',{state:'detached'});
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+})();

@@ -270,7 +270,7 @@
     const S = { tool: FIRE, brush: 6, glow: 1, snowing: false, storm: false, heatView: false, sharp: true, paused: false, snowEverywhere: true,   // no lights in Havoc to settle on (2026-11-24)
       lightMode: 0, windBase: 0.3, lights: false,   // no string lights in Havoc (user, 2026-11-24); the ambient layer hangs them only when asked
       palette: 'classic', compact: AMBIENT, rain: 0, floor: !AMBIENT, sound: false };
-    const api = { active: false, stats: null, toggle() { api.active ? stop() : start(); } };
+    const api = { rigidEnabled:!!cfg.rigid, active: false, stats: null, toggle() { api.active ? stop() : start(); } };
     const statsWaiters = [], countWaiters = new Map(); let countId = 0;
 
     /* ---------------- the engine: a worker, or on the page ---------------- */
@@ -354,7 +354,13 @@
 
     let run = 0, pictures = 0, foreign = 0;   // last read: images/icons turned into material, and how many came from other sites   // bumped on every start and stop, so callbacks from a closed run do nothing
 
+    const fragmentCache=new Map(),hiddenSources=new Map();
+    function restoreSources(){
+      for(const [el,value] of hiddenSources)el.style.visibility=value;
+      hiddenSources.clear();fragmentCache.clear();
+    }
     async function rasterize(my) {
+      restoreSources();
       W = Math.ceil(innerWidth / CELL); H = Math.ceil(innerHeight / CELL); const N = W * H;
       const grid = new Uint8Array(N), colR = new Uint8Array(N), colG = new Uint8Array(N), colB = new Uint8Array(N);
       const owner = new Uint16Array(N), layer = new Uint8Array(N), boxOf = new Uint16Array(N);
@@ -405,7 +411,7 @@
             hx.beginPath();hx.roundRect(x,y,rect.width,rect.height,Math.max(0,parseFloat(cs.borderTopLeftRadius)||0));hx.clip();
             hx.fillStyle=cs.backgroundColor;hx.fillRect(x,y,rect.width,rect.height);
             for(const [side,xx,yy,ww,hh] of [['Top',x,y,rect.width,parseFloat(cs.borderTopWidth)||0],['Bottom',x,y+rect.height-(parseFloat(cs.borderBottomWidth)||0),rect.width,parseFloat(cs.borderBottomWidth)||0],['Left',x,y,parseFloat(cs.borderLeftWidth)||0,rect.height],['Right',x+rect.width-(parseFloat(cs.borderRightWidth)||0),y,parseFloat(cs.borderRightWidth)||0,rect.height]]){hx.fillStyle=cs['border'+side+'Color'];hx.fillRect(xx,yy,ww,hh);}
-            L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h,sourceRect:[rect.left,rect.top,rect.width,rect.height]});
+            L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h,element:el,sourceRect:[rect.left,rect.top,rect.width,rect.height]});
           }
         }
         const rad = Math.round(parseFloat(cs.borderTopLeftRadius) / CELL) || 0;
@@ -618,7 +624,7 @@
       gen++;
       textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
+      const msg = { t: 'init', captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);
@@ -639,6 +645,13 @@
       mask.clearRect(0,0,textureMask.width,textureMask.height);
       if(!cfg.rigid && frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
       const byId=new Map(textureAtlas.map(t=>[t.id,t]));
+      for(const id of frame.detached||[]){
+        const el=byId.get(id)?.element;
+        if(el && !hiddenSources.has(el)){
+          hiddenSources.set(el,el.style.visibility);
+          el.style.visibility='hidden';
+        }
+      }
       // Structural source holes must occlude the original DOM even when the low-resolution compositor is transparent.
       if(frame.textureDamage && textureStructuralIds.size){
         g.fillStyle='rgb('+textureBackdrop.join(',')+')';
@@ -683,6 +696,7 @@
         g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
         if(settled[k+2]){g.fillStyle='rgba(20,10,5,'+Math.min(.95,settled[k+2]/255)+')';g.fillRect(dx,dy,unit,unit);}
       }
+      const active=new Set();
       for(const s of frame.textureFragments||[]){
         g.save();g.translate((s.x+.5)*unit,(s.y+.5)*unit);g.rotate(s.a);
         if(s.glyph){
@@ -695,14 +709,39 @@
           g.restore();
           continue;
         }
+        // Compose a fragment once in local coordinates. Rebuild its bitmap
+        // only when strain or scorching changes the surface.
+        active.add(s.id);
+        let cached=fragmentCache.get(s.id);
+        if(cached && cached.revision===s.revision && cached.damage===s.damage){
+          g.drawImage(cached.canvas,cached.x,cached.y);
+          count+=cached.drawn;g.restore();continue;
+        }
+        let ctx=g,drawn=0;
+        if(cfg.rigid && s.id && s.uv.length>=32){
+          let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+          for(let k=0;k<s.uv.length;k++){
+            l=Math.min(l,s.dx[k]);r=Math.max(r,s.dx[k]);
+            t=Math.min(t,s.dy[k]);b=Math.max(b,s.dy[k]);
+          }
+          const canvas=document.createElement('canvas');
+          canvas.width=Math.ceil((r-l+1)*unit);canvas.height=Math.ceil((b-t+1)*unit);
+          const x=(l-.5)*unit,y=(t-.5)*unit;
+          ctx=canvas.getContext('2d');ctx.translate(-x,-y);
+          cached={canvas,x,y,revision:s.revision,damage:s.damage};
+          fragmentCache.set(s.id,cached);
+        }
         for(let k=0;k<s.uv.length;k++){
           const i=s.uv[k];if(i<0)continue;const t=byId.get(textureOwners[i]);if(!t)continue;
           const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
           if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
-          g.drawImage(t.canvas,sx,sy,unit,unit,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);
-          if(s.life[k]){g.fillStyle='rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';g.fillRect((s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);}count++;
-        }g.restore();
+          ctx.drawImage(t.canvas,sx,sy,unit,unit,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);
+          if(s.life[k]){ctx.fillStyle='rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';ctx.fillRect((s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);}drawn++;
+         }
+        if(cached){cached.drawn=drawn;g.drawImage(cached.canvas,cached.x,cached.y);}
+        count+=drawn;g.restore();
       }
+      for(const id of fragmentCache.keys())if(!active.has(id))fragmentCache.delete(id);
       api.textureStats={overlapCells:textureUnder?.size||0,revealedCells:revealed,emptyCells:frame.textureEmpty?.length||0,captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
     }
     function onEngine(msg) {
@@ -896,7 +935,7 @@
         }
         const input = inputQ; inputQ = [];
         busy = true; lastSent = now;
-        port.post({ t: 'frame', gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
+        port.post({ t: 'frame', cached:cfg.rigid?Array.from(fragmentCache,([id,v])=>[id,v.revision]):[], gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
         bufs = null;
       }
       if (S.snowing || flakes.length || lastFrame?.sink || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
@@ -979,6 +1018,23 @@
     .tip.show{opacity:1}
     .nm{display:none}
     .full{display:contents}
+    .hud.unified{background:#1b201e;border:1px solid #4b504b;border-radius:13px;bottom:10px;box-shadow:0 8px 24px #0005}
+    .unified:not(.phone) .full,.unified.phone.open .full{display:grid;gap:6px;width:min(610px,calc(100vw - 42px))}
+    .unified [hidden]{display:none!important}
+    .categories,.tooltray,.actions,.preferences{display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap}
+    .categories button,.tooltray button[data-world],.unified summary,.unified details button{width:auto;height:28px;padding:0 9px;font:500 12px system-ui;border-radius:6px;cursor:pointer;color:#d1d5ce;white-space:nowrap}
+    .categories button[aria-pressed=true],.tooltray button.on{background:#394639;color:#d6efb0;box-shadow:none}
+    .tooltray{padding:4px;border-block:1px solid #ffffff18}
+    .actions button,.tooltray button[data-id]{height:34px;width:31px}
+    .selection{color:#c6e58b;font:600 12px system-ui;min-width:76px}
+    .unified summary{line-height:28px}
+    .unified details[open]{display:flex;flex-wrap:wrap;justify-content:center;width:100%}
+    .preferences{gap:9px;font:12px system-ui;padding:6px}
+    .preferences select{background:#343b35;color:#eee;border:1px solid #545a52;border-radius:5px;padding:4px;max-width:145px}
+    .preferences [data-world-status]{max-width:290px;line-height:1.4}
+    .unified .brand{display:none}
+    .unified:not(.phone){max-height:54vh;overflow:auto}
+
     @keyframes riseP{from{transform:translateY(40px);opacity:0}}
     .hud.phone{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:none;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:6px 8px 8px;border-radius:22px;animation:riseP .45s cubic-bezier(.2,1.2,.3,1)}
     .hud.phone .grab{width:38px;height:4px;border-radius:2px;background:rgba(255,255,255,.28);align-self:center;margin:0 0 6px}
@@ -1027,20 +1083,79 @@
       else if (id === 'look') setOpt('sharp', !S.sharp);
       else if (id === 'sound') { if (Sound.on) { Sound.disable(); S.sound = false; } else S.sound = Sound.enable(); }
       else if (id === 'pause') setOpt('paused', !S.paused);
-      else if (id === 'reset') { stop(); setTimeout(start, 60); return; }
-      else if (id === 'close') { stop(); return; }
+      else if (id === 'reset') { if(cfg.rigid && document.querySelector('#run')){document.querySelector('#run').click();return;} stop(); setTimeout(start, 60); return; }
+      else if (id === 'close') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); return; }
       syncHud();
     }
+    function organizeTools(){
+      hud.classList.add('unified');
+      hud.setAttribute('aria-label','Havoc');
+      const full=hud.querySelector('.full');
+      const categories=document.createElement('div');
+      categories.className='categories';
+      const tools=document.createElement('div');
+      tools.className='tooltray';
+      const settings=document.createElement('details');
+      settings.innerHTML='<summary>Settings</summary>';
+      const groups=['Physical tools','Destruction','Materials','Environment','Experimental forces'];
+      const status=document.createElement('output');
+      status.className='selection';
+      const maps={shoot:0,weight:0,grab:0,drop:0,dent:0,fracture:1,blast:1,cut:1,heat:1,pull:4,sink:4};
+      const selectGroup=index=>{
+        for(const b of categories.children)b.setAttribute('aria-pressed',String(+b.dataset.group===index));
+        for(const b of tools.children)b.hidden=+b.dataset.group!==index;
+      };
+      groups.forEach((name,i)=>{
+        const b=document.createElement('button');
+        b.textContent=name;b.dataset.group=i;
+        b.onclick=e=>{e.stopPropagation();selectGroup(i);};
+        categories.append(b);
+      });
+      for(const b of full.querySelectorAll('button')){
+        const {world,id,mode}=b.dataset;
+        if(mode==='elements')continue;
+        if(mode==='physics'){b.textContent='Classic Physics';settings.append(b);continue;}
+        let group=maps[world];
+        if(id?.startsWith('t') && /^t\d+$/.test(id))group=2;
+        if(['snowfall','storm','lights','settle','tilt'].includes(id))group=3;
+        if(id==='ignite')group=1;
+        if(group==null)continue;
+        b.dataset.group=group;
+        if(world)b.setAttribute('aria-label',b.textContent);
+        tools.append(b);
+      }
+      const wind=full.querySelector('.wind').parentElement;wind.dataset.group=3;tools.append(wind);
+      const size=full.querySelector('.size');
+      const controls=document.createElement('div');
+      controls.className='actions';
+      controls.append(status,size);
+      for(const id of ['heat','look','sound','pause','reset','close']){
+        const b=full.querySelector('[data-id="'+id+'"]');
+        if(b)controls.append(b);
+      }
+      controls.append(settings);
+      full.replaceChildren(categories,tools,controls);
+      S.worldTool=['shoot',1];
+      selectGroup(0);
+      if(api.settingsPanel)settings.append(api.settingsPanel);
+      api.mountSettings=el=>{
+        api.settingsPanel=el;
+        settings.append(el);
+        el.addEventListener('click',e=>e.stopPropagation());
+      };
+    }
+
     function buildHud() {
       hud = document.createElement('div'); hud.className = 'hud'; hud.setAttribute('role', 'toolbar'); hud.setAttribute('aria-label', 'Elements');
       if (PHONE) hud.classList.add('phone');
       hud.innerHTML = (PHONE ? `<div class="grab" aria-hidden="true"></div><div class="mini"></div>` : '') + `<div class="full"><div class="brand"><i></i>ELEMENTS</div>`
         + `<div class="modes" role="group" aria-label="Mode"><button data-mode="physics" aria-pressed="false">Physics</button><button data-mode="elements" class="on" aria-pressed="true">Elements</button></div><div class="sep"></div>`
-        + (cfg.materialAware?'<div class="modes" style="flex-wrap:wrap">'+(cfg.rigid?'<button data-world="shoot">Shoot</button><button data-world="weight">Weight</button><button data-world="grab">Grab</button><button data-world="sink">Black hole</button>':'')+'<button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
+        + (cfg.materialAware?'<div class="modes" style="flex-wrap:wrap">'+(cfg.rigid?'<button data-world="shoot">Shoot</button><button data-world="weight">Weight</button><button data-world="grab">Grab</button><button data-world="dent">Dent</button><button data-world="fracture">Fracture</button><button data-world="sink">Black hole</button>':'')+'<button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
         + TOOLS.map(t => btn('t' + t.id, t.name, t.color, t.key, t.icon)).join('')
         + `<div class="sep"></div><label class="size">Size <input type="range" min="1" max="16" value="${S.brush}" aria-label="Brush size"></label><label class="size">Wind <input class="wind" type="range" min="-20" max="20" value="${Math.round(S.windBase * 10)}" aria-label="Wind"></label>`
         + (TILT_OK ? btn('tilt', 'Tilt to pour', '#9fd3c7', '', ICONS.tilt) : '') + btn('ignite', 'Ignite', '#ff7a1f', 'I', ICONS.ignite) + btn('snowfall', 'Snowfall', '#dfe8f7', 'S', ICONS.snowfall) + btn('storm', 'Storm', '#9fb4ff', 'T', ICONS.storm) + btn('heat', 'Heat view', '#ff6b3d', 'V', ICONS.heat) + btn('look', 'Look: sharp or pixel', '#fff', 'P', ICONS.look)
         + btn('sound', 'Sound', '#fff', '', ICONS.mute) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('reset', 'Rebuild the page', '#fff', '', ICONS.reset) + (PHONE ? '' : btn('close', 'Exit (Esc)', '#fff', '', ICONS.close)) + '</div>';
+      if(cfg.rigid)organizeTools();
       if (PHONE) {   // swipe the bar up to open it, down to tuck it away
         let y0 = null;
         hud.addEventListener('pointerdown', e => { y0 = e.clientY; });
@@ -1049,15 +1164,15 @@
       tipEl = document.createElement('div'); tipEl.className = 'tip';
       hud.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
-        if (b.dataset.mode) { if (b.dataset.mode === 'physics') { stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
-        if(b.dataset.world){S.worldTool=({grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
-        if(b.dataset.id?.startsWith('t')){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
+        if (b.dataset.mode) { if (b.dataset.mode === 'physics') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
+        if(b.dataset.world){S.worldTool=({dent:['dent',1],fracture:['fracture',1],grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
+        if(/^t\d+$/.test(b.dataset.id)){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
         act(b.dataset.id);
       });
       hud.querySelector('.size input').addEventListener('input', e => { S.brush = +e.target.value; });
       hud.querySelector('input.wind').addEventListener('input', e => setOpt('windBase', +e.target.value / 10));
       hud.addEventListener('pointerover', e => {
-        const b = e.target.closest('button'); if (!b || b.dataset.mode || PHONE) return;
+        const b = e.target.closest('button'); if (!b || !b.dataset.id || PHONE) return;
         const t = TOOLS.find(x => 't' + x.id === b.dataset.id);
         tipEl.style.setProperty('--c', t ? t.color : '#fff'); tipEl.innerHTML = t ? `<b>${t.name}</b> · ${t.hint}` : hints()[b.dataset.id]; tipEl.classList.add('show');
       });
@@ -1074,20 +1189,26 @@
         mini.innerHTML = (cur ? btn('t' + cur.id, cur.name, cur.color, '', cur.icon) : '') + rec.map(id => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
           + '<span class="gap"></span>' + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
-      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({grab:'grab',shoot:'shoot',weight:'weight',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({dent:'dent',fracture:'fracture',grab:'grab',shoot:'shoot',weight:'weight',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
       hud.querySelectorAll('button[data-id]').forEach(b => {
         const id = b.dataset.id;
         b.classList.toggle('on', (!S.worldTool && id === 't' + S.tool) || (id === 'snowfall' && S.snowing) || (id === 'pause' && S.paused) || (id === 'lights' && S.lightMode !== 3) || (id === 'look' && !S.sharp) || (id === 'storm' && S.storm) || (id === 'heat' && S.heatView) || (id === 'settle' && !S.snowEverywhere) || (id === 'sound' && S.sound) || (id === 'tilt' && window.CadenceTilt && window.CadenceTilt.wanted()));
         if (id === 'pause') { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${S.paused ? ICONS.play : ICONS.pause}</svg><span class="nm">${S.paused ? 'Play' : 'Pause'}</span>`; b.setAttribute('aria-label', S.paused ? 'Play' : 'Pause'); }
         if (id === 'sound') b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${S.sound ? ICONS.sound : ICONS.mute}</svg><span class="nm">Sound</span>`;
       });
+      if(cfg.rigid){
+        const current=hud.querySelector('.tooltray .on[data-world],.tooltray .on[data-id^="t"]');
+        const selection=hud.querySelector('.selection');
+        selection.textContent=current?.getAttribute('aria-label') || '';
+        for(const b of hud.querySelectorAll('.tooltray button[data-id]'))b.setAttribute('aria-pressed',String(b.classList.contains('on')));
+      }
     }
     function onKey(e) {
       if (!api.active || e.metaKey || e.ctrlKey || e.altKey) return;
       e.stopPropagation();   // the app underneath shouldn't react while the page is matter
       if (e.key === 'Escape' || (e.key === 'H' && e.shiftKey)) { e.preventDefault(); stop(); return; }
       const t = TOOLS.find(t => t.key && t.key === e.key);
-      if (t) { S.tool = t.id; e.preventDefault(); syncHud(); return; }
+      if (t) { S.worldTool=null; S.tool = t.id; e.preventDefault(); syncHud(); return; }
       const k = e.key.toLowerCase(), map = { i: 'ignite', s: 'snowfall', p: 'look', t: 'storm', v: 'heat' };
       if (map[k]) { act(map[k]); return; }
       if (e.key === ' ') { e.preventDefault(); act('pause'); }
@@ -1168,6 +1289,7 @@
       locked.forEach(([el, v]) => { el.style.overflow = v; if (!el.getAttribute('style')) el.removeAttribute('style'); }); locked = [];
       Sound.disable(); S.sound = false;
       watchLedges(false);
+      restoreSources();
       textureAtlas=textureMask=textureCanvas=textureOwners=null;
       host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = []; cinematic.length=0;lensCanvas=null;
       if (port) { port.kill(); port = null; }   // a fresh engine next time
@@ -1233,6 +1355,8 @@
       sink(x, y, r = 280, secs = 7, now = false) { if (!ready) return; const [cx, cy] = cell(x, y); q(['sink', cx, cy, Math.ceil(r / CELL), Math.round(secs * 60), now ? 1 : 0]); },
       // Cadence: the fan blowing from (x, y) towards (dx, dy) (a unit direction), len and width in page pixels
       gust(x, y, dx, dy, len = 260, wid = 70, secs = 0.15) { if (!ready) return; const [cx, cy] = cell(x, y); q(['gust', cx, cy, dx, dy, Math.round(len / CELL), Math.round(wid / CELL), Math.max(1, Math.round(secs * 60))]); },
+      removeSupport(x,y){q(['removeSupport',...cell(x,y)]);},
+      fillBasin(x,y,right,bottom){q(['fillBasin',...cell(x,y),...cell(right,bottom)]);},
       labBounds(left,top,right,bottom) { const [x0,y0]=cell(left,top),[x1,y1]=cell(right,bottom);q(['labBounds',x0,y0,x1,y1]); },
       worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='sink')r=Math.max(r,180); if(kind==='shoot')r=Math.max(r,70); if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
       labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },

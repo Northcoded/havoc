@@ -5,7 +5,7 @@ import Matter from '../public/vendor/matter.min.js';
 import '../public/vendor/glyph-physics.js';
 
 const source=readFileSync(new URL('../public/vendor/elements-core.js',import.meta.url),'utf8');
-function scene() {
+function scene(material='ink') {
   const W=100,H=72,N=W*H;
   const bytes=()=>new Uint8Array(N);
   const grid=bytes(),owner=bytes(),layer=bytes();
@@ -20,7 +20,7 @@ function scene() {
   const engine=new Function('globalThis','Math',source+';return ENGINE')({Matter},math);
   engine({on:f=>receive=f,post:m=>{assert.notEqual(m.t,'error',JSON.stringify(m.error));result=m;}});
   receive({t:'init',gen:1,W,H,grid,owner,layer,boxOf:bytes(),colR:bytes(),colG:bytes(),colB:bytes(),
-    els:[{children:[],glyph:1,material:'ink'}],boxCol:[[0,0,0]],bodyBg:[0,0,0],materialAware:true,rigid:true});
+    els:[{children:[],glyph:material==='ink'?1:0,material}],boxCol:[[0,0,0]],bodyBg:[0,0,0],materialAware:true,rigid:true});
   function frame(...input){
     const rgba=()=>new ArrayBuffer(N*4);
     receive({t:'frame',gen:1,view:{top:0,viewH:H},input,
@@ -88,4 +88,24 @@ test('snow rests on a detached glyph until the glyph is grabbed away',()=>{
   frame(['worldEffect','letGo',0,0,1,1]);
   assert.ok(stats().bodies[0].x>65);
   assert.notEqual(grid[i],13);
+});
+
+test('dent changes the surface and fracture partitions its original texture',()=>{
+  const {frame,stats}=scene('panel');
+  const bent=frame(['worldEffect','dent',45,13,8,1]).textureFragments[0];
+  assert.ok(stats().bodies[0].strain>0);
+  assert.ok(bent.dy.some((v,i)=>Math.abs(v-(Math.floor(i/10)-4.5))>.05));
+  const pieces=frame(['worldEffect','fracture',46,17,8,1]).textureFragments;
+  assert.ok(pieces.length>1);
+  const source=pieces.flatMap(p=>Array.from(p.uv));
+  assert.deepEqual(source.sort(),Array.from(bent.uv).sort());
+});
+
+test('sealed basin conserves water as a metal load enters the pool',()=>{
+  const {frame,stats,run}=scene('metal');
+  frame(['labBounds',1,1,98,70],['fillBasin',4,41,95,67],['dropAt',46,16,0,0]);
+  const initial=stats().counts[2];
+  run(140);
+  assert.ok(stats().displaced>0);
+  assert.equal(stats().counts[2],initial);
 });
