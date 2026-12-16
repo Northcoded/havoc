@@ -705,9 +705,35 @@ function ENGINE(env) {
 
   // ---------- explosions, fireworks, lightning ----------
   const intensityScale=()=>opts.materialAware?Math.max(0,Math.min(1,Number.isFinite(opts.intensity)?opts.intensity:.6))/.6:1;
+  // Bounded, local displacement: preserve material and never tunnel through solid cells.
+  function environmentalImpulse(cx,cy,r,power){
+    if(!power)return;
+    const radius=Math.min(100,Math.ceil(r)), candidates=[];
+    for(let y=Math.max(0,Math.floor(cy-radius));y<=Math.min(H-1,Math.ceil(cy+radius));y++)
+      for(let x=Math.max(0,Math.floor(cx-radius));x<=Math.min(W-1,Math.ceil(cx+radius));x++){
+        const i=y*W+x,m=grid[i],d=Math.hypot(x-cx,y-cy);
+        if(d>.5&&d<=radius&&(m===SNOW||m===ASH||m===SAND||m===PIXEL||fluid[m]||gas[m]))candidates.push([i,d,m]);
+      }
+    candidates.sort((a,b)=>power>0?b[1]-a[1]:a[1]-b[1]);
+    const moved=new Set();let budget=2400;
+    for(const [i,d,m] of candidates){
+      if(budget<=0)break;if(moved.has(i)||grid[i]!==m)continue;
+      const x=i%W,y=Math.floor(i/W),sign=Math.sign(power),falloff=1-d/radius;
+      const mobility=m===SNOW||m===ASH||gas[m]?1:fluid[m]?.7:.45;
+      const steps=Math.min(6,Math.floor(Math.abs(power)*falloff*mobility+R()));
+      let dest=i;
+      for(let k=1;k<=steps;k++){
+        const nx=Math.round(x+(x-cx)/d*k*sign),ny=Math.round(y+(y-cy)/d*k*sign);
+        if(nx<0||nx>=W||ny<0||ny>=H)break;
+        const j=ny*W+nx;if(j===dest)continue;if(grid[j]!==E)break;dest=j;
+      }
+      if(dest!==i){swap(i,dest);wakeAt(i);wakeAt(dest);moved.add(dest);budget--;}
+    }
+  }
   function radialImpulse(cx,cy,r,power){
     if(!opts.materialAware)return;
     power*=intensityScale();if(!power)return;
+    environmentalImpulse(cx,cy,r,power);
     for(const s of sprites){const dx=s.x-cx,dy=s.y-cy,d=Math.hypot(dx,dy);if(d>r+s.maxR||d<.01)continue;
       const falloff=Math.max(0,1-Math.max(0,d-s.maxR)/Math.max(1,r));
       const impulse=Math.min(6,power*falloff/Math.sqrt(materialOf(s.material).density));
