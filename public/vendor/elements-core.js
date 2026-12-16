@@ -1103,7 +1103,7 @@ function ENGINE(env) {
       const contacts=new Map();links.set(id,contacts);
       for(const i of e.cells){if(grid[i]!==PAGE||owner[i]!==id)continue;const j=i+W,t=grid[j],other=owner[j];
         if(j>=N){contacts.set(0,(contacts.get(0)||0)+1);continue;}
-        if(other===id||t===E||gas[t]||fluid[t]||t===SNOW||t===SURF)continue;
+        if(other===id||t===E||gas[t]||fluid[t]||t===SNOW)continue;
         const key=els[other]?.dynamicBody?other:0;contacts.set(key,(contacts.get(key)||0)+1);
       }
     }
@@ -1130,7 +1130,7 @@ function ENGINE(env) {
         for(const i of part){
           const x=i%W;sum+=x;
           const j=i+W,t=grid[j];
-          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW&&t!==SURF&&(!els[owner[j]]?.dynamicBody||grounded.has(owner[j])))){
+          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW&&(!els[owner[j]]?.dynamicBody||grounded.has(owner[j])))){
             min=Math.min(min,x);max=Math.max(max,x);
           }
         }
@@ -1592,6 +1592,15 @@ function ENGINE(env) {
         break;
       }
       // a glass jar, open at the top: [x0, y0, x1, y1]
+      case 'labBounds': {
+        if(!opts.materialAware)break;
+        const [,x0,y0,x1,y1]=ev;
+        for(let y=Math.max(0,y0);y<=Math.min(H-1,y1);y++)for(let x=Math.max(0,x0);x<=Math.min(W-1,x1);x++){
+          if(x>x0+1&&x<x1-1&&y>y0+1&&y<y1-1)continue;
+          const i=y*W+x;if(grid[i]===E){grid[i]=SURF;wakeAt(i);}
+        }
+        break;
+      }
       case 'jar': { const [, x0, y0, x1, y1] = ev; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (x < 0 || x >= W || y < 0 || y >= H) continue; if (x <= x0 + 1 || x >= x1 - 1 || y >= y1 - 1) { const i = y * W + x; grid[i] = GLASS; life[i] = 0; shade[i] = (R() * 16) | 0; owner[i] = 0; pristine[i] = 0; wakeAt(i); } } break; }
       case 'clear': { const m = ev[1]; if (m < 0 || m === WATER) fish = []; if (m < 0) { kelp = []; frogs = []; } for (let i = 0; i < N; i++) { const g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && (m < 0 || g === m)) { setI(i,E,0); } } parts = []; break; }
       // Cadence: a black hole at a cell, ['sink', x, y, maxR, steps]
