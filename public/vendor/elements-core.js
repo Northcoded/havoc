@@ -704,7 +704,16 @@ function ENGINE(env) {
   }
 
   // ---------- explosions, fireworks, lightning ----------
+  function radialImpulse(cx,cy,r,power){
+    if(!opts.materialAware)return;
+    for(const s of sprites){const dx=s.x-cx,dy=s.y-cy,d=Math.hypot(dx,dy);if(d>r+s.maxR||d<.01)continue;
+      const falloff=Math.max(0,1-Math.max(0,d-s.maxR)/Math.max(1,r));
+      const impulse=Math.min(6,power*falloff/Math.sqrt(materialOf(s.material).density));
+      s.vx=Math.max(-6,Math.min(6,s.vx+dx/d*impulse));s.vy=Math.max(-6,Math.min(6,s.vy+dy/d*impulse));
+    }
+  }
   function explode(cx, cy, r) {
+    radialImpulse(cx,cy,r*2,5);
     shake = Math.min(14, shake + r * 1.2); flash = Math.max(flash, 0.12);
     events.push(['explode', r]);
     const cells = [];
@@ -1560,6 +1569,16 @@ function ENGINE(env) {
       case 'sink': sinks.push({ x: ev[1], y: ev[2], r: ev[5] ? ev[3] : 2, max: ev[3], grow: ev[5] ? 0 : ev[3] / 100, t: 0, life: ev[4], ate: 0 }); break;   // ev[5]: full size at once (the vacuum)
       // Cadence: the fan's air, ['gust', x, y, dirX, dirY, length, width, steps]
       case 'gust': gusts.push({ x: ev[1], y: ev[2], dx: ev[3], dy: ev[4], len: ev[5], wid: ev[6], t: 0, life: ev[7] }); break;
+      case 'worldEffect': {
+        if(!opts.materialAware)break;
+        const [,kind,x,y,r,power]=ev;
+        if(![x,y,r,power].every(Number.isFinite))break;
+        const radius=Math.max(1,Math.min(80,Math.round(r)));
+        if(kind==='blast')explode(Math.round(x),Math.round(y),radius);
+        else if(kind==='force')radialImpulse(x,y,radius,Math.max(-6,Math.min(6,power)));
+        else if(kind==='heat')for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power)),.5);wakeAt(yy*W+xx);}}
+        break;
+      }
       case 'singleStep': opts.singleStep=true; break;
       case 'dropAt': { const [,x,y,vx,vy]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=0;} break; }
       case 'clearAt': { const [, cx, cy, r] = ev; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = y * W + x, g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && g !== E) { setI(i,E,0); } } break; }
