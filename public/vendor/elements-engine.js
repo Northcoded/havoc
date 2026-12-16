@@ -520,14 +520,17 @@
         }
       };
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.nodeValue.trim() || ours(n.parentElement) || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION)$/.test(n.parentElement.tagName) ? 2 : 1 });
-      const styleOf = new Map(); let words = 0;
+      const styleOf = new Map(); let words = 0, glyphCount=0;
       while (walker.nextNode() && words < 4000) {
         const n = walker.currentNode, el = n.parentElement, pr = el.getBoundingClientRect();
         if (pr.bottom < 0 || pr.top > innerHeight || pr.width === 0) continue;
         if (!styleOf.has(el)) styleOf.set(el, seen(el) ? getComputedStyle(el) : null);
         const cs = styleOf.get(el); if (!cs) continue;
         const re = /\S+/g; let mt;
-        while ((mt = re.exec(n.nodeValue))) { range.setStart(n, mt.index); range.setEnd(n, mt.index + mt[0].length); const r = range.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue; drawWord(mt[0], r, el, cs); words++; }
+        while ((mt = re.exec(n.nodeValue))) { range.setStart(n, mt.index); range.setEnd(n, mt.index + mt[0].length); const r = range.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue; if(cfg.materialAware&&glyphCount<2400){
+          // Match original Physics: capture each visible character using its DOM Range geometry.
+          let offset=mt.index;for(const glyph of mt[0]){range.setStart(n,offset);offset+=glyph.length;range.setEnd(n,offset);const gr=range.getBoundingClientRect();if(gr.width&&gr.height){drawWord(glyph,gr,el,cs);glyphCount++;}}
+        }else drawWord(mt[0], r, el, cs); words++; }
       }
       for (const el of document.body.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), textarea')) {
         if (ours(el) || !seen(el)) continue;
