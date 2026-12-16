@@ -1613,7 +1613,11 @@ function ENGINE(env) {
         const [,kind,x,y,r,power]=ev;
         if(![x,y,r,power].every(Number.isFinite))break;
         const radius=Math.max(1,Math.min(80,Math.round(r)));
-        if(kind==='blast')explode(Math.round(x),Math.round(y),radius);
+        if(kind==='cut'&&intensityScale()>0){
+          const rr=Math.max(1,Math.round(radius*.35*Math.sqrt(intensityScale())));
+          for(let dy=-rr;dy<=rr;dy++)for(let dx=-rr;dx<=rr;dx++){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy>rr*rr||xx<0||xx>=W||yy<0||yy>=H)continue;const i=yy*W+xx;if(grid[i]===PAGE){const m=materialOf(els[owner[i]]?.material);if(m.strength<=5||intensityScale()>1.2)setI(i,E);else{char(i,Math.round(50*intensityScale()));heatTo(xx,yy,900,.5);}}}
+        }
+        else if(kind==='blast')explode(Math.round(x),Math.round(y),radius);
         else if(kind==='force')radialImpulse(x,y,radius,Math.max(-6,Math.min(6,power)));
         else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale())),.5);wakeAt(yy*W+xx);}}
         break;
