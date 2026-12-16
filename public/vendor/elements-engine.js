@@ -762,6 +762,37 @@
       }));
       return snowGlow.get(key);
     }
+    const cinematic=[];
+    function emitCinematic(kind,x,y,r,power){
+      if(!cfg.materialAware||AMBIENT||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      const intensity=Math.max(0,Math.min(1,Number.isFinite(S.intensity)?S.intensity:.6));
+      if(!intensity)return;
+      const count=Math.round(24+intensity*100),particles=[];
+      for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2;particles.push({a,d:.2+Math.random()*.8,spin:(Math.random()-.5)*2,size:1+Math.random()*1.8});}
+      cinematic.push({kind,x,y,r:Math.min(400,Math.max(8,r)),power,intensity,start:performance.now(),particles});
+      if(cinematic.length>8)cinematic.shift();
+    }
+    function drawCinematic(){
+      const now=performance.now();ax.save();ax.setTransform(DPR,0,0,DPR,0,0);
+      const stage=document.querySelector('[data-havoc-lab-stage]');
+      if(stage){const b=stage.getBoundingClientRect();ax.beginPath();ax.rect(b.left,b.top,b.width,b.height);ax.clip();}
+      ax.globalCompositeOperation='lighter';
+      for(let i=cinematic.length-1;i>=0;i--){
+        const e=cinematic[i],t=(now-e.start)/850;if(t>=1){cinematic.splice(i,1);continue;}
+        const pull=e.kind==='force'&&e.power<0,col=pull?'167,130,255':e.kind==='heat'?'255,95,45':'255,190,90';
+        const radius=e.r*Math.sqrt(e.intensity/.6),fade=(1-t)*e.intensity;
+        for(let j=0;j<3;j++){
+          const k=Math.max(.02,pull?1-t-j*.12:t-j*.12);
+          ax.beginPath();ax.arc(e.x,e.y,radius*k,0,Math.PI*2);ax.strokeStyle='rgba('+col+','+(fade*(.85-j*.2))+')';ax.lineWidth=1.2+j*.65;ax.stroke();
+        }
+        for(const p of e.particles){
+          const k=pull?1-t:t,a=p.a+p.spin*t*(pull?1:.15),d=radius*p.d*k;
+          const x=e.x+Math.cos(a)*d,y=e.y+Math.sin(a)*d;
+          ax.strokeStyle='rgba('+col+','+fade+')';ax.lineWidth=p.size;ax.beginPath();ax.moveTo(x,y);ax.lineTo(x-Math.cos(a)*Math.min(12,d*.15)*(pull?-1:1),y-Math.sin(a)*Math.min(12,d*.15)*(pull?-1:1));ax.stroke();
+        }
+      }
+      ax.restore();
+    }
     function drawAir() {
       ax.setTransform(1, 0, 0, 1, 0, 0); ax.clearRect(0, 0, airCv.width, airCv.height);
       for (const f of flakes) {
@@ -786,6 +817,7 @@
         const s = f.r * 2.4 * DPR; ax.drawImage(SOFT, X - s / 2, Y - s / 2, s, s);
       }
       ax.globalAlpha = 1;
+      drawCinematic();
     }
     const onMouse = e => { const t = performance.now(), k = Math.max(1, t - mouse.t); mouse.vx = Math.max(-60, Math.min(60, (e.clientX - mouse.x) / k * 16)); mouse.vy = Math.max(-60, Math.min(60, (e.clientY - mouse.y) / k * 16)); mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = t; };
     let lightPage = true;
@@ -824,7 +856,7 @@
         port.post({ t: 'frame', gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
         bufs = null;
       }
-      if (S.snowing || flakes.length) { updateAir(dt); drawAir(); } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
+      if (S.snowing || flakes.length || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
       if (flakes.length) airCv.dataset.dirty = 1;
       Sound.tickFire();
       if (AMBIENT) {
@@ -1089,7 +1121,7 @@
       Sound.disable(); S.sound = false;
       watchLedges(false);
       textureAtlas=textureMask=textureCanvas=textureOwners=null;
-      host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = [];
+      host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = []; cinematic.length=0;
       if (port) { port.kill(); port = null; }   // a fresh engine next time
     }
     api.start = start; api.stop = stop;
@@ -1153,7 +1185,7 @@
       // Cadence: the fan blowing from (x, y) towards (dx, dy) (a unit direction), len and width in page pixels
       gust(x, y, dx, dy, len = 260, wid = 70, secs = 0.15) { if (!ready) return; const [cx, cy] = cell(x, y); q(['gust', cx, cy, dx, dy, Math.round(len / CELL), Math.round(wid / CELL), Math.max(1, Math.round(secs * 60))]); },
       labBounds(left,top,right,bottom) { const [x0,y0]=cell(left,top),[x1,y1]=cell(right,bottom);q(['labBounds',x0,y0,x1,y1]); },
-      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); },
+      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
       labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },
       singleStep() { setOpt('paused',true); q(['singleStep']); },
       dropAt(x,y,vx=0,vy=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy]); },
