@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import Matter from '../public/vendor/matter.min.js';
+import '../public/vendor/glyph-physics.js';
+
+const source=readFileSync(new URL('../public/vendor/elements-core.js',import.meta.url),'utf8');
+function scene() {
+  const W=100,H=72,N=W*H;
+  const bytes=()=>new Uint8Array(N);
+  const grid=bytes(),owner=bytes(),layer=bytes();
+  for(let y=12;y<22;y++)for(let x=42;x<52;x++){
+    const i=y*W+x;
+    grid[i]=14;owner[i]=1;layer[i]=2;
+  }
+  let receive,result;
+  let seed=17;
+  const math=Object.create(Math);
+  math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const engine=new Function('globalThis','Math',source+';return ENGINE')({Matter},math);
+  engine({on:f=>receive=f,post:m=>{assert.notEqual(m.t,'error',JSON.stringify(m.error));result=m;}});
+  receive({t:'init',gen:1,W,H,grid,owner,layer,boxOf:bytes(),colR:bytes(),colG:bytes(),colB:bytes(),
+    els:[{children:[],glyph:1,material:'ink'}],boxCol:[[0,0,0]],bodyBg:[0,0,0],materialAware:true,rigid:true});
+  function frame(...input){
+    const rgba=()=>new ArrayBuffer(N*4);
+    receive({t:'frame',gen:1,view:{top:0,viewH:H},input,
+      bufs:{buf:rgba(),lbuf:rgba(),ov:rgba(),heat:rgba(),solid:new ArrayBuffer(N)}});
+    assert.equal(result.t,'frame');
+    assert.ok(!result.stale);
+    return result;
+  }
+  function stats(){receive({t:'stats'});return result.data;}
+  function run(n){for(let i=0;i<n;i++)frame();}
+  return {frame,stats,run,grid};
+}
+
+test('a letter survives landing, receives an off-centre impact and can be consumed',()=>{
+  const {frame,stats,run}=scene();
+  frame(['dropAt',44,14,0,0]);
+  run(100);
+  const [letter]=stats().bodies;
+  assert.ok(letter.y>64 && Math.abs(letter.vy)<.1);
+  frame(['worldEffect','weight',60,25,20,1]);
+  assert.ok(stats().bodies[1].mass>letter.mass*10);
+  let speed=0;
+  for(let i=0;i<40;i++){
+    frame();
+    const b=stats().bodies.find(s=>s.id===letter.id);
+    speed=Math.max(speed,Math.hypot(b.vx,b.vy));
+  }
+  assert.ok(speed>.2);
+  const target=stats().bodies[0];
+  frame(['worldEffect','sink',Math.round(target.x),Math.round(target.y),40,1]);
+  assert.ok(!stats().bodies.some(b=>b.id===letter.id));
+});
+
+test('shoot transfers a texture to Matter, water wets it and fire consumes it progressively',()=>{
+  const {frame,stats,grid,run}=scene();
+  const shot=frame(['worldEffect','shoot',46,16,10,1]);
+  assert.equal(shot.textureFragments[0].glyph,1);
+  assert.equal(stats().counts[14]||0,0);
+  grid.fill(2);
+  frame();
+  assert.ok(stats().bodies[0].wet>.5);
+  grid.fill(0);
+  run(100);
+  const b=stats().bodies[0];
+  frame(['paint',Math.round(b.x),Math.round(b.y),Math.round(b.x),Math.round(b.y),4,10]);
+  run(12);
+  assert.ok(stats().bodies[0].damage>0 && stats().bodies[0].damage<255);
+  run(68);
+  assert.equal(stats().bodies.length,0);
+  assert.ok(stats().counts[11] || stats().counts[10]);
+});
+
+test('snow rests on a detached glyph until the glyph is grabbed away',()=>{
+  const {frame,stats,grid,run}=scene();
+  frame(['dropAt',44,14,0,0]);
+  run(100);
+  const b=stats().bodies[0];
+  grid[48*100+46]=13;
+  run(32);
+  const i=grid.indexOf(13);
+  assert.ok(i>=0 && Math.floor(i/100)<b.y-3);
+  frame(['worldEffect','grab',46,66,1,1]);
+  frame(['worldEffect','drag',75,37,1,1]);
+  run(15);
+  frame(['worldEffect','letGo',0,0,1,1]);
+  assert.ok(stats().bodies[0].x>65);
+  assert.notEqual(grid[i],13);
+});

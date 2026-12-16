@@ -509,6 +509,7 @@
         if(cfg.materialAware){
           const hi=document.createElement('canvas');hi.width=Math.ceil(cw*CELL*DPR);hi.height=Math.ceil(ch*CELL*DPR);
           const hx=hi.getContext('2d');hx.scale(DPR,DPR);hx.font=tx.font;hx.fillStyle=cs.color;if('letterSpacing' in hx)hx.letterSpacing=tx.letterSpacing;hx.fillText(text,r.left-x0*CELL,r.top-y0*CELL+asc);
+          els[id-1].glyph = words + 1;
           L.textures.push({id,canvas:hi,x:x0,y:y0,w:cw,h:ch});
         }
         const cx0 = Math.max(0, Math.floor(clip.l / CELL)), cx1 = Math.min(W, Math.ceil(clip.r / CELL)), cy0 = Math.max(0, Math.floor(clip.t / CELL)), cy1 = Math.min(H, Math.ceil(clip.b / CELL));
@@ -516,7 +517,7 @@
           const gx = x0 + cx, gy = y0 + cy; if (gx < cx0 || gx >= cx1 || gy < cy0 || gy >= cy1) continue;
           let a = 0;
           for (let sy = 0; sy < CELL; sy++) for (let sx = 0; sx < CELL; sx++) a += d[((cy * CELL + sy) * tc.width + cx * CELL + sx) * 4 + 3];
-          if (a / (CELL * CELL) > 12) { const i = gy * W + gx; over(i); put(i, id, col[0], col[1], col[2], col[3]); }
+          if (a / (CELL * CELL) > (cfg.rigid ? 0 : 12)) { const i = gy * W + gx; over(i); put(i, id, col[0], col[1], col[2], col[3]); }
         }
       };
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.nodeValue.trim() || ours(n.parentElement) || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION)$/.test(n.parentElement.tagName) ? 2 : 1 });
@@ -617,7 +618,7 @@
       gen++;
       textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
+      const msg = { t: 'init', rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);
@@ -636,7 +637,7 @@
       const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
       g.clearRect(0,0,textureCanvas.width,textureCanvas.height);
       mask.clearRect(0,0,textureMask.width,textureMask.height);
-      if(frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
+      if(!cfg.rigid && frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
       const byId=new Map(textureAtlas.map(t=>[t.id,t]));
       // Structural source holes must occlude the original DOM even when the low-resolution compositor is transparent.
       if(frame.textureDamage && textureStructuralIds.size){
@@ -684,6 +685,16 @@
       }
       for(const s of frame.textureFragments||[]){
         g.save();g.translate((s.x+.5)*unit,(s.y+.5)*unit);g.rotate(s.a);
+        if(s.glyph){
+          const t=byId.get(s.glyph);
+          if(t){
+            g.filter=s.damage ? 'brightness('+Math.max(.12,1-s.damage/255)+')' : 'none';
+            g.drawImage(t.canvas,(t.x-s.originX-.5)*unit,(t.y-s.originY-.5)*unit);
+            count+=s.n;
+          }
+          g.restore();
+          continue;
+        }
         for(let k=0;k<s.uv.length;k++){
           const i=s.uv[k];if(i<0)continue;const t=byId.get(textureOwners[i]);if(!t)continue;
           const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
@@ -767,7 +778,7 @@
     }
     const cinematic=[];let lensCanvas=null;
     function emitCinematic(kind,x,y,r,power){
-      if(!cfg.materialAware||AMBIENT||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      if(cfg.rigid||!cfg.materialAware||AMBIENT||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
       const intensity=Math.max(0,Math.min(1,Number.isFinite(S.intensity)?S.intensity:.6));
       if(!intensity)return;
       const count=Math.round(24+intensity*100),particles=[];
@@ -800,6 +811,13 @@
       const now=performance.now();ax.save();ax.setTransform(DPR,0,0,DPR,0,0);
       const stage=document.querySelector('[data-havoc-lab-stage]');
       if(stage){const b=stage.getBoundingClientRect();ax.beginPath();ax.rect(b.left,b.top,b.width,b.height);ax.clip();}
+      if(lastFrame?.sink){
+        const {x,y,life}=lastFrame.sink;
+        const radius=5*CELL*Math.min(1,life/12);
+        ax.beginPath();ax.arc((x+.5)*CELL,(y+.5)*CELL,radius,0,2*Math.PI);
+        ax.fillStyle='#060709';ax.fill();
+        ax.strokeStyle='rgba(220,213,190,.45)';ax.stroke();
+      }
       drawLens(now);
       ax.globalCompositeOperation='lighter';
       for(let i=cinematic.length-1;i>=0;i--){
@@ -881,7 +899,7 @@
         port.post({ t: 'frame', gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
         bufs = null;
       }
-      if (S.snowing || flakes.length || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
+      if (S.snowing || flakes.length || lastFrame?.sink || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
       if (flakes.length) airCv.dataset.dirty = 1;
       Sound.tickFire();
       if (AMBIENT) {
@@ -1018,7 +1036,7 @@
       if (PHONE) hud.classList.add('phone');
       hud.innerHTML = (PHONE ? `<div class="grab" aria-hidden="true"></div><div class="mini"></div>` : '') + `<div class="full"><div class="brand"><i></i>ELEMENTS</div>`
         + `<div class="modes" role="group" aria-label="Mode"><button data-mode="physics" aria-pressed="false">Physics</button><button data-mode="elements" class="on" aria-pressed="true">Elements</button></div><div class="sep"></div>`
-        + (cfg.materialAware?'<div class="modes"><button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
+        + (cfg.materialAware?'<div class="modes" style="flex-wrap:wrap">'+(cfg.rigid?'<button data-world="shoot">Shoot</button><button data-world="weight">Weight</button><button data-world="grab">Grab</button><button data-world="sink">Black hole</button>':'')+'<button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
         + TOOLS.map(t => btn('t' + t.id, t.name, t.color, t.key, t.icon)).join('')
         + `<div class="sep"></div><label class="size">Size <input type="range" min="1" max="16" value="${S.brush}" aria-label="Brush size"></label><label class="size">Wind <input class="wind" type="range" min="-20" max="20" value="${Math.round(S.windBase * 10)}" aria-label="Wind"></label>`
         + (TILT_OK ? btn('tilt', 'Tilt to pour', '#9fd3c7', '', ICONS.tilt) : '') + btn('ignite', 'Ignite', '#ff7a1f', 'I', ICONS.ignite) + btn('snowfall', 'Snowfall', '#dfe8f7', 'S', ICONS.snowfall) + btn('storm', 'Storm', '#9fb4ff', 'T', ICONS.storm) + btn('heat', 'Heat view', '#ff6b3d', 'V', ICONS.heat) + btn('look', 'Look: sharp or pixel', '#fff', 'P', ICONS.look)
@@ -1032,7 +1050,7 @@
       hud.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
         if (b.dataset.mode) { if (b.dataset.mode === 'physics') { stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
-        if(b.dataset.world){S.worldTool=({blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
+        if(b.dataset.world){S.worldTool=({grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
         if(b.dataset.id?.startsWith('t')){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
         act(b.dataset.id);
       });
@@ -1056,7 +1074,7 @@
         mini.innerHTML = (cur ? btn('t' + cur.id, cur.name, cur.color, '', cur.icon) : '') + rec.map(id => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
           + '<span class="gap"></span>' + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
-      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({grab:'grab',shoot:'shoot',weight:'weight',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
       hud.querySelectorAll('button[data-id]').forEach(b => {
         const id = b.dataset.id;
         b.classList.toggle('on', (!S.worldTool && id === 't' + S.tool) || (id === 'snowfall' && S.snowing) || (id === 'pause' && S.paused) || (id === 'lights' && S.lightMode !== 3) || (id === 'look' && !S.sharp) || (id === 'storm' && S.storm) || (id === 'heat' && S.heatView) || (id === 'settle' && !S.snowEverywhere) || (id === 'sound' && S.sound) || (id === 'tilt' && window.CadenceTilt && window.CadenceTilt.wanted()));
@@ -1111,7 +1129,7 @@
       if (AMBIENT) { cv.style.pointerEvents = 'none'; cv.style.cursor = 'default'; }
       const busyEl = document.createElement('div'); busyEl.className = 'busy'; busyEl.textContent = AMBIENT ? '' : 'MATERIALISING';
       root.append(cv, airCv, busyEl);
-      if(cfg.materialAware&&!AMBIENT){textureCanvas=document.createElement('canvas');textureCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none';root.insertBefore(textureCanvas,cv);}
+      if(cfg.materialAware&&!AMBIENT){textureCanvas=document.createElement('canvas');textureCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none';root.insertBefore(textureCanvas,cfg.rigid ? airCv : cv);}
       (document.fullscreenElement || document.documentElement).appendChild(host);
       if (!AMBIENT) addEventListener('keydown', onKey, true);   // Esc works even while the page is still being read
       sizeAir();
@@ -1129,8 +1147,9 @@
       addEventListener('resize', onResize);
       if (!AMBIENT) {
         cv.addEventListener('pointerdown', e => { down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
-        cv.addEventListener('pointermove', e => { if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
-        const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+        cv.addEventListener('pointermove', e => { if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
+          if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
+        const up = () => { if(cfg.rigid)q(['worldEffect','letGo',0,0,1,1]); down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         cv.addEventListener('contextmenu', e => e.preventDefault());
         // hold the page still underneath while it's matter
         locked = [document.documentElement, document.body].map(el => [el, el.style.overflow]);
@@ -1215,7 +1234,7 @@
       // Cadence: the fan blowing from (x, y) towards (dx, dy) (a unit direction), len and width in page pixels
       gust(x, y, dx, dy, len = 260, wid = 70, secs = 0.15) { if (!ready) return; const [cx, cy] = cell(x, y); q(['gust', cx, cy, dx, dy, Math.round(len / CELL), Math.round(wid / CELL), Math.max(1, Math.round(secs * 60))]); },
       labBounds(left,top,right,bottom) { const [x0,y0]=cell(left,top),[x1,y1]=cell(right,bottom);q(['labBounds',x0,y0,x1,y1]); },
-      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
+      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='sink')r=Math.max(r,180); if(kind==='shoot')r=Math.max(r,70); if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
       labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },
       singleStep() { setOpt('paused',true); q(['singleStep']); },
       dropAt(x,y,vx=0,vy=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy]); },

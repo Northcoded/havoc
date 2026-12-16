@@ -1,0 +1,45 @@
+// Run against npm start with Playwright available and CHROMIUM_PATH set if needed.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:800}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto('http://127.0.0.1:8797/');
+    const h=await page.locator('h1').boundingBox();
+    await page.click('#launch');
+    const tool=async name=>{
+      await page.click('[data-world="'+name+'"]');
+      assert.equal(await page.locator('[data-world][aria-pressed=true]').count(),1);
+    };
+    const stats=()=>page.evaluate(()=>__elements.stats_());
+    const benchmark=async label=>{
+      const a=await stats(),start=Date.now();
+      await page.waitForTimeout(3000);
+      const b=await stats();
+      console.log(label, ((b.simulationSteps-a.simulationSteps)*1000/(Date.now()-start)).toFixed(1),
+        'steps/s',b.bodies.length,'bodies');
+      return b;
+    };
+    await tool('shoot');
+    await page.mouse.click(h.x+90,h.y+h.height/2);
+    const shot=await benchmark('Make');
+    assert.equal(shot.bodies.filter(b=>b.glyph).length,4);
+    assert.ok(shot.bodies.some(b=>Math.abs(b.angle)>.1));
+    await tool('weight');
+    await page.mouse.click(160,120);
+    await page.waitForTimeout(500);
+    assert.ok((await stats()).bodies.some(b=>b.material==='metal'));
+    await tool('sink');
+    const target=(await stats()).bodies.find(b=>b.glyph && b.y>50 && b.y<300);
+    assert.ok(target);
+    await page.mouse.click(target.x*2,target.y*2);
+    const end=await benchmark('Black hole');
+    assert.ok(!end.bodies.some(b=>b.id===target.id));
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#elements-host',{state:'detached'});
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+})();

@@ -2,6 +2,16 @@
 
 Last updated 2026-12-14. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
 
+## Main playground update — persistent letters
+
+This section supersedes the older migration status for the standalone playground. The main page opts into a Matter world inside Elements via data-havoc-rigid. Context starts Off to make the scene reproducible. Choose Living World for contextual generation. Lab, ambient and Desk remain on the pre-existing solver.
+
+- [x] Shoot detaches the hit word as individual textured glyphs. Physics and Elements share the letter body factory and shatter impulse. Elements keeps Range capture, word membership, material cells and the texture atlas. Matter owns detached motion and contacts until consumption. The temporary SURF footprint exists only during cellular updates.
+- [x] Weight, Grab and Black hole share this registry. Water affects drag and lift, fire darkens and consumes fuel, and snow can rest on released ink. Run npm test and, with Playwright available and npm start running, node scripts/rigid-browser.cjs.
+- [ ] Profile the RX580 after deployment. Cloud headless Chromium at 1280×800 measured 30.8 simulation steps/s for four letters and 31.3 during a black hole ending with 50 bodies. These are short samples, not display FPS. Profile terrain reconciliation, grid scans and texture transfers under sustained load.
+- [ ] Improve rectangular contact bounds and the approximation of fluid volume. Test overlapped panels, typography, clipping, long sessions, mobile controls, resize and cross-mode persistence. Static lettering currently supports cells but is excluded from Matter terrain.
+- [ ] Connect the lab after validating structural contacts, glass fracture, containment and water displacement together. Port textured image breakup, cracks, dents, lensing and stretching from the original stage. Its DOM effects and body removal must not compete with worker ownership. Add progressive card fracture, conductive heating, deformation and a categorized toolbar. Legacy mode switching still rebuilds the scene.
+
 ## Vision and owner preferences
 Havoc is a beautiful, playful, physically simulated world that happens to contain a real web application. Inspired by Noita and Teardown: realistic pixel materials, natural falling and settling, surprising emergent interactions, magical tools, excellent animation, sound and lighting. The owner spent substantial time developing Ember & Frost and wants its material reactions preserved and deepened, not replaced. Rainbow holographic physical objects were an experiment the owner dislikes; favor translucent glass, sharp shards, realistic material colors and pixel debris. No scores, obligations, pressure or intrusive effects. Preserve optional play, reduced motion, reversibility and ordinary app performance.
 

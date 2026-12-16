@@ -142,9 +142,12 @@
   async function start(m=mode) {
     if(disposed) throw Error('Havoc disposed');
     stop(); mode=m;
+    const rigid = document.documentElement.hasAttribute('data-havoc-rigid');
+    if (rigid && !window.HavocGlyph) await load('glyph-physics.js');
+    if (rigid && !window.Matter) await load('matter.min.js');
     if(m==='elements'){
       if(!window.ElementsWorld) await load('elements-engine.js');
-      window.__elements ||= window.ElementsWorld.create({kind:'havoc',materialAware:document.documentElement.hasAttribute('data-havoc-material-lab')});
+      window.__elements ||= window.ElementsWorld.create({kind:'havoc',rigid,materialAware:document.documentElement.hasAttribute('data-havoc-material-lab')});
       await window.__elements.start();
     } else {
       if(!window.Matter) await load('matter.min.js');

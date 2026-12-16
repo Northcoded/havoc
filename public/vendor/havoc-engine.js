@@ -251,10 +251,13 @@
       const x = b.position.x + p.dx * ca - p.dy * sa, y = b.position.y + p.dx * sa + p.dy * ca;
       const l = makeLetter({ ...p.g, ch: p.ch, x: x - p.g.w / 2, y: y - p.g.h / 2, home: [p.g.x, p.g.y] }, false, a);
       Composite.add(engine.world, l.body);
-      const out_ = Math.sign(p.dx || rand(-1, 1));
-      // Preserve the tangential velocity of each fragment from the rotating parent.
-      const omega = b.isStatic ? 0 : b.angularVelocity;
-      Body.setVelocity(l.body, { x: bv.x + vx - omega * (y - b.position.y) + out_ * rand(0.3, 1.5), y: bv.y + vy + omega * (x - b.position.x) + rand(-0.8, 0.8) }); Body.setAngularVelocity(l.body, omega + spin + rand(-0.15, 0.15));
+      if (window.HavocGlyph) window.HavocGlyph.kick(Body, l.body, x-b.position.x, y-b.position.y, bv.x+vx, bv.y+vy, b.isStatic ? 0 : b.angularVelocity, spin, rand);
+      else {
+        const out_ = Math.sign(p.dx || rand(-1, 1));
+        // Preserve the tangential velocity of each fragment from the rotating parent.
+        const omega = b.isStatic ? 0 : b.angularVelocity;
+        Body.setVelocity(l.body, { x: bv.x + vx - omega * (y - b.position.y) + out_ * rand(0.3, 1.5), y: bv.y + vy + omega * (x - b.position.x) + rand(-0.8, 0.8) }); Body.setAngularVelocity(l.body, omega + spin + rand(-0.15, 0.15));
+      }
       out.push(l);
     }
     return out;
@@ -267,7 +270,7 @@
     el.style.cssText = `width:${g.w}px;height:${g.h}px;line-height:${g.h}px;font:${g.cs.font};color:${g.cs.color};${g.cs.shadow ? 'text-shadow:' + g.cs.shadow + ';' : ''}transform:translate(${g.x}px,${g.y}px)${angle ? ` rotate(${angle}rad)` : ''}`;
     if (g.cs.transform && g.cs.transform !== 'none') el.style.textTransform = 'none';
     stage.appendChild(el);
-    const body = Bodies.rectangle(g.x + g.w / 2, g.y + g.h / 2, Math.max(2, g.w), Math.max(2, g.h * 0.82), {
+    const body = window.HavocGlyph ? window.HavocGlyph.body(Bodies, g.x+g.w/2, g.y+g.h/2, g.w, g.h, angle, g.cs.feel) : Bodies.rectangle(g.x + g.w / 2, g.y + g.h / 2, Math.max(2, g.w), Math.max(2, g.h * 0.82), {
       friction: 0.4, slop: 0.02, label: 'L', angle, ...(g.cs.feel || {})
     });
     if (frozen) Body.setStatic(body, true);   // freeze; created-static bodies can't be properly unfrozen in Matter
