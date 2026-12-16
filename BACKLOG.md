@@ -229,3 +229,9 @@ Semantic acceptance: ocean alt text suggests water emitter but image remains pap
 - Eventually remove mode switch in favor of one toolbar; preserve legacy Desk API.
 - Before integration: fix opaque source-footprint masking over active fluids/fire, rotated texture holes, fragment churn and laboratory boundary isolation.
 - Preserve approved Pixel 3.9 fire appearance. Each implementation pass must include exact manual test steps, expected results, regression risks and verified build status.
+
+
+### Laboratory collision and diagnostic pass
+- Implemented: intact owner release, automatic drop fixtures, bounded airborne silhouette overlap impulses (128 bodies), mass-weighted angular response, pause/single-step, reduced frame cadence and JSON statistics export.
+- Validation pending: browser collision benchmarks, tunnelling, resting contacts, performance on RX580, CI. Current overlap solver is discrete and not a persistent rigid-body solver.
+- Next: stage isolation, grab/throw, continuous contacts, persistent bodies, load propagation, per-contact diagnostic traces, deterministic tests. Preserve legacy Desk and approved fire visuals.
