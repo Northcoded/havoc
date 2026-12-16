@@ -1242,6 +1242,28 @@ function ENGINE(env) {
     }
     return moved;
   }
+  // Bounded silhouette contact between airborne bodies, with mass-weighted impulses.
+  function collideMovingBodies() {
+    const density={wood:.65,paper:.8,ink:1.1,plastic:.95,glass:2.5,metal:7.8,stone:2.7,panel:.85};
+    const bodies=sprites.slice(0,128);
+    const masks=bodies.map(s=>{const cells=new Set(),co=Math.cos(s.a),si=Math.sin(s.a);let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;for(let k=0;k<s.n;k++){const x=Math.round(s.x+co*s.dx[k]-si*s.dy[k]),y=Math.round(s.y+si*s.dx[k]+co*s.dy[k]);if(x<0||x>=W||y<0||y>=H)continue;cells.add(y*W+x);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}return {cells,minX,maxX,minY,maxY};});
+    for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+      const a=bodies[i],b=bodies[j],A=masks[i],B=masks[j];
+      if(A.maxX+1<B.minX||B.maxX+1<A.minX||A.maxY+1<B.minY||B.maxY+1<A.minY)continue;
+      let cx=0,cy=0,n=0;const small=A.cells.size<B.cells.size?A.cells:B.cells,large=small===A.cells?B.cells:A.cells;
+      for(const k of small){if(large.has(k)){cx+=k%W;cy+=(k/W)|0;if(++n>=64)break;}}
+      if(!n)continue;cx/=n;cy/=n;
+      let nx=b.x-a.x,ny=b.y-a.y,d=Math.hypot(nx,ny);if(d<.001){nx=0;ny=1;d=1;}nx/=d;ny/=d;
+      const ia=1/Math.max(1,a.n*(density[a.material]||1)),ib=1/Math.max(1,b.n*(density[b.material]||1));
+      const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+      if(rel<0){const impulse=-1.2*rel/(ia+ib);a.vx-=impulse*ia*nx;a.vy-=impulse*ia*ny;b.vx+=impulse*ib*nx;b.vy+=impulse*ib*ny;
+        a.va=Math.max(-.08,Math.min(.08,a.va-impulse*ia*((cx-a.x)*ny-(cy-a.y)*nx)/Math.max(4,a.maxR*a.maxR*.35)));
+        b.va=Math.max(-.08,Math.min(.08,b.va+impulse*ib*((cx-b.x)*ny-(cy-b.y)*nx)/Math.max(4,b.maxR*b.maxR*.35)));}
+      const correction=Math.min(2,Math.max(.3,Math.sqrt(n)*.2))/(ia+ib);
+      const ax=a.x-nx*correction*ia,ay=a.y-ny*correction*ia,bx=b.x+nx*correction*ib,by=b.y+ny*correction*ib;
+      if(!spriteHits(a,ax,ay,a.a)){a.x=ax;a.y=ay;}if(!spriteHits(b,bx,by,b.a)){b.x=bx;b.y=by;}
+    }
+  }
   function updateSprites() {
     const next = [];
     for (const s of sprites) {
@@ -1307,6 +1329,7 @@ function ENGINE(env) {
       if (alive) next.push(s);
     }
     sprites = next;
+    if(opts.materialAware && sprites.length>1)collideMovingBodies();
   }
   function worldOf(s, k) {
     const c = Math.cos(s.a), sn = Math.sin(s.a);
@@ -1517,6 +1540,7 @@ function ENGINE(env) {
       case 'sink': sinks.push({ x: ev[1], y: ev[2], r: ev[5] ? ev[3] : 2, max: ev[3], grow: ev[5] ? 0 : ev[3] / 100, t: 0, life: ev[4], ate: 0 }); break;   // ev[5]: full size at once (the vacuum)
       // Cadence: the fan's air, ['gust', x, y, dirX, dirY, length, width, steps]
       case 'gust': gusts.push({ x: ev[1], y: ev[2], dx: ev[3], dy: ev[4], len: ev[5], wid: ev[6], t: 0, life: ev[7] }); break;
+      case 'singleStep': opts.singleStep=true; break;
       case 'dropAt': { const [,x,y,vx,vy]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=0;} break; }
       case 'clearAt': { const [, cx, cy, r] = ev; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = y * W + x, g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && g !== E) { setI(i,E,0); } } break; }
     }
@@ -1918,7 +1942,8 @@ function ENGINE(env) {
     view = msg.view; events = [];
     if (msg.input) for (const ev of msg.input) handleInput(ev);
     let t0 = performance.now();
-    if (!opts.paused) {
+    if (!opts.paused || opts.singleStep) {
+      opts.singleStep=false;
       if (opts.storm && view.top < H) {
         for (let n = 0; n < 2; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E && R() < 0.5) set(x, view.top, WATER); }
         if (R() < 0.006) strike((R() * W) | 0, Math.min(H - 1, view.top + rr(60, Math.max(61, view.viewH))));
