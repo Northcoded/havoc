@@ -704,8 +704,10 @@ function ENGINE(env) {
   }
 
   // ---------- explosions, fireworks, lightning ----------
+  const intensityScale=()=>opts.materialAware?Math.max(0,Math.min(1,Number.isFinite(opts.intensity)?opts.intensity:.6))/.6:1;
   function radialImpulse(cx,cy,r,power){
     if(!opts.materialAware)return;
+    power*=intensityScale();if(!power)return;
     for(const s of sprites){const dx=s.x-cx,dy=s.y-cy,d=Math.hypot(dx,dy);if(d>r+s.maxR||d<.01)continue;
       const falloff=Math.max(0,1-Math.max(0,d-s.maxR)/Math.max(1,r));
       const impulse=Math.min(6,power*falloff/Math.sqrt(materialOf(s.material).density));
@@ -713,6 +715,8 @@ function ENGINE(env) {
     }
   }
   function explode(cx, cy, r) {
+    const scale=intensityScale();if(!scale)return;
+    r=Math.max(1,Math.min(100,Math.round(r*Math.sqrt(scale))));
     radialImpulse(cx,cy,r*2,5);
     shake = Math.min(14, shake + r * 1.2); flash = Math.max(flash, 0.12);
     events.push(['explode', r]);
@@ -1576,7 +1580,7 @@ function ENGINE(env) {
         const radius=Math.max(1,Math.min(80,Math.round(r)));
         if(kind==='blast')explode(Math.round(x),Math.round(y),radius);
         else if(kind==='force')radialImpulse(x,y,radius,Math.max(-6,Math.min(6,power)));
-        else if(kind==='heat')for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power)),.5);wakeAt(yy*W+xx);}}
+        else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale())),.5);wakeAt(yy*W+xx);}}
         break;
       }
       case 'singleStep': opts.singleStep=true; break;
@@ -1970,7 +1974,7 @@ function ENGINE(env) {
     const counts = {};
     for (let i = 0; i < N; i++) counts[grid[i]] = (counts[grid[i]] || 0) + 1;
     let aw = 0; for (const v of awake) aw += v;
-    return { W, H, simulationSteps, bodies:opts.materialAware?sprites.map(s=>({id:s.bodyIdentity,parent:s.parentIdentity,material:s.material,mass:s.n*materialOf(s.material).density,x:s.x,y:s.y,vx:s.vx,vy:s.vy,angle:s.a,angularVelocity:s.va})):[], counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
+    return { W, H, intensity:intensityScale()*.6, simulationSteps, bodies:opts.materialAware?sprites.map(s=>({id:s.bodyIdentity,parent:s.parentIdentity,material:s.material,mass:s.n*materialOf(s.material).density,x:s.x,y:s.y,vx:s.vx,vy:s.vy,angle:s.a,angularVelocity:s.va})):[], counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
   }
 
   // ---------- frame ----------
