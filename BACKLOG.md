@@ -235,3 +235,7 @@ Semantic acceptance: ocean alt text suggests water emitter but image remains pap
 - Implemented: intact owner release, automatic drop fixtures, bounded airborne silhouette overlap impulses (128 bodies), mass-weighted angular response, pause/single-step, reduced frame cadence and JSON statistics export.
 - Validation pending: browser collision benchmarks, tunnelling, resting contacts, performance on RX580, CI. Current overlap solver is discrete and not a persistent rigid-body solver.
 - Next: stage isolation, grab/throw, continuous contacts, persistent bodies, load propagation, per-contact diagnostic traces, deterministic tests. Preserve legacy Desk and approved fire visuals.
+
+
+## Havoc 2.0 creative direction (owner-selected)
+Hybrid physical rules and supernatural forces; granular destruction; cinematic effects. References: Noita (material interactions), Geometry Wars (energy particles and distortion), Breath of the Wild (emergent elemental rules), Teardown (granular destruction), Red Faction: Guerrilla (interpreted reference, structural collapse). Preserve crisp pixels, original artwork until damaged, approved fire and legacy Physics spectacle. Prioritize localized damage, granular debris with performance budgets, shared heat/force/pressure events, structural failure, and layered lighting. Seek owner feedback on creative choices and show concrete experiments between engineering passes.
