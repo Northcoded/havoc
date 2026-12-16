@@ -813,7 +813,7 @@
         drawTextureFragments(lastFrame);
         pending = false;
       }
-      if (!busy && bufs && now - lastSent > (idle ? 250 : 14)) {
+      if (!busy && bufs && now - lastSent > (idle ? 250 : Math.max(14, S.labFrameInterval || 14))) {
         if (down && S.tool !== -1 && !AMBIENT) {
           if (S.tool === FIREWORK) { if (holdN++ % 10 === 0) q(['launch', px, py]); }
           else if (S.tool === LIGHTNING) { if (holdN++ % 25 === 0) q(['strike', px, py]); }
@@ -1141,6 +1141,8 @@
       sink(x, y, r = 280, secs = 7, now = false) { if (!ready) return; const [cx, cy] = cell(x, y); q(['sink', cx, cy, Math.ceil(r / CELL), Math.round(secs * 60), now ? 1 : 0]); },
       // Cadence: the fan blowing from (x, y) towards (dx, dy) (a unit direction), len and width in page pixels
       gust(x, y, dx, dy, len = 260, wid = 70, secs = 0.15) { if (!ready) return; const [cx, cy] = cell(x, y); q(['gust', cx, cy, dx, dy, Math.round(len / CELL), Math.round(wid / CELL), Math.max(1, Math.round(secs * 60))]); },
+      labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },
+      singleStep() { setOpt('paused',true); q(['singleStep']); },
       dropAt(x,y,vx=0,vy=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy]); },
       clearAt(x, y, r) { const [cx, cy] = cell(x, y); q(['clearAt', cx, cy, Math.ceil(r / CELL)]); },
       // how many cells of a material are inside a screen rect (async: the engine has the grid)
