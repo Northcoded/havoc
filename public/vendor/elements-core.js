@@ -1517,6 +1517,7 @@ function ENGINE(env) {
       case 'sink': sinks.push({ x: ev[1], y: ev[2], r: ev[5] ? ev[3] : 2, max: ev[3], grow: ev[5] ? 0 : ev[3] / 100, t: 0, life: ev[4], ate: 0 }); break;   // ev[5]: full size at once (the vacuum)
       // Cadence: the fan's air, ['gust', x, y, dirX, dirY, length, width, steps]
       case 'gust': gusts.push({ x: ev[1], y: ev[2], dx: ev[3], dy: ev[4], len: ev[5], wid: ev[6], t: 0, life: ev[7] }); break;
+      case 'dropAt': { const [,x,y,vx,vy]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=0;} break; }
       case 'clearAt': { const [, cx, cy, r] = ev; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = y * W + x, g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && g !== E) { setI(i,E,0); } } break; }
     }
   }
