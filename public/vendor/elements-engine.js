@@ -762,7 +762,7 @@
       }));
       return snowGlow.get(key);
     }
-    const cinematic=[];
+    const cinematic=[];let lensCanvas=null;
     function emitCinematic(kind,x,y,r,power){
       if(!cfg.materialAware||AMBIENT||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
       const intensity=Math.max(0,Math.min(1,Number.isFinite(S.intensity)?S.intensity:.6));
@@ -772,10 +772,32 @@
       cinematic.push({kind,x,y,r:Math.min(400,Math.max(8,r)),power,intensity,start:performance.now(),particles});
       if(cinematic.length>8)cinematic.shift();
     }
+    function drawLens(now){
+      const e=[...cinematic].reverse().find(v=>v.kind==='force'&&v.power<0||v.kind==='blast');
+      if(!e||!cv)return;
+      const t=(now-e.start)/850;if(t>=1)return;
+      const r=Math.min(130,e.r)*Math.sqrt(e.intensity/.6),x=e.x,y=e.y;
+      if(r<4)return;
+      if(!lensCanvas)lensCanvas=document.createElement('canvas');
+      const n=Math.ceil(r*2);lensCanvas.width=n;lensCanvas.height=n;
+      const g=lensCanvas.getContext('2d');g.clearRect(0,0,n,n);
+      // Sample the current page's visible simulation layer in narrow radial bands.
+      // Transparent source pixels remain transparent; this is optical feedback, not physical strain.
+      const sx=cv.width/innerWidth,sy=cv.height/innerHeight;
+      for(let j=12;j>=1;j--){
+        const a=j/12,rr=r*a,warp=e.kind==='force'?1+.28*(1-a)*(1-t):1+.12*Math.sin(a*14-t*10)*(1-t);
+        g.save();g.beginPath();g.arc(n/2,n/2,rr,0,Math.PI*2);g.clip();
+        const sr=rr*warp;
+        if(x-sr>=0&&y-sr>=0&&x+sr<=innerWidth&&y+sr<=innerHeight)g.drawImage(cv,(x-sr)*sx,(y-sr)*sy,sr*2*sx,sr*2*sy,n/2-rr,n/2-rr,rr*2,rr*2);
+        g.restore();
+      }
+      ax.save();ax.globalAlpha=(1-t)*.8;ax.drawImage(lensCanvas,x-r,y-r,r*2,r*2);ax.restore();
+    }
     function drawCinematic(){
       const now=performance.now();ax.save();ax.setTransform(DPR,0,0,DPR,0,0);
       const stage=document.querySelector('[data-havoc-lab-stage]');
       if(stage){const b=stage.getBoundingClientRect();ax.beginPath();ax.rect(b.left,b.top,b.width,b.height);ax.clip();}
+      drawLens(now);
       ax.globalCompositeOperation='lighter';
       for(let i=cinematic.length-1;i>=0;i--){
         const e=cinematic[i],t=(now-e.start)/850;if(t>=1){cinematic.splice(i,1);continue;}
@@ -1124,7 +1146,7 @@
       Sound.disable(); S.sound = false;
       watchLedges(false);
       textureAtlas=textureMask=textureCanvas=textureOwners=null;
-      host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = []; cinematic.length=0;
+      host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = []; cinematic.length=0;lensCanvas=null;
       if (port) { port.kill(); port = null; }   // a fresh engine next time
     }
     api.start = start; api.stop = stop;
