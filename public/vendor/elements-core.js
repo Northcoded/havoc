@@ -98,7 +98,12 @@ function ENGINE(env) {
   const heatTo = (x, y, target, rate) => { const b = (y >> 2) * HW + (x >> 2); T[b] += (target - T[b]) * rate; };
   const windSide = () => R() < 0.5 + Math.max(-0.42, Math.min(0.42, wind * 0.3)) ? 1 : -1;
 
-  const PAGE_PROPERTIES = { legacy:[1,1], paper:[1.4,1.2], ink:[1.7,1.4], glass:[0.08,0.12], plastic:[0.65,0.8], metal:[0.025,0.08], wood:[0.55,0.65], panel:[0.75,0.8], stone:[0.015,0.05] };
+  const MATERIALS = Object.freeze(Object.fromEntries(Object.entries({
+    legacy:[1,1,1,4,.3,2.6],paper:[.8,1.4,1.2,1,.08,4],ink:[1.1,1.7,1.4,1,.25,2.6],glass:[2.5,.08,.12,2,.12,1.5],plastic:[.95,.65,.8,4,.25,2.6],metal:[7.8,.025,.08,20,.38,5.5],wood:[.65,.55,.65,5,.22,3.5],panel:[.85,.75,.8,4,.25,2.6],stone:[2.7,.015,.05,20,.18,4.5]
+  }).map(([name,[density,burn,char,strength,restitution,fracture]])=>[name,Object.freeze({density,burn,char,strength,restitution,fracture})])));
+  const materialOf=name=>MATERIALS[name]||MATERIALS.legacy;
+  const PAGE_PROPERTIES=Object.fromEntries(Object.entries(MATERIALS).map(([name,m])=>[name,[m.burn,m.char]]));
+  let bodySequence=0, simulationSteps=0;
   function heat(j, t, k) {
     if (t === POWDER) { explode(j % W, (j / W) | 0, 4); return; }
     if (t === PIXEL) { if (k >= 3 && R() < 0.5) { grid[j] = DRIP; life[j] = rr(90, 220); wakeAt(j); return; } if (R() < 0.01 * k) setI(j, EMBER, rr(30, 90)); else char(j, 5 * k); return; }
@@ -1079,7 +1084,7 @@ function ENGINE(env) {
         }
         const cx=sum/part.length;
         if(cx>=min-1.5&&cx<=max+1.5){for(const i of part)kept.push(i);continue;}
-        const s=makeSprite(part,0,e.material);s.bodyIdentity=e.bodyIdentity||id;s.vx=0;
+        const s=makeSprite(part,0,e.material);s.bodyIdentity=e.bodyIdentity||s.bodyIdentity;s.vx=0;
         s.va=min===Infinity?0:Math.max(-.025,Math.min(.025,(cx-(min+max)/2)*.001));
       }
       if(!kept.length)els[id]=null;
@@ -1154,7 +1159,7 @@ function ENGINE(env) {
       els[cid] = null; boxGone[cid] = 1;
     }
     const cells = e.cells.filter(c => owner[c] === id);
-    if (cells.length) makeSprite(cells, 0, e.material);
+    if (cells.length) {const s=makeSprite(cells, 0, e.material);if(e.bodyIdentity)s.bodyIdentity=e.bodyIdentity;}
     els[id] = null; boxGone[id] = 1;
     if (opts.materialAware && e.isBox) for(let i=0;i<N;i++) if(boxOf[i]===id) {hole[i]=1;wakeAt(i);}
   }
@@ -1176,6 +1181,7 @@ function ENGINE(env) {
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
+    if(opts.materialAware)s.bodyIdentity=++bodySequence;
     sprites.push(s);
     return s;
   }
@@ -1231,11 +1237,11 @@ function ENGINE(env) {
       const e=els[id];if(!e)continue;
       const cells=e.cells.filter(i=>owner[i]===id&&grid[i]===PAGE);
       if(!cells.length)continue;
-      const d=({wood:.65,paper:.8,glass:2.5,metal:7.8,stone:2.7})[e.material]||1;
+      const d=materialOf(e.material).density;
       const ratio=cells.length*d/Math.max(1,s.n*density);
       if(ratio>.35)continue;
       const p=makeSprite(cells,0,e.material);sprites.pop();els[id]=null;
-      p.bodyIdentity=e.bodyIdentity||id;
+      p.bodyIdentity=e.bodyIdentity||p.bodyIdentity;
       const impulse=Math.min(3,speed/(1+ratio));
       p.vx=(p.x<s.x?-1:1)*impulse*.65;p.vy=Math.max(-1,s.vy*.25);p.va=p.vx*.015;
       s.vx*=1-ratio*.5;s.vy*=1-ratio*.5;next.push(p);moved=true;
@@ -1244,7 +1250,7 @@ function ENGINE(env) {
   }
   // Bounded silhouette contact between airborne bodies, with mass-weighted impulses.
   function collideMovingBodies() {
-    const density={wood:.65,paper:.8,ink:1.1,plastic:.95,glass:2.5,metal:7.8,stone:2.7,panel:.85};
+    
     const bodies=sprites.slice(0,128);
     const masks=bodies.map(s=>{const cells=new Set(),co=Math.cos(s.a),si=Math.sin(s.a);let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;for(let k=0;k<s.n;k++){const x=Math.round(s.x+co*s.dx[k]-si*s.dy[k]),y=Math.round(s.y+si*s.dx[k]+co*s.dy[k]);if(x<0||x>=W||y<0||y>=H)continue;cells.add(y*W+x);minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}return {cells,minX,maxX,minY,maxY};});
     for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
@@ -1254,7 +1260,7 @@ function ENGINE(env) {
       for(const k of small){if(large.has(k)){cx+=k%W;cy+=(k/W)|0;if(++n>=64)break;}}
       if(!n)continue;cx/=n;cy/=n;
       let nx=b.x-a.x,ny=b.y-a.y,d=Math.hypot(nx,ny);if(d<.001){nx=0;ny=1;d=1;}nx/=d;ny/=d;
-      const ia=1/Math.max(1,a.n*(density[a.material]||1)),ib=1/Math.max(1,b.n*(density[b.material]||1));
+      const ia=1/Math.max(1,a.n*materialOf(a.material).density),ib=1/Math.max(1,b.n*materialOf(b.material).density);
       const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
       if(rel<0){const impulse=-1.2*rel/(ia+ib);a.vx-=impulse*ia*nx;a.vy-=impulse*ia*ny;b.vx+=impulse*ib*nx;b.vy+=impulse*ib*ny;
         a.va=Math.max(-.08,Math.min(.08,a.va-impulse*ia*((cx-a.x)*ny-(cy-a.y)*nx)/Math.max(4,a.maxR*a.maxR*.35)));
@@ -1280,7 +1286,7 @@ function ENGINE(env) {
       }
       if(opts.materialAware && Math.abs(s.vy)+Math.abs(s.vx)>.3)displaceFragment(s);
       const immersion = wet / Math.max(1,samples);
-      const density = ({wood:0.65,paper:0.8,ink:1.1,plastic:0.95,glass:2.5,metal:7.8,stone:2.7,panel:0.85})[s.material] || 1;
+      const density = materialOf(s.material).density;
       s.vy = Math.min(s.vy + 0.18 - immersion*0.24/(opts.materialAware ? density : 1), 6); s.vx *= 0.995-immersion*0.12; s.vy *= 1-immersion*0.12; if(opts.materialAware)s.va*=1-immersion*.15;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(s.vy), Math.abs(s.vx), Math.abs(s.va) * s.maxR)));
       let alive = true;
@@ -1296,7 +1302,7 @@ function ENGINE(env) {
             let hits=0;
             for(const k of s.edge){if(hits>=budget)break;const x=Math.round(nx+co*s.dx[k]-si*s.dy[k]),y=Math.round(ny+si*s.dx[k]+co*s.dy[k]);if(x<0||x>=W||y<0||y>=H)continue;
               const j=y*W+x;if(grid[j]!==PAGE)continue;
-              const mat=els[owner[j]]?.material, strength=({glass:2,paper:1,ink:1,wood:5,plastic:4,metal:20,stone:20})[mat]||4;
+              const mat=els[owner[j]]?.material, strength=materialOf(mat).strength;
               if(impact*density>strength){setI(j,E);hits++;}
             }
           }
@@ -1317,9 +1323,9 @@ function ENGINE(env) {
               if(tipped){s.tipFrames=(s.tipFrames||0)+1;if(s.tipFrames<180)break;}
             }
           }
-          if (impact > (opts.materialAware ? ({glass:1.5,metal:5.5,wood:3.5,paper:4,stone:4.5})[s.material] || 2.6 : 2.6) && s.n > 80 && s.depth < 2 && crack(s, impact, next)) { alive = false; break; }
+          if (impact > (opts.materialAware ? materialOf(s.material).fracture : 2.6) && s.n > 80 && s.depth < 2 && crack(s, impact, next)) { alive = false; break; }
           if (impact > 1.1 && s.bounces < 2) {
-            s.vy = -impact * (opts.materialAware?(({wood:.22,metal:.38,glass:.12,paper:.08,stone:.18})[s.material]||.25):.3); s.vx = opts.materialAware?s.vx*.72:s.vx+(R()-.5)*.6; if (s.n < 25000) s.va += (R() - 0.5) * 0.02; s.bounces++;
+            s.vy = -impact * (opts.materialAware?materialOf(s.material).restitution:.3); s.vx = opts.materialAware?s.vx*.72:s.vx+(R()-.5)*.6; if (s.n < 25000) s.va += (R() - 0.5) * 0.02; s.bounces++;
             crumble(s, 0.01);
           } else { settle(s); alive = false; }
           break;
@@ -1366,6 +1372,7 @@ function ENGINE(env) {
       const edge = [];
       for (let q = 0; q < m; q++) { const [kx, ky] = pos[q]; if (!key.has((kx - 1) + ',' + ky) || !key.has((kx + 1) + ',' + ky) || !key.has(kx + ',' + (ky - 1)) || !key.has(kx + ',' + (ky + 1))) edge.push(q); }
       p.edge = Int32Array.from(edge);
+      if(opts.materialAware){p.bodyIdentity=++bodySequence;p.parentIdentity=s.bodyIdentity;}
       out.push(p);
     }
     events.push(['crack']);
@@ -1836,6 +1843,7 @@ function ENGINE(env) {
 
   // ---------- setup, resize remap, save and restore ----------
   function init(msg) {
+    bodySequence=0;simulationSteps=0;
     const old = msg.remap && grid ? { W, H, grid, life, shade, colR, colG, colB, pristine, owner } : null;
     opts.materialAware = !!msg.materialAware; gen = msg.gen; W = msg.W; H = msg.H; N = W * H;
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
@@ -1930,7 +1938,7 @@ function ENGINE(env) {
     const counts = {};
     for (let i = 0; i < N; i++) counts[grid[i]] = (counts[grid[i]] || 0) + 1;
     let aw = 0; for (const v of awake) aw += v;
-    return { W, H, counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
+    return { W, H, simulationSteps, bodies:opts.materialAware?sprites.map(s=>({id:s.bodyIdentity,parent:s.parentIdentity,material:s.material,mass:s.n*materialOf(s.material).density,x:s.x,y:s.y,vx:s.vx,vy:s.vy,angle:s.a,angularVelocity:s.va})):[], counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
   }
 
   // ---------- frame ----------
@@ -1943,7 +1951,7 @@ function ENGINE(env) {
     if (msg.input) for (const ev of msg.input) handleInput(ev);
     let t0 = performance.now();
     if (!opts.paused || opts.singleStep) {
-      opts.singleStep=false;
+      opts.singleStep=false;simulationSteps++;
       if (opts.storm && view.top < H) {
         for (let n = 0; n < 2; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E && R() < 0.5) set(x, view.top, WATER); }
         if (R() < 0.006) strike((R() * W) | 0, Math.min(H - 1, view.top + rr(60, Math.max(61, view.viewH))));
