@@ -239,3 +239,7 @@ Semantic acceptance: ocean alt text suggests water emitter but image remains pap
 
 ## Havoc 2.0 creative direction (owner-selected)
 Hybrid physical rules and supernatural forces; granular destruction; cinematic effects. References: Noita (material interactions), Geometry Wars (energy particles and distortion), Breath of the Wild (emergent elemental rules), Teardown (granular destruction), Red Faction: Guerrilla (interpreted reference, structural collapse). Preserve crisp pixels, original artwork until damaged, approved fire and legacy Physics spectacle. Prioritize localized damage, granular debris with performance budgets, shared heat/force/pressure events, structural failure, and layered lighting. Seek owner feedback on creative choices and show concrete experiments between engineering passes.
+
+
+### Owner-selected deformation direction D
+Combine material destruction, physical deformation and reality distortion in the same world. Separate physical strain/fracture from reversible optical distortion; share effect coordinates and timing. Preserve intact DOM fidelity, crisp granular debris, and legacy visuals. Introduce bounded strain for flexible materials, shockwave refraction and gravity lensing behind opt-in material-aware mode. Validate accessibility/reduced motion and performance before enabling by default.
