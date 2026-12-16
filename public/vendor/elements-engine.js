@@ -779,7 +779,7 @@
       const r=Math.min(130,e.r)*Math.sqrt(e.intensity/.6),x=e.x,y=e.y;
       if(r<4)return;
       if(!lensCanvas)lensCanvas=document.createElement('canvas');
-      const n=Math.ceil(r*2);lensCanvas.width=n;lensCanvas.height=n;
+      const n=Math.ceil(r*2);if(lensCanvas.width!==n||lensCanvas.height!==n){lensCanvas.width=n;lensCanvas.height=n;}
       const g=lensCanvas.getContext('2d');g.clearRect(0,0,n,n);
       // Sample the current page's visible simulation layer in narrow radial bands.
       // Transparent source pixels remain transparent; this is optical feedback, not physical strain.
@@ -788,7 +788,7 @@
         const a=j/12,rr=r*a,warp=e.kind==='force'?1+.28*(1-a)*(1-t):1+.12*Math.sin(a*14-t*10)*(1-t);
         g.save();g.beginPath();g.arc(n/2,n/2,rr,0,Math.PI*2);g.clip();
         const sr=rr*warp;
-        if(x-sr>=0&&y-sr>=0&&x+sr<=innerWidth&&y+sr<=innerHeight)g.drawImage(cv,(x-sr)*sx,(y-sr)*sy,sr*2*sx,sr*2*sy,n/2-rr,n/2-rr,rr*2,rr*2);
+        if(x-sr>=0&&y-sr>=0&&x+sr<=innerWidth&&y+sr<=innerHeight){if(textureCanvas)g.drawImage(textureCanvas,(x-sr)*DPR,(y-sr)*DPR,sr*2*DPR,sr*2*DPR,n/2-rr,n/2-rr,rr*2,rr*2);g.drawImage(cv,(x-sr)*sx,(y-sr)*sy,sr*2*sx,sr*2*sy,n/2-rr,n/2-rr,rr*2,rr*2);}
         g.restore();
       }
       ax.save();ax.globalAlpha=(1-t)*.8;ax.drawImage(lensCanvas,x-r,y-r,r*2,r*2);ax.restore();
@@ -996,7 +996,7 @@
     function act(id) {
       if (id === 'more') { hud.classList.toggle('open'); return; }
       if (id === 'tilt') { window.CadenceTilt.set(!window.CadenceTilt.wanted()).then(syncHud); return; }
-      if (id[0] === 't') { S.tool = +id.slice(1); recent = [S.tool, ...recent.filter(t => t !== S.tool)].slice(0, 4); if (PHONE) hud.classList.remove('open'); }
+      if (id[0] === 't') { S.worldTool=null; S.tool = +id.slice(1); recent = [S.tool, ...recent.filter(t => t !== S.tool)].slice(0, 4); if (PHONE) hud.classList.remove('open'); }
       else if (id === 'ignite') q(['ignite']);
       else if (id === 'snowfall') setOpt('snowing', !S.snowing);
       else if (id === 'storm') setOpt('storm', !S.storm);
@@ -1029,7 +1029,7 @@
       hud.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
         if (b.dataset.mode) { if (b.dataset.mode === 'physics') { stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
-        if(b.dataset.world){S.worldTool=({blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];hud.querySelectorAll('[data-world]').forEach(n=>n.classList.toggle('on',n===b));return;}
+        if(b.dataset.world){S.worldTool=({blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
         if(b.dataset.id?.startsWith('t')){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
         act(b.dataset.id);
       });
@@ -1053,9 +1053,10 @@
         mini.innerHTML = (cur ? btn('t' + cur.id, cur.name, cur.color, '', cur.icon) : '') + rec.map(id => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
           + '<span class="gap"></span>' + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
+      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
       hud.querySelectorAll('button[data-id]').forEach(b => {
         const id = b.dataset.id;
-        b.classList.toggle('on', id === 't' + S.tool || (id === 'snowfall' && S.snowing) || (id === 'pause' && S.paused) || (id === 'lights' && S.lightMode !== 3) || (id === 'look' && !S.sharp) || (id === 'storm' && S.storm) || (id === 'heat' && S.heatView) || (id === 'settle' && !S.snowEverywhere) || (id === 'sound' && S.sound) || (id === 'tilt' && window.CadenceTilt && window.CadenceTilt.wanted()));
+        b.classList.toggle('on', (!S.worldTool && id === 't' + S.tool) || (id === 'snowfall' && S.snowing) || (id === 'pause' && S.paused) || (id === 'lights' && S.lightMode !== 3) || (id === 'look' && !S.sharp) || (id === 'storm' && S.storm) || (id === 'heat' && S.heatView) || (id === 'settle' && !S.snowEverywhere) || (id === 'sound' && S.sound) || (id === 'tilt' && window.CadenceTilt && window.CadenceTilt.wanted()));
         if (id === 'pause') { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${S.paused ? ICONS.play : ICONS.pause}</svg><span class="nm">${S.paused ? 'Play' : 'Pause'}</span>`; b.setAttribute('aria-label', S.paused ? 'Play' : 'Pause'); }
         if (id === 'sound') b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${S.sound ? ICONS.sound : ICONS.mute}</svg><span class="nm">Sound</span>`;
       });
