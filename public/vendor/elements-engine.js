@@ -1036,6 +1036,17 @@
       root = host.attachShadow({ mode: 'open' });
       const st = document.createElement('style'); st.textContent = CSS + 'canvas.air{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none}'; root.appendChild(st);
       cv = document.createElement('canvas'); cv.className = 'sim'; airCv = document.createElement('canvas'); airCv.className = 'air'; ax = airCv.getContext('2d');
+      // Lab controls live outside the stage; restrict the interactive overlay to its bounds.
+      const labStage=cfg.materialAware&&!AMBIENT?document.querySelector('#stage'):null;
+      if(labStage&&document.querySelector('#experiment')){
+        const clipStage=()=>{const r=labStage.getBoundingClientRect();cv.style.clipPath='inset('+Math.max(0,r.top)+'px '+Math.max(0,innerWidth-r.right)+'px '+Math.max(0,innerHeight-r.bottom)+'px '+Math.max(0,r.left)+'px)';};
+        clipStage();
+        const observer=new ResizeObserver(clipStage);observer.observe(labStage);
+        const refresh=()=>clipStage();addEventListener('resize',refresh);addEventListener('scroll',refresh,true);
+        const labHost=host;
+        const cleanup=new MutationObserver(()=>{if(!labStage.isConnected||!labHost.isConnected){observer.disconnect();cleanup.disconnect();removeEventListener('resize',refresh);removeEventListener('scroll',refresh,true);}});
+        cleanup.observe(document.documentElement,{childList:true,subtree:true});
+      }
       if (AMBIENT) { cv.style.pointerEvents = 'none'; cv.style.cursor = 'default'; }
       const busyEl = document.createElement('div'); busyEl.className = 'busy'; busyEl.textContent = AMBIENT ? '' : 'MATERIALISING';
       root.append(cv, airCv, busyEl);
