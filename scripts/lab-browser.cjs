@@ -15,12 +15,15 @@ const assert=require('node:assert/strict');
       for(;;){
         const s=await stats();
         if(s && await ok(s))return s;
-        assert.ok(Date.now()-start<ms,label+' did not happen');
+        assert.ok(Date.now()-start<ms,label+' did not happen: '+JSON.stringify(s.bodies));
         await page.waitForTimeout(250);
       }
     }
+    let floor;   // in cells: where the stage sits depends on the machine's fonts
     const run=async id=>{
       await page.selectOption('#experiment',id);
+      const r=await page.locator('#stage').boundingBox();
+      floor=(r.y+r.height)/2;
       await page.click('#run');
       await page.waitForFunction(()=>document.querySelector('#readout').textContent.startsWith('Elapsed'));
       assert.equal(await page.evaluate(()=>__elements.rigidEnabled),true,id);
@@ -29,11 +32,12 @@ const assert=require('node:assert/strict');
     // On the pile, not crumpled, and in the same place and at the same angle for 40 steps.
     let seen=null;
     const atRest=(s,b)=>{
-      if(!b || b.y<270 || b.strain>.3)return false;
+      if(!b || b.y<floor-60 || b.strain>.3)return false;
       if(!seen || Math.hypot(b.x-seen.x,b.y-seen.y)>1.5 || Math.abs(b.angle-seen.angle)>.03)seen={...b,step:s.simulationSteps};
       return s.simulationSteps-seen.step>=40;
     };
     await page.goto('http://127.0.0.1:8797/lab.html');
+    if(process.env.CHECK_FONT)await page.addStyleTag({content:`body,button,select{font-family:"${process.env.CHECK_FONT}"!important}`});
     const expected={
       domino:s=>s.bodies.length===7 && s.bodies.every(b=>Math.abs(b.angle)>.8),
       glass:s=>only(s,'glass').length>=4,
@@ -42,7 +46,7 @@ const assert=require('node:assert/strict');
       displace:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
       float:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
       snow:s=>s.counts[13]>500,
-      bridge:s=>s.bodies.length>=2 && s.bodies.some(b=>b.y>250),
+      bridge:s=>s.bodies.length>=2 && s.bodies.some(b=>Math.abs(b.angle)>.8),
       ice:s=>s.counts[3]<300 && s.counts[2]>800
     };
     const ids=await page.$$eval('#experiment option',o=>o.map(x=>x.value));
@@ -56,7 +60,7 @@ const assert=require('node:assert/strict');
         await page.waitForTimeout(2600);
         assert.equal((await stats()).bodies.length,0);
         await page.click('#remove-post');
-        await until('beam fall',s=>s.bodies.length && s.bodies.every(b=>b.y>280));
+        await until('beam fall',s=>s.bodies.length && s.bodies.every(b=>b.y>floor-40));
       }else if(expected[id])await until(id,expected[id]);
       else await until(id,s=>s.simulationSteps>20);
       console.log('ok',id);
