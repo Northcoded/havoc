@@ -1546,7 +1546,7 @@ function ENGINE(env) {
       // resting contacts jammed (a pushed domino leaned on the next one and stopped).
       // The square root keeps steel clearly heavier than timber without the extreme mass ratios
       // that make stacked bodies rock forever.
-      const feel={density:Math.sqrt(m.density)*.3,restitution:0,friction:.5};
+      const feel={density:Math.sqrt(m.density)*.3,restitution:0,friction:.8};
       const b=s.glyph ? HavocGlyph.body(Bodies,s.x,s.y,w,h,s.a,feel)
         : Bodies.rectangle(s.x,s.y,w,h,{...feel,angle:s.a});
       if(s.parentIdentity && s.edge.length>=3){
@@ -1670,7 +1670,7 @@ function ENGINE(env) {
         const s=sprites.find(p=>registry.get(p.bodyIdentity)===body);
         if(!s)continue;
         if(speed>materialOf(s.material).fracture && fracture(s,speed,1))continue;
-        deform(s,x,y,speed*.4);
+        if(speed>2)deform(s,x,y,speed*.4);
       }
       contacts.length=0;
     }
@@ -1842,9 +1842,20 @@ function ENGINE(env) {
       thermalFracture();
       if(!sprites.length)return;
       syncTerrain();
-      const tears=[], disturbed=new Set();
+      const tears=[], disturbed=new Set(), grounded=new Set(), touching=new Map();
+      for(const {isActive,bodyA:a,bodyB:b} of engine.pairs.list){
+        if(!isActive)continue;
+        if(a.isStatic)grounded.add(b);
+        else if(b.isStatic)grounded.add(a);
+        else for(const [p,q] of [[a,b],[b,a]]){if(!touching.has(p))touching.set(p,[]);touching.get(p).push(q);}
+      }
+      for(const p of grounded)for(const q of touching.get(p)||[])grounded.add(q);
       for(const {isActive,bodyA:a,bodyB:b} of engine.pairs.list)
-        if(isActive && !a.isStatic && !b.isStatic && !(a.still && b.still)){disturbed.add(a);disturbed.add(b);}
+        if(isActive && !a.isStatic && !b.isStatic && !(a.still && b.still)){
+          // a splinter can't keep a steel block awake
+          if(b.weight>.2*a.weight)disturbed.add(a);
+          if(a.weight>.2*b.weight)disturbed.add(b);
+        }
       sprites=sprites.filter(s=>{
         const b=registry.get(s.bodyIdentity)||register(s);
         const dx=sink?sink.x-s.x:0,dy=sink?sink.y-s.y:0,d=Math.hypot(dx,dy);
@@ -1883,14 +1894,15 @@ function ENGINE(env) {
         b.restitution=Math.hypot(s.vx,s.vy)>1.2 ? materialOf(s.material).restitution : 0;
         if(simulationSteps%15===0){
           const p=s.rested;
-          s.still=p && Math.hypot(s.x-p.x,s.y-p.y)+Math.abs(s.a-p.a)*s.maxR<1 ? (s.still||0)+1 : 0;
+          s.still=p && Math.hypot(s.x-p.x,s.y-p.y)+Math.abs(s.a-p.a)*s.maxR<(s.still>1 ? 5 : 2) ? (s.still||0)+1 : 0;
           s.rested={x:s.x,y:s.y,a:s.a};
         }
         // Calm a body that isn't going anywhere, unless something still moving is leaning on it.
         // A slow but steady lean is a real fall starting: jitter keeps changing direction.
-        b.still=s.still>1;
+        // Something falling with nothing under it is never at rest, however slowly it starts.
         s.lean=(s.lean||0)*.9+Math.sign(Math.abs(s.va)>1e-6 ? s.va : 0)*.1;
-        if(b.still && Math.abs(s.lean)<.9 && !disturbed.has(b) && grab?.hit!==b && Math.hypot(s.vx,s.vy)<.6){
+        b.still=s.still>1 && Math.abs(s.lean)<.9 && grounded.has(b);
+        if(b.still && !disturbed.has(b) && grab?.hit!==b && Math.hypot(s.vx,s.vy)<.6){
           s.vx*=.6;s.vy*=.6;Body.setAngularVelocity(b,s.va*.6);
         }
         Body.setVelocity(b,{x:s.vx*(1-.12*wet),y:s.vy*(1-.15*wet)-.117*wet/materialOf(s.material).density});

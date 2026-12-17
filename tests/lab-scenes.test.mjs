@@ -7,13 +7,13 @@ import '../public/vendor/glyph-physics.js';
 const source=readFileSync(new URL('../public/vendor/elements-core.js',import.meta.url),'utf8');
 const WATER=2;
 // pieces: {x,y,w,h,material,structure,anchor} in cells
-function scene(W,H,pieces) {
+function scene(W,H,pieces,seed=17) {
   const N=W*H,bytes=()=>new Uint8Array(N);
   const grid=bytes(),owner=bytes(),layer=bytes();
   pieces.forEach((p,k)=>{
     for(let y=p.y;y<p.y+p.h;y++)for(let x=p.x;x<p.x+p.w;x++){const i=y*W+x;grid[i]=14;owner[i]=k+1;layer[i]=1;}
   });
-  let receive,result,seed=17;
+  let receive,result;
   const math=Object.create(Math);
   math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const engine=new Function('globalThis','Math',source+';return ENGINE')({Matter},math);
@@ -81,20 +81,31 @@ test('a heap of water wider than the old search settles flat without losing any'
   assert.ok(stats().counts[WATER]>before*.98);   // an open pool may evaporate a little
 });
 
-test('a steel block comes to rest on splintered timber without crumpling',()=>{
+for(const seed of [17,113,207])test('a steel block comes to rest on splintered timber without crumpling, seed '+seed,()=>{
   const timber=[0,1,2,3,4].map(k=>({x:170+35*k,y:176,w:25,h:11,material:'wood'}));
-  const {frame,run,stats}=scene(500,190,[{x:190,y:19,w:120,h:34,material:'metal'},...timber]);
+  const {frame,run,stats}=scene(500,190,[{x:190,y:19,w:120,h:34,material:'metal'},...timber],seed);
   frame(['labBounds',0,0,499,189],...timber.map(p=>['dropAt',p.x+10,p.y+5,0,0]));
   run(25);
   frame(['dropAt',250,30,0,0]);
-  run(600);
+  run(700);
   const steel=()=>stats().bodies.find(b=>b.material==='metal');
   const a=steel();
-  run(120);
+  run(60);
   const b=steel();
   assert.ok(a.y>140,'it landed');
-  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<3 && Math.abs(a.angle-b.angle)<.05,JSON.stringify([a,b]));
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<2 && Math.abs(a.angle-b.angle)<.05,JSON.stringify([a,b]));
   assert.ok((b.strain||0)<.1);
+});
+
+test('a load breaks the glass under it once its post is gone',()=>{
+  const {frame,run,stats}=scene(500,190,[{x:60,y:108,w:380,h:6,material:'glass'},{x:230,y:57,w:40,h:51,material:'wood'},
+    {x:120,y:46,w:260,h:11,material:'wood'},{x:220,y:13,w:60,h:33,material:'metal'}]);
+  frame(['dropAt',250,50,0,0],['dropAt',250,30,0,0],['dropAt',250,80,0,0]);
+  run(120);
+  assert.equal(stats().bodies.length,3,'the stack stands');
+  frame(['removeSupport',250,80]);
+  run(90);
+  assert.ok(stats().bodies.filter(b=>b.material==='glass').length>=4);
 });
 
 const bridge=[{x:40,y:40,w:320,h:19,material:'wood',structure:'bridge'},

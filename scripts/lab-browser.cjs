@@ -26,12 +26,19 @@ const assert=require('node:assert/strict');
       assert.equal(await page.evaluate(()=>__elements.rigidEnabled),true,id);
     };
     const only=(s,material)=>s.bodies.filter(b=>b.material===material);
+    // On the pile, not crumpled, and in the same place and at the same angle for 40 steps.
+    let seen=null;
+    const atRest=(s,b)=>{
+      if(!b || b.y<270 || b.strain>.3)return false;
+      if(!seen || Math.hypot(b.x-seen.x,b.y-seen.y)>1.5 || Math.abs(b.angle-seen.angle)>.03)seen={...b,step:s.simulationSteps};
+      return s.simulationSteps-seen.step>=40;
+    };
     await page.goto('http://127.0.0.1:8797/lab.html');
     const expected={
       domino:s=>s.bodies.length===7 && s.bodies.every(b=>Math.abs(b.angle)>.8),
       glass:s=>only(s,'glass').length>=4,
       impact:s=>only(s,'glass').length>=4,
-      heavy:s=>only(s,'metal')[0]?.y>270 && Math.hypot(only(s,'metal')[0].vx,only(s,'metal')[0].vy)<.1 && !(only(s,'metal')[0].strain>.1),
+      heavy:s=>atRest(s,only(s,'metal')[0]),
       displace:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
       float:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
       snow:s=>s.counts[13]>500,

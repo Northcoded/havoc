@@ -6,7 +6,7 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 
 - [x] All 13 laboratory experiments run on the shared Matter solver. Dominoes topple down the row, the load-bearing beam falls when its post is removed, and uneven heat breaks glass into shards.
 - [x] Bodies weigh more inside Matter, by the square root of their density. Its friction is not scaled by mass, so light small-cell bodies jammed, and true steel-to-timber ratios never came to rest. Damage and buoyancy still use real density.
-- [x] Each simulation step is four short Matter steps. Only real impacts bounce, and a body that is going nowhere is calmed unless a moving one leans on it. Impact speed is measured where bodies touch.
+- [x] Each simulation step is four short Matter steps. Only real impacts bounce, and a body resting on something and going nowhere is calmed unless a moving one of similar weight touches it. Impact speed is measured where bodies touch.
 - [x] Impact damage is shared by mass: a splinter no longer crushes a steel block.
 - [x] Water levels across a whole pool, and a resting body no longer pumps water over itself. The timber basin settles to within a cell or two.
 - [x] Stopping a world answers its outstanding stats, count and probe requests with null. They used to hang or take the next world's answer, which could leave Run stuck.
