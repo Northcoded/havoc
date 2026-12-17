@@ -28,7 +28,13 @@ const assert=require('node:assert/strict');
     const initial=await advance(5);
     assert.deepEqual(initial.bodies.map(b=>b.material),['wood','metal','wood']);
     assert.ok(initial.counts[2]>10000 && initial.displaced===0);
-    const end=await advance(125);
+    // Run takes the post away after two seconds, however many steps that is on this machine.
+    for(const start=Date.now();;){
+      if((await stats()).bodies.filter(b=>b.material==='glass').length>=2)break;
+      assert.ok(Date.now()-start<45000,'the load did not break the glass');
+      await p.waitForTimeout(200);
+    }
+    const end=await advance(80);
     assert.ok(end.bodies.filter(b=>b.material==='glass').length>=2);
     assert.ok(end.bodies.find(b=>b.material==='metal').y>initial.bodies[1].y+50);
     assert.ok(end.displaced>0);
