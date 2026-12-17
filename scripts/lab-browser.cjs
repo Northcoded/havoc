@@ -1,0 +1,74 @@
+// Every laboratory experiment, the pool after a collapse, and the phone layout.
+// Run through npm run test:browser.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{
+    const page=await browser.newPage({viewport:{width:1280,height:900}});
+    page.setDefaultTimeout(15000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const stats=()=>page.evaluate(()=>__elements.stats_());
+    async function until(label,ok,ms=45000){
+      const start=Date.now();
+      for(;;){
+        const s=await stats();
+        if(s && await ok(s))return s;
+        assert.ok(Date.now()-start<ms,label+' did not happen');
+        await page.waitForTimeout(250);
+      }
+    }
+    const run=async id=>{
+      await page.selectOption('#experiment',id);
+      await page.click('#run');
+      await page.waitForFunction(()=>document.querySelector('#readout').textContent.startsWith('Elapsed'));
+      assert.equal(await page.evaluate(()=>__elements.rigidEnabled),true,id);
+    };
+    const only=(s,material)=>s.bodies.filter(b=>b.material===material);
+    await page.goto('http://127.0.0.1:8797/lab.html');
+    const expected={
+      domino:s=>s.bodies.length===7 && s.bodies.every(b=>Math.abs(b.angle)>.8),
+      glass:s=>only(s,'glass').length>=4,
+      impact:s=>only(s,'glass').length>=4,
+      heavy:s=>only(s,'metal').length===1 && only(s,'wood').length>=5,
+      displace:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
+      float:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
+      snow:s=>s.counts[13]>500
+    };
+    const ids=await page.$$eval('#experiment option',o=>o.map(x=>x.value));
+    assert.equal(ids.length,13);
+    for(const id of ids){
+      await run(id);
+      if(id==='support'){
+        const before=await stats();
+        assert.equal(before.bodies.length,0);
+        await page.click('#remove-post');
+        await until('beam fall',s=>s.bodies.length && s.bodies.every(b=>b.y>280));
+      }else if(expected[id])await until(id,expected[id]);
+      else await until(id,s=>s.simulationSteps>20);
+      console.log('ok',id);
+    }
+
+    await run('collapse');
+    await page.click('#remove-post:enabled');
+    await until('glass break',s=>only(s,'glass').length>1);
+    const surface=()=>page.evaluate(async()=>{
+      const r=document.querySelector('#stage').getBoundingClientRect(),points=[],rows=Math.floor(r.height/2),tops=[];
+      for(let x=r.left+12;x<r.right-12;x+=10)for(let k=0;k<rows;k++)points.push(x,r.top+k*2);
+      const cells=await __elements.probe(points);
+      for(let c=0;c<cells.length;c+=rows)tops.push(cells.slice(c,c+rows).indexOf(2));
+      return Math.max(...tops)-Math.min(...tops);
+    });
+    await until('level pool',async()=>await surface()<=3);
+    console.log('ok pool levels');
+    assert.deepEqual(errors,[]);
+
+    const phone=await browser.newPage({viewport:{width:390,height:844}});
+    await phone.goto('http://127.0.0.1:8797/');
+    const widths=await phone.$$eval('.gallery article',a=>a.map(x=>Math.round(x.getBoundingClientRect().width)));
+    assert.equal(new Set(widths).size,1,'phone cards differ in width: '+widths);
+    assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
+    console.log('ok phone layout');
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

@@ -1293,6 +1293,9 @@
       textureAtlas=textureMask=textureCanvas=textureOwners=null;
       host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = []; cinematic.length=0;lensCanvas=null;
       if (port) { port.kill(); port = null; }   // a fresh engine next time
+      // unanswered questions would hang, or be answered by the next world
+      for (const w of [...statsWaiters.splice(0), ...countWaiters.values()]) w(null);
+      countWaiters.clear();
     }
     api.start = start; api.stop = stop;
     api.stats_ = () => new Promise(res => { if (!port) return res(null); statsWaiters.push(res); port.post({ t: 'stats' }); });
@@ -1361,7 +1364,7 @@
       worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='sink')r=Math.max(r,180); if(kind==='shoot')r=Math.max(r,70); if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
       labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },
       singleStep() { setOpt('paused',true); q(['singleStep']); },
-      dropAt(x,y,vx=0,vy=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy]); },
+      dropAt(x,y,vx=0,vy=0,spin=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy,spin]); },
       clearAt(x, y, r) { const [cx, cy] = cell(x, y); q(['clearAt', cx, cy, Math.ceil(r / CELL)]); },
       // how many cells of a material are inside a screen rect (async: the engine has the grid)
       // Cadence: how many fish are swimming (the deep-pool ecosystems)

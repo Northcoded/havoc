@@ -448,6 +448,34 @@ function ENGINE(env) {
       grid[src] = E; life[src] = 0; wakeAt(src); lvMoves++;
     }
   }
+  // Rigid worlds only. levelStep's short search can't see across a wide pool, so a displaced hump stayed for minutes.
+  // Flood the whole body of water and move its highest surface cells onto its lowest ones: nothing is added or lost.
+  let poolSeen = null, poolQ = null, poolGen = 0, poolCalm = false;
+  function levelPool() {
+    if (Math.abs(opts.tilt || 0) > 0.1 || simulationSteps % (poolCalm ? 15 : 2)) return;
+    if (!poolSeen || poolSeen.length !== N) { poolSeen = new Uint32Array(N); poolQ = new Int32Array(N); poolGen = 0; }
+    let src = -1;
+    for (let n = 0; n < 300 && src < 0; n++) { const i = (R() * N) | 0; if (grid[i] === WATER) src = i; }
+    if (src < 0) { poolCalm = true; return; }
+    poolGen++;
+    const tops = []; let head = 0, tail = 0;
+    const visit = i => { if (grid[i] === WATER && poolSeen[i] !== poolGen) { poolSeen[i] = poolGen; poolQ[tail++] = i; } };
+    visit(src);
+    while (head < tail) {
+      const i = poolQ[head++], x = i % W;
+      if (x > 0) visit(i - 1);
+      if (x < W - 1) visit(i + 1);
+      if (i + W < N) visit(i + W);
+      if (i >= W) { visit(i - W); if (grid[i - W] === E) tops.push([((i / W) | 0) + R() * 0.9, i]); }
+    }
+    tops.sort((a, b) => a[0] - b[0]);
+    let moves = 0;
+    for (let hi = 0, lo = tops.length - 1; hi < lo && moves < 48; hi++, lo--) {
+      if ((tops[lo][0] | 0) - (tops[hi][0] | 0) < 2) break;
+      swap(tops[hi][1], tops[lo][1] - W); moves++;
+    }
+    poolCalm = !moves;
+  }
   // Cadence (2026-11-20): Havoc's fan. A cone of air from (x, y) along (dx, dy): loose matter in it (fire, smoke, snow,
   // sand, water, ash, pixels, burnt page) is pushed a cell along, more often near the fan; flying sparks speed up.
   let gusts = [];
@@ -482,7 +510,7 @@ function ENGINE(env) {
     fireCount = 0;
     if (sinks.length) sinkStep();
     if (gusts.length) gustStep();
-    ecoStep(); fishStep(); frogStep(); levelStep();
+    ecoStep(); fishStep(); frogStep(); if (rigid) levelPool(); else levelStep();
     for (let y = H - 1; y >= 0; y--) {
       const rowC = (y >> CS) * CW;
       for (let kc = 0; kc < CW; kc++) {
@@ -1342,6 +1370,11 @@ function ENGINE(env) {
     const wall = (x,y,w,h) => Bodies.rectangle(x,y,w,h,{isStatic:true});
     Composite.add(world, [wall(-11,H/2,21,H+60), wall(W+10,H/2,21,H+60),
       wall(W/2,H+10,W+60,21), wall(W/2,-11,W+60,21)]);
+    // The grid's border is two cells thick: a heavy load could squeeze small pieces through it.
+    function bounds(x0,y0,x1,y1) {
+      const t=60,w=x1-x0+2*t,h=y1-y0+2*t,cx=(x0+x1)/2,cy=(y0+y1)/2;
+      Composite.add(world,[wall(x0+1.5-t/2,cy,t,h),wall(x1-1.5+t/2,cy,t,h),wall(cx,y0+1.5-t/2,w,t),wall(cx,y1-1.5+t/2,w,t)]);
+    }
     let sink = null, grab = null;
     const footprint = [];
 
@@ -1388,7 +1421,9 @@ function ENGINE(env) {
         top=Math.min(top,s.dy[k]); bottom=Math.max(bottom,s.dy[k]);
       }
       const w=right-left+1,h=bottom-top+1,m=materialOf(s.material);
-      const feel={density:m.density*.001,restitution:m.restitution,friction:.5};
+      // Matter's friction is not scaled by mass: bodies measured in small cells came out so light that
+      // resting contacts jammed (a pushed domino leaned on the next one and stopped).
+      const feel={density:m.density*.02,restitution:m.restitution,friction:.5};
       const b=s.glyph ? HavocGlyph.body(Bodies,s.x,s.y,w,h,s.a,feel)
         : Bodies.rectangle(s.x,s.y,w,h,{...feel,angle:s.a});
       if(s.parentIdentity && s.edge.length>=3){
@@ -1476,13 +1511,17 @@ function ENGINE(env) {
         const speed=Math.abs((a.velocity.x-b.velocity.x)*c.normal.x+(a.velocity.y-b.velocity.y)*c.normal.y);
         if(speed<1.25)continue;
         const {x,y}=c.supports[0];
-        for(const body of [a,b]){
+        for(const [body,other] of [[a,b],[b,a]]){
           if(body.isStatic){
             for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
               const id=owner[(Math.round(y)+dy)*W+Math.round(x)+dx];
               if(els[id]?.material==='glass')contacts.push({id,x,y,speed});
             }
-          }else contacts.push({body,x,y,speed});
+          }else {
+            // A splinter bouncing off a steel block must not crush the block.
+            const share=other.isStatic ? 1 : Math.min(1,2*other.mass/(body.mass+other.mass));
+            contacts.push({body,x,y,speed:speed*share});
+          }
         }
       }
     });
@@ -1524,6 +1563,30 @@ function ENGINE(env) {
       for(const i of footprint)occupied[i]=0;
       for(const i of submerged)occupied[i]=0;
       submerged.length=0;
+    }
+
+    // Uneven heating strains glass until the pane breaks into bodies.
+    // Sampling keeps the cost of a large pane bounded.
+    function thermalFracture(){
+      if(simulationSteps%6)return;
+      for(let id=1;id<els.length;id++){
+        const e=els[id];
+        if(e?.material!=='glass' || e.cells.length<48)continue;
+        let low=Infinity,high=-Infinity;
+        for(let k=0;k<e.cells.length;k+=Math.ceil(e.cells.length/600)){
+          const i=e.cells[k];
+          if(grid[i]!==PAGE || owner[i]!==id)continue;
+          const t=tAt(i%W,(i/W)|0);
+          low=Math.min(low,t);high=Math.max(high,t);
+        }
+        e.stress=Math.max(0,(e.stress||0)+(high-low>130 ? (high-low)/130 : -.5));
+        if(e.stress<8)continue;
+        const before=sprites.length;
+        release(id);
+        if(sprites.length===before)continue;
+        sprites[before].thermal=true;
+        fracture(sprites[before],1,4);
+      }
     }
 
     function effect(kind,x,y,r) {
@@ -1595,10 +1658,12 @@ function ENGINE(env) {
 
     function cover() {
       for(const s of sprites) {
-        const c=Math.cos(s.a),sn=Math.sin(s.a);
+        // Keep a resting body's footprint still. Sub-cell jitter otherwise pumps water over it on every step.
+        if(!s.pose || Math.abs(s.x-s.pose.x)+Math.abs(s.y-s.pose.y)+Math.abs(s.a-s.pose.a)*s.maxR>.6)s.pose={x:s.x,y:s.y,a:s.a};
+        const pose=s.pose,c=Math.cos(pose.a),sn=Math.sin(pose.a);
         let wet=0,hot=false;
         for(let k=0;k<s.n;k++){
-          const x=Math.round(s.x+c*s.dx[k]-sn*s.dy[k]),y=Math.round(s.y+sn*s.dx[k]+c*s.dy[k]);
+          const x=Math.round(pose.x+c*s.dx[k]-sn*s.dy[k]),y=Math.round(pose.y+sn*s.dx[k]+c*s.dy[k]);
           if(x<0||x>=W||y<0||y>=H)continue;
           const i=y*W+x,t=grid[i];
           if(t===WATER || grid[i+W]===WATER || grid[i-1]===WATER || grid[i+1]===WATER)wet++;
@@ -1635,6 +1700,7 @@ function ENGINE(env) {
       footprint.length=0;
       if(sink && --sink.life<=0)sink=null;
       if(sink && sink.life%4===0)environmentalImpulse(sink.x,sink.y,Math.min(80,sink.r),-3*intensityScale());
+      thermalFracture();
       if(!sprites.length)return;
       syncTerrain();
       const tears=[];
@@ -1684,7 +1750,7 @@ function ENGINE(env) {
       resolveContacts();
       for(const s of tears)if(registry.has(s.bodyIdentity))fracture(s,1);
     }
-    return {cover,solve,effect,get displaced(){return displaced;},get sink(){return sink;}};
+    return {cover,solve,effect,bounds,get displaced(){return displaced;},get sink(){return sink;}};
   }
 
   function updateSprites() {
@@ -1766,7 +1832,7 @@ function ENGINE(env) {
     }
   }
   function crack(s, impact, out) {
-    const th = rigid && s.material==='glass' ? (R()-.5)*1.5 : opts.materialAware&&s.material==='wood'?Math.PI/2+(R()-.5)*.3:R()*Math.PI, nx = Math.cos(th), ny = Math.sin(th), off = (R() - 0.5) * s.maxR * 0.4;
+    const th = s.thermal ? R()*Math.PI : rigid && s.material==='glass' ? (R()-.5)*1.5 : opts.materialAware&&s.material==='wood'?Math.PI/2+(R()-.5)*.3:R()*Math.PI, nx = Math.cos(th), ny = Math.sin(th), off = (R() - 0.5) * s.maxR * 0.4;
     const A = [], B = [];
     for (let k = 0; k < s.n; k++) (s.dx[k] * nx + s.dy[k] * ny > off ? A : B).push(k);
     if (A.length < 12 || B.length < 12) return false;
@@ -1778,7 +1844,7 @@ function ENGINE(env) {
       const cx = sx / m, cy = sy / m;
       const p = { x: cx, y: cy - 0.5, vx: s.vx + sign * nx * (0.4 + R() * 0.4), vy: -impact * 0.25, a: 0, va: m < 25000 ? sign * (0.01 + R() * 0.015) : 0, n: m, depth: s.depth + 1, material: s.material, bounces: 0,
         dx: new Float32Array(m), dy: new Float32Array(m), cr: new Uint8Array(m), cg: new Uint8Array(m), cb: new Uint8Array(m), cl: new Uint8Array(m), cm: new Uint8Array(m), edge: null, maxR: 0 };
-      p.hasTexture=s.hasTexture;
+      p.hasTexture=s.hasTexture;p.thermal=s.thermal;
       if(s.uv)p.uv=new Int32Array(m).fill(-1);
       const key = new Set(); const pos = [];
       for (let q = 0; q < m; q++) {
@@ -1964,6 +2030,8 @@ function ENGINE(env) {
         if(e?.material==='wood'){
           for(const i of e.cells)if(owner[i]===id)setI(i,E,0);
           els[id]=null;boxGone[id]=1;
+          // The rest of its structure lost nothing itself: make it look for support again.
+          if(e.structure)for(const other of els)if(other?.structure===e.structure)other.structureChecked=-1;
         }
         break;
       }
@@ -1979,6 +2047,7 @@ function ENGINE(env) {
       case 'labBounds': {
         if(!opts.materialAware)break;
         const [,x0,y0,x1,y1]=ev;
+        rigid?.bounds(x0,y0,x1,y1);
         for(let y=Math.max(0,y0);y<=Math.min(H-1,y1);y++)for(let x=Math.max(0,x0);x<=Math.min(W-1,x1);x++){
           if(x>x0+1&&x<x1-1&&y>y0+1&&y<y1-1)continue;
           const i=y*W+x;if(grid[i]===E){grid[i]=SURF;wakeAt(i);}
@@ -2015,7 +2084,7 @@ function ENGINE(env) {
         break;
       }
       case 'singleStep': opts.singleStep=true; break;
-      case 'dropAt': { const [,x,y,vx,vy]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=0;} break; }
+      case 'dropAt': { const [,x,y,vx,vy,va]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=Math.max(-.08,Math.min(.08,va||0));} break; }
       case 'clearAt': { const [, cx, cy, r] = ev; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = y * W + x, g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && g !== E) { setI(i,E,0); } } break; }
     }
   }

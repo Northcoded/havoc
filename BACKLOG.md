@@ -1,13 +1,24 @@
 # Havoc — backlog and engineering handoff
 
-Last updated 2026-12-14. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
+Last updated 2026-12-17. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
+
+## Laboratory on the shared solver (2026-12-17)
+
+- [x] All 13 laboratory experiments run on the shared Matter solver. Dominoes topple down the row, the load-bearing beam falls when its post is removed, and uneven heat breaks glass into shards.
+- [x] Bodies weigh 20 times more inside Matter. Its friction is not scaled by mass, so small-cell bodies were light enough for resting contacts to jam.
+- [x] Impact damage is shared by mass: a splinter no longer crushes a steel block.
+- [x] Water levels across a whole pool, and a resting body no longer pumps water over itself. The timber basin settles to within a cell or two.
+- [x] Stopping a world answers its outstanding stats, count and probe requests with null. They used to hang or take the next world's answer, which could leave Run stuck.
+- [x] Removed `unified-world.js` and `tool-registry.js`, which no page loaded. The toolbar lives in `elements-engine.js`. Later sections that mention them are history.
+- [x] `npm run test:browser` plays the playground and every experiment. The Container image workflow publishes only after it passes.
+- [ ] Bridge collapse still stands after its middle post is cut, because support is judged by connection, not by load. Give long spans a bending limit.
 
 ## Main playground update — persistent letters
 
-This section supersedes the older migration status for the standalone playground. The main page opts into a Matter world inside Elements via data-havoc-rigid. Context starts Off to make the scene reproducible. Choose Living World for contextual generation. The loaded timber experiment opts in as well. Other lab scenarios, ambient and Desk retain the existing solver.
+This section supersedes the older migration status for the standalone playground. The main page opts into a Matter world inside Elements via data-havoc-rigid. Context starts Off to make the scene reproducible. Choose Living World for contextual generation. Every laboratory experiment opts in as well. Ambient effects and Desk retain the existing solver.
 
 - [x] Shoot detaches the hit word as individual textured glyphs. Physics and Elements share the letter body factory and shatter impulse. Elements keeps Range capture, word membership, material cells and the texture atlas. Matter owns detached motion and contacts until consumption. The temporary SURF footprint exists only during cellular updates.
-- [x] Weight, Grab and Black hole share this registry. Water affects drag and lift, fire darkens and consumes fuel, and snow can rest on released ink. Run npm test and, with Playwright available and npm start running, node scripts/rigid-browser.cjs.
+- [x] Weight, Grab and Black hole share this registry. Water affects drag and lift, fire darkens and consumes fuel, and snow can rest on released ink. Run npm test and npm run test:browser.
 - [ ] Profile the RX580 after deployment. Cloud headless Chromium at 1280×800 measured 30.8 simulation steps/s for four letters and 31.3 during a black hole ending with 50 bodies. These are short samples, not display FPS. Profile terrain reconciliation, grid scans and texture transfers under sustained load.
 - [ ] Improve rectangular contact bounds and the approximation of fluid volume. Test overlapped panels, typography, clipping, long sessions, mobile controls, resize and cross-mode persistence. Static lettering currently supports cells but is excluded from Matter terrain.
 ## Loaded timber and material damage
@@ -15,16 +26,16 @@ This section supersedes the older migration status for the standalone playground
 - [x] In the laboratory, run Loaded timber • glass • water. Remove timber post after the steel and beam settle. Matter contact with glazing releases textured shards. A sealed pool exchanges displaced cells with the surface. Passive evaporation and ecosystem growth are off in this experiment so water changes can be measured. Thermal reactions remain available.
 - [x] The playground and loaded timber experiment group tools under Physical tools, Destruction, Materials, Environment and Experimental forces. Playground intensity, context, rendering and Classic Physics are under Settings. Classic Physics still rebuilds the scene.
 - [x] Dent transforms local surface coordinates and updates the Matter hull. Impact, compression and sustained pulls use material-dependent strain. Fracture partitions original texture samples between new bodies. The renderer caches unchanged fragment surfaces.
-- [x] Run npm test, then use Playwright with npm start and node scripts/collapse-browser.cjs and node scripts/rigid-browser.cjs. Set CHROMIUM_PATH to use system Chromium.
+- [x] Run npm test, then npm run test:browser. Set CHROMIUM_PATH to use system Chromium.
 - [ ] Test hardware performance, mobile trays, repeated rebuilds and long-running fracture. Further optimize cell scans and large texture transfers. Cloud Chromium still falls below the target during collapse.
 - [ ] Improve concave contacts, pressure and lateral water transport, angular momentum at fracture, long-term fatigue and elastic recovery. Current deformation is bounded plastic strain with a convex collision hull. Flank waterline sampling approximates immersion. Displacement counts are cumulative exchanges, not volume.
-- [ ] Continue original image breakup, branching cracks, optical lensing and stretching. Check full laboratory parity before enabling the new solver across all experiments.
+- [ ] Continue original image breakup, branching cracks, optical lensing and stretching.
 
 ## Vision and owner preferences
 Havoc is a beautiful, playful, physically simulated world that happens to contain a real web application. Inspired by Noita and Teardown: realistic pixel materials, natural falling and settling, surprising emergent interactions, magical tools, excellent animation, sound and lighting. The owner spent substantial time developing Ember & Frost and wants its material reactions preserved and deepened, not replaced. Rainbow holographic physical objects were an experiment the owner dislikes; favor translucent glass, sharp shards, realistic material colors and pixel debris. No scores, obligations, pressure or intrusive effects. Preserve optional play, reduced motion, reversibility and ordinary app performance.
 
 ## Current state and source of truth
-- New repository nickmackenzie1/havoc, initial import commit 8e64c6994a97a2960cbf7438ec1b0bdd2a3a5b84. Migration staging only; not a runnable standalone package yet.
+- New repository nickmackenzie1/havoc, initial import commit 8e64c6994a97a2960cbf7438ec1b0bdd2a3a5b84. The playground and lab run standalone; not a published library yet.
 - Desk source nickmackenzie1/cadence remains production authority until parity and integration pass. Do not remove its existing files prematurely.
 - Imported public/vendor/{elements-core,elements-engine,havoc-engine,havoc-fight}.js, public/plugins/{havoc,havoc-fight}.js, tests/elements-core.spec.mjs and docs/HAVOC-ROADMAP.md.
 - Desk v0.49.19 commit f4eb46382aa3ed3f5c386535dbd902c07b4719d3 is the latest known correction at handoff; verify current heads and CI before assuming parity.
@@ -48,7 +59,7 @@ Matter.js bodies, text breaks into letters, cards tumble, images burst into colo
 
 ## Known fixes and technical debt
 - [ ] Physics/Elements mode switch currently stops/restarts engines; preserve world state across modes. Standalone Elements resize resets; ambient remap preserves loose matter. Fix resize/navigation without losing material.
-- [ ] Worker pending stats/probe/count/life/fish requests need explicit cancellation on stop; reject/settle stale requests.
+- [x] Worker pending stats/probe/count/life/fish requests need explicit cancellation on stop; reject/settle stale requests.
 - [ ] Universal plugin teardown needed. Desk v0.49.8 deduped observer/discovery interval, guarded async discovery, cleared timers; verify disable/unmount cleanup.
 - [ ] Remote controller currently broadcasts to all hosts; add explicit session pairing, expiry, per-session rate limits and optional server adapter. Keep LAN-only and auth.
 - [ ] Audit remaining rainbow holo material and unused holoSheet code. Preserve internal compatibility IDs until migration; realistic glass replacement already started in rigid renderer.
