@@ -470,11 +470,55 @@ function ENGINE(env) {
     }
     tops.sort((a, b) => a[0] - b[0]);
     let moves = 0;
+    // Water thrown up by a floating body runs off its top, back into the pool around it.
+    const level = tops.length ? tops[tops.length >> 1][0] | 0 : 0;
+    for (const i of rigid.footprint) {
+      if (moves >= 48 || tops.length < 2) break;
+      if (grid[i] !== SURF || i < 4 * W || grid[i - W] !== WATER) continue;
+      let j = i - W; while (i - j < 3 * W && grid[j - W] === WATER) j -= W;
+      if (grid[j - W] !== E || ((j / W) | 0) >= level) continue;
+      const to = tops.pop()[1] - W;
+      if (grid[to] === E && to !== j - W) { swap(j, to); moves++; }
+    }
     for (let hi = 0, lo = tops.length - 1; hi < lo && moves < 48; hi++, lo--) {
       if ((tops[lo][0] | 0) - (tops[hi][0] | 0) < 2) break;
       swap(tops[hi][1], tops[lo][1] - W); moves++;
     }
     poolCalm = !moves;
+  }
+  // Rigid worlds only: a lump of ice that nothing holds up falls in one piece. Ice touching the page, a wire or
+  // the stage stays (icicles, frost); ice on water floats where it is.
+  let iceFalling = false, iceSpeed = 0, iceSeen = null;
+  function iceStep() {
+    if (!iceFalling && simulationSteps % 12) return;
+    if (!iceSeen || iceSeen.length !== N) iceSeen = new Uint8Array(N);
+    const lumps = [];
+    for (let i0 = 0; i0 < N; i0++) {
+      if (grid[i0] !== ICE || iceSeen[i0]) continue;
+      const lump = [i0]; iceSeen[i0] = 1; let held = false;
+      for (let q = 0; q < lump.length; q++) {
+        const i = lump[q], x = i % W;
+        if (i + W >= N) held = true;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+          if (j < 0 || j >= N) continue;
+          const t = grid[j];
+          if (t === ICE) { if (!iceSeen[j]) { iceSeen[j] = 1; lump.push(j); } }
+          else if (t !== E && !gas[t] && (j === i + W || !(fluid[t] || t === SNOW))) held = true;
+        }
+      }
+      if (!held) lumps.push(lump);
+      else for (const i of lump) iceSeen[i] = 2;
+    }
+    iceSeen.fill(0);
+    iceFalling = lumps.length > 0;
+    iceSpeed = iceFalling ? Math.min(6, iceSpeed + 0.12) : 0;
+    for (const lump of lumps) {
+      lump.sort((a, b) => b - a);
+      for (let n = Math.max(1, Math.round(iceSpeed)); n > 0; n--) {
+        if (lump.some(i => i + W >= N || (grid[i + W] !== E && grid[i + W] !== ICE && !gas[grid[i + W]]))) break;
+        for (let k = 0; k < lump.length; k++) { swap(lump[k], lump[k] + W); lump[k] += W; }
+      }
+    }
   }
   // Cadence (2026-11-20): Havoc's fan. A cone of air from (x, y) along (dx, dy): loose matter in it (fire, smoke, snow,
   // sand, water, ash, pixels, burnt page) is pushed a cell along, more often near the fan; flying sparks speed up.
@@ -510,7 +554,7 @@ function ENGINE(env) {
     fireCount = 0;
     if (sinks.length) sinkStep();
     if (gusts.length) gustStep();
-    ecoStep(); fishStep(); frogStep(); if (rigid) levelPool(); else levelStep();
+    ecoStep(); fishStep(); frogStep(); if (rigid) { levelPool(); iceStep(); } else levelStep();
     for (let y = H - 1; y >= 0; y--) {
       const rowC = (y >> CS) * CW;
       for (let kc = 0; kc < CW; kc++) {
@@ -1126,6 +1170,82 @@ function ENGINE(env) {
       }
     }
   }
+  // Rigid worlds only: a deck carries its own weight and whatever rests on it. Too long a span for its depth
+  // cracks from the stretched side until it parts, and a piece that no longer balances on its posts falls.
+  let zone = null;
+  function checkLoads() {
+    if (simulationSteps % 4) return;
+    const groups = new Map();
+    for (let id = 1; id < els.length; id++) { const e = els[id]; if (e?.structure) { if (!groups.has(e.structure)) groups.set(e.structure, []); groups.get(e.structure).push(id); } }
+    for (const ids of groups.values()) {
+      const deck = ids.map(id => els[id]).find(e => !e.anchor);
+      if (!deck || !ids.some(id => els[id].anchor)) continue;
+      if (!deck.cracking && simulationSteps % 12) continue;
+      if (!zone || zone.length !== N) zone = new Uint8Array(N);
+      const loose = [], posts = [];
+      for (const id of ids) {
+        const e = els[id];
+        for (const i of e.cells) if (grid[i] === PAGE && owner[i] === id) { zone[i] = 1; loose.push(i); if (e.anchor && ((i / W) | 0) >= e.supportY - 1) { zone[i] = 2; posts.push(i); } }
+        for (const cid of e.children) for (const i of els[cid]?.cells || []) if (grid[i] === PAGE && owner[i] === cid) { zone[i] = 1; loose.push(i); }
+      }
+      for (let q = 0; q < posts.length; q++) {   // a post counts as far up as it is still connected to its foot
+        const i = posts[q], x = i % W;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W])
+          if (j >= 0 && j < N && zone[j] === 1 && owner[j] === owner[i]) { zone[j] = 2; posts.push(j); }
+      }
+      let worst = null;
+      for (const i0 of loose) {
+        if (zone[i0] !== 1) continue;
+        const part = [i0], depth = new Map(), under = new Set(); zone[i0] = 3;
+        let sum = 0, left = W, right = 0, top = H;
+        for (let q = 0; q < part.length; q++) {
+          const i = part[q], x = i % W, y = (i / W) | 0;
+          sum += x; left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); depth.set(x, (depth.get(x) || 0) + 1);
+          if (i + W < N && zone[i + W] === 2) under.add(x);
+          for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && zone[j] === 1) { zone[j] = 3; part.push(j); }
+        }
+        const feet = [...under].sort((a, b) => a - b);
+        if (!feet.length) continue;   // nothing holds it: checkStructures lets it go
+        const centre = sum / part.length;
+        if (centre < feet[0] - 1 || centre > feet[feet.length - 1] + 1) {
+          // what is left of a cut post drops off separately
+          const stub = part.filter(i => els[owner[i]]?.anchor), rest = part.filter(i => !els[owner[i]]?.anchor);
+          for (const i of part) { const e = els[owner[i]]; if (e) e.lost++; hole[i] = 1; }
+          for (const cells of [rest, stub]) if (cells.length) { const s = makeSprite(cells, 0, deck.material); s.vx = 0; s.va = 0; }
+          continue;
+        }
+        const thick = deck.depth || (deck.depth = depth.get(feet[0]) || 1);
+        // [from, to, length factor, where it bends most]: spans between posts, then the overhang at each end
+        const spans = [[left, feet[0], 1.5, 1], [feet[feet.length - 1], right, 1.5, 0]];
+        for (let k = 1; k < feet.length; k++) if (feet[k] - feet[k - 1] > 2) spans.push([feet[k - 1], feet[k], 1, 0.5]);
+        for (const [a, b, factor, at] of spans) {
+          if (b - a < 6) continue;
+          let load = 0;
+          for (const s of sprites) {   // each span takes its share of a body lying across it
+            const share = (Math.min(b, s.x + s.maxR) - Math.max(a, s.x - s.maxR)) / (2 * s.maxR || 1);
+            if (share > 0 && s.y < top && Math.abs(s.vy) < 1 && s.y + s.maxR > top - 4) load += share * s.n * materialOf(s.material).density;
+          }
+          const length = (b - a) * factor * Math.sqrt(1 + load / ((b - a) * thick * materialOf(deck.material).density));
+          for (let x = a + 2; x <= b - 2; x++) {
+            const t = (x - a) / (b - a), bend = at === 0.5 ? 4 * t * (1 - t) : at ? t * t : (1 - t) * (1 - t);
+            const strain = length * Math.sqrt(bend) / Math.max(1, depth.get(x) || 1);
+            if (!worst || strain > worst.strain) worst = { strain, x, below: at === 0.5, part, depth, thick };
+          }
+        }
+      }
+      for (const i of loose) zone[i] = 0;
+      if (!worst || worst.strain < 10) { deck.cracking = null; continue; }
+      if (!deck.cracking) { deck.cracking = { x: worst.x }; events.push(['crack']); }
+      const inPart = new Set(worst.part), zoned = i => inPart.has(i);
+      const c = deck.cracking; let tip = -1;
+      for (const i of worst.part) if (i % W === c.x && grid[i] === PAGE && (tip < 0 || (worst.below ? i > tip : i < tip))) tip = i;
+      if (tip < 0) { deck.cracking = null; continue; }
+      // wide enough that the two ends can turn past each other instead of locking into an arch
+      for (let i = tip - 2; i <= tip + 2; i++) if (grid[i] === PAGE && zoned(i)) { setI(i, E); if (R() < 0.3) spark(i % W, (i / W) | 0, (R() - 0.5) * 0.6, 0, [150, 105, 65], rr(20, 40)); }
+      const next = Math.max(3, Math.min(W - 4, c.x + rr(-1, 2)));
+      if ((worst.depth.get(next) || 0) <= worst.thick) c.x = next;
+    }
+  }
   // Settled bodies remain gravity-sensitive: removal of their external contact
   // releases the surviving material, even when the body itself was not damaged.
   function wakeUnsupportedBodies(){
@@ -1180,6 +1300,7 @@ function ENGINE(env) {
   }
   function checkReleases() {
     checkStructures();
+    if(rigid)checkLoads();
     wakeUnsupportedBodies();
     for (let id = 1; id < els.length; id++) {
       const e = els[id]; if (!e || e.total === 0 || e.structure || (opts.materialAware&&e.dynamicBody)) continue;
@@ -1423,7 +1544,9 @@ function ENGINE(env) {
       const w=right-left+1,h=bottom-top+1,m=materialOf(s.material);
       // Matter's friction is not scaled by mass: bodies measured in small cells came out so light that
       // resting contacts jammed (a pushed domino leaned on the next one and stopped).
-      const feel={density:m.density*.02,restitution:m.restitution,friction:.5};
+      // The square root keeps steel clearly heavier than timber without the extreme mass ratios
+      // that make stacked bodies rock forever.
+      const feel={density:Math.sqrt(m.density)*.3,restitution:0,friction:.5};
       const b=s.glyph ? HavocGlyph.body(Bodies,s.x,s.y,w,h,s.a,feel)
         : Bodies.rectangle(s.x,s.y,w,h,{...feel,angle:s.a});
       if(s.parentIdentity && s.edge.length>=3){
@@ -1431,6 +1554,7 @@ function ENGINE(env) {
         if(hull.length>=3 && Matter.Vertices.area(hull)>1)Body.setVertices(b,hull);
       }
       Body.setMass(b,s.n*feel.density);
+      b.weight=s.n*m.density;
       Body.setAngularVelocity(b,s.va);
       registry.set(s.bodyIdentity,b);
       Composite.add(world,b);
@@ -1508,9 +1632,15 @@ function ENGINE(env) {
     const contacts=[];
     Matter.Events.on(engine,'collisionStart',({pairs})=>{
       for(const {bodyA:a,bodyB:b,collision:c} of pairs){
-        const speed=Math.abs((a.velocity.x-b.velocity.x)*c.normal.x+(a.velocity.y-b.velocity.y)*c.normal.y);
-        if(speed<1.25)continue;
         const {x,y}=c.supports[0];
+        // Speed where they touch: the end of a swinging beam hits far harder than its middle moves.
+        const at=p=>{
+          const v=Body.getVelocity(p),w=Body.getAngularVelocity(p);
+          return {x:v.x-w*(y-p.position.y),y:v.y+w*(x-p.position.x)};
+        };
+        const va=at(a),vb=at(b);
+        const speed=Math.abs((va.x-vb.x)*c.normal.x+(va.y-vb.y)*c.normal.y);
+        if(speed<1.25)continue;
         for(const [body,other] of [[a,b],[b,a]]){
           if(body.isStatic){
             for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
@@ -1519,7 +1649,7 @@ function ENGINE(env) {
             }
           }else {
             // A splinter bouncing off a steel block must not crush the block.
-            const share=other.isStatic ? 1 : Math.min(1,2*other.mass/(body.mass+other.mass));
+            const share=other.isStatic ? 1 : Math.min(1,2*other.weight/(body.weight+other.weight));
             contacts.push({body,x,y,speed:speed*share});
           }
         }
@@ -1589,6 +1719,15 @@ function ENGINE(env) {
       }
     }
 
+    function remove(x,y){
+      const hit=Matter.Query.point([...registry.values()],{x,y}).pop();
+      const s=sprites.find(p=>hit && registry.get(p.bodyIdentity)===hit);
+      if(s?.material!=='wood')return;
+      Composite.remove(world,hit);registry.delete(s.bodyIdentity);
+      if(grab?.hit===hit)grab=null;
+      sprites.splice(sprites.indexOf(s),1);
+    }
+
     function effect(kind,x,y,r) {
       if(kind==='letGo'){grab=null;return;}
       if(kind==='drag' && grab){grab.x=x;grab.y=y;return;}
@@ -1651,7 +1790,7 @@ function ENGINE(env) {
         if(before===sprites.length)continue;
         const s=sprites[before], b=register(s);
         HavocGlyph.kick(Body,b,s.x-x,s.y-y,0,-1.3*energy,0,0,(a,z)=>(a+R()*(z-a))*energy);
-        s.vx=b.velocity.x; s.vy=b.velocity.y; s.va=b.angularVelocity;
+        ({x:s.vx,y:s.vy}=Body.getVelocity(b)); s.va=Body.getAngularVelocity(b);
       }
       if(kind==='shoot')radialImpulse(x,y,r,1.6);
     }
@@ -1703,7 +1842,9 @@ function ENGINE(env) {
       thermalFracture();
       if(!sprites.length)return;
       syncTerrain();
-      const tears=[];
+      const tears=[], disturbed=new Set();
+      for(const {isActive,bodyA:a,bodyB:b} of engine.pairs.list)
+        if(isActive && !a.isStatic && !b.isStatic && !(a.still && b.still)){disturbed.add(a);disturbed.add(b);}
       sprites=sprites.filter(s=>{
         const b=registry.get(s.bodyIdentity)||register(s);
         const dx=sink?sink.x-s.x:0,dy=sink?sink.y-s.y:0,d=Math.hypot(dx,dy);
@@ -1738,19 +1879,34 @@ function ENGINE(env) {
         }
         const wet=s.wet||0;
         if(!wet && Math.hypot(s.vx,s.vy)>.3)displaceFragment(s);
+        // Only a real impact bounces. Resting contacts with bounce never come to rest.
+        b.restitution=Math.hypot(s.vx,s.vy)>1.2 ? materialOf(s.material).restitution : 0;
+        if(simulationSteps%15===0){
+          const p=s.rested;
+          s.still=p && Math.hypot(s.x-p.x,s.y-p.y)+Math.abs(s.a-p.a)*s.maxR<1 ? (s.still||0)+1 : 0;
+          s.rested={x:s.x,y:s.y,a:s.a};
+        }
+        // Calm a body that isn't going anywhere, unless something still moving is leaning on it.
+        // A slow but steady lean is a real fall starting: jitter keeps changing direction.
+        b.still=s.still>1;
+        s.lean=(s.lean||0)*.9+Math.sign(Math.abs(s.va)>1e-6 ? s.va : 0)*.1;
+        if(b.still && Math.abs(s.lean)<.9 && !disturbed.has(b) && grab?.hit!==b && Math.hypot(s.vx,s.vy)<.6){
+          s.vx*=.6;s.vy*=.6;Body.setAngularVelocity(b,s.va*.6);
+        }
         Body.setVelocity(b,{x:s.vx*(1-.12*wet),y:s.vy*(1-.15*wet)-.117*wet/materialOf(s.material).density});
         return true;
       });
-      Engine.update(engine,1000/60);
+      // Short steps keep heavy loads on thin pieces from being thrown off again.
+      for(let k=0;k<4;k++)Engine.update(engine,1000/240);
       for(const s of sprites){
         const b=registry.get(s.bodyIdentity);
-        s.x=b.position.x;s.y=b.position.y;s.a=b.angle;s.va=b.angularVelocity;
-        s.vx=b.velocity.x;s.vy=b.velocity.y;
+        s.x=b.position.x;s.y=b.position.y;s.a=b.angle;s.va=Body.getAngularVelocity(b);
+        ({x:s.vx,y:s.vy}=Body.getVelocity(b));
       }
       resolveContacts();
       for(const s of tears)if(registry.has(s.bodyIdentity))fracture(s,1);
     }
-    return {cover,solve,effect,bounds,get displaced(){return displaced;},get sink(){return sink;}};
+    return {cover,solve,effect,bounds,footprint,remove,get displaced(){return displaced;},get sink(){return sink;}};
   }
 
   function updateSprites() {
@@ -2027,6 +2183,7 @@ function ENGINE(env) {
       case 'removeSupport': {
         if(!rigid)break;
         const id=owner[ev[2]*W+ev[1]],e=els[id];
+        if(!e)rigid.remove(ev[1],ev[2]);
         if(e?.material==='wood'){
           for(const i of e.cells)if(owner[i]===id)setI(i,E,0);
           els[id]=null;boxGone[id]=1;

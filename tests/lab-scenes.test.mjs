@@ -18,6 +18,7 @@ function scene(W,H,pieces) {
   math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const engine=new Function('globalThis','Math',source+';return ENGINE')({Matter},math);
   engine({on:f=>receive=f,post:m=>{assert.notEqual(m.t,'error',JSON.stringify(m));result=m;}});
+  receive({t:'opt',key:'lights',value:false});
   receive({t:'init',gen:1,W,H,grid,owner,layer,boxOf:owner.slice(),colR:bytes(),colG:bytes(),colB:bytes(),
     els:pieces.map(p=>({children:[],isBox:true,material:p.material,structure:p.structure,anchor:p.anchor})),
     boxCol:Array(pieces.length+1).fill([0,0,0]),bodyBg:[0,0,0],materialAware:true,rigid:true});
@@ -78,4 +79,64 @@ test('a heap of water wider than the old search settles flat without losing any'
   for(let x=4;x<W-4;x++){let y=0;while(y<H&&grid[y*W+x]!==WATER)y++;tops.push(y);}
   assert.ok(Math.max(...tops)-Math.min(...tops)<=3,Math.min(...tops)+'…'+Math.max(...tops));
   assert.ok(stats().counts[WATER]>before*.98);   // an open pool may evaporate a little
+});
+
+test('a steel block comes to rest on splintered timber without crumpling',()=>{
+  const timber=[0,1,2,3,4].map(k=>({x:170+35*k,y:176,w:25,h:11,material:'wood'}));
+  const {frame,run,stats}=scene(500,190,[{x:190,y:19,w:120,h:34,material:'metal'},...timber]);
+  frame(['labBounds',0,0,499,189],...timber.map(p=>['dropAt',p.x+10,p.y+5,0,0]));
+  run(25);
+  frame(['dropAt',250,30,0,0]);
+  run(600);
+  const steel=()=>stats().bodies.find(b=>b.material==='metal');
+  const a=steel();
+  run(120);
+  const b=steel();
+  assert.ok(a.y>140,'it landed');
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<3 && Math.abs(a.angle-b.angle)<.05,JSON.stringify([a,b]));
+  assert.ok((b.strain||0)<.1);
+});
+
+const bridge=[{x:40,y:40,w:320,h:19,material:'wood',structure:'bridge'},
+  ...[70,185,300].map(x=>({x,y:59,w:30,h:101,material:'wood',structure:'bridge',anchor:true}))];
+test('a bridge holds on three posts, then cracks and falls without the middle one',()=>{
+  const {frame,run,stats}=scene(400,160,bridge);
+  run(200);
+  const deck=()=>stats().structures[0];
+  assert.equal(deck().lost,0,'three posts carry it');
+  frame(['clearAt',200,110,18]);
+  run(60);
+  assert.ok(deck().lost>0 && stats().bodies.length===0,'it cracks first');
+  run(400);
+  assert.ok(stats().bodies.length>=2);
+  assert.ok(stats().bodies.some(b=>b.y>90));
+});
+
+test('a heavy load breaks a bridge that could carry itself',()=>{
+  const {frame,run,stats}=scene(400,160,[...bridge,{x:105,y:5,w:70,h:34,material:'metal'}]);
+  frame(['dropAt',140,20,0,0]);
+  run(500);
+  assert.ok(stats().structures[0].lost>1000);
+});
+
+test('loose ice falls in one piece, ice on the page stays',()=>{
+  const W=120,H=100,{grid,run,stats}=scene(W,H,[{x:80,y:20,w:30,h:6,material:'wood'}]);
+  for(let y=20;y<30;y++)for(let x=20;x<30;x++)grid[y*W+x]=3;
+  for(let y=26;y<32;y++)grid[y*W+90]=3;
+  run(150);
+  assert.equal(stats().counts[3],106);
+  for(let y=90;y<100;y++)assert.equal(grid[y*W+25],3);
+  assert.equal(grid[31*W+90],3);
+});
+
+test('water thrown onto floating timber runs back into the pool',()=>{
+  const W=200,H=120,{grid,frame,run,stats}=scene(W,H,[{x:80,y:30,w:50,h:10,material:'wood'}]);
+  frame(['labBounds',0,0,W-1,H-1],['fillBasin',2,60,W-3,H-3]);
+  const water=stats().counts[WATER];
+  frame(['dropAt',100,35,0,0]);
+  run(500);
+  const [b]=stats().bodies;
+  assert.ok(b.y<75,'it floats');
+  for(let x=Math.round(b.x)-20;x<=b.x+20;x++)assert.notEqual(grid[(Math.round(b.y)-7)*W+x],WATER);
+  assert.equal(stats().counts[WATER],water);
 });

@@ -687,6 +687,14 @@
         const dx=(i%W)*unit,dy=Math.floor(i/W)*unit,sx=dx-t.x*unit,sy=dy-t.y*unit;
         if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
       }
+      // A letter covers only part of its cells: draw the surface it was printed on first, or the gaps show the background.
+      const drawUnder=(ctx,i,dx,dy)=>{
+        for(const id of textureUnder?.get(i)||[]){
+          const t=byId.get(id);if(!t?.sourceRect)continue;
+          const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
+          if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+        }
+      };
       let count=0;
       const settled=frame.textureSettled||[];
       for(let k=0;k<settled.length;k+=3){
@@ -735,6 +743,7 @@
           const i=s.uv[k];if(i<0)continue;const t=byId.get(textureOwners[i]);if(!t)continue;
           const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
           if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
+          if(cfg.rigid)drawUnder(ctx,i,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit);
           ctx.drawImage(t.canvas,sx,sy,unit,unit,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);
           if(s.life[k]){ctx.fillStyle='rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';ctx.fillRect((s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);}drawn++;
          }

@@ -5,13 +5,19 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 ## Laboratory on the shared solver (2026-12-17)
 
 - [x] All 13 laboratory experiments run on the shared Matter solver. Dominoes topple down the row, the load-bearing beam falls when its post is removed, and uneven heat breaks glass into shards.
-- [x] Bodies weigh 20 times more inside Matter. Its friction is not scaled by mass, so small-cell bodies were light enough for resting contacts to jam.
+- [x] Bodies weigh more inside Matter, by the square root of their density. Its friction is not scaled by mass, so light small-cell bodies jammed, and true steel-to-timber ratios never came to rest. Damage and buoyancy still use real density.
+- [x] Each simulation step is four short Matter steps. Only real impacts bounce, and a body that is going nowhere is calmed unless a moving one leans on it. Impact speed is measured where bodies touch.
 - [x] Impact damage is shared by mass: a splinter no longer crushes a steel block.
 - [x] Water levels across a whole pool, and a resting body no longer pumps water over itself. The timber basin settles to within a cell or two.
 - [x] Stopping a world answers its outstanding stats, count and probe requests with null. They used to hang or take the next world's answer, which could leave Run stuck.
 - [x] Removed `unified-world.js` and `tool-registry.js`, which no page loaded. The toolbar lives in `elements-engine.js`. Later sections that mention them are history.
 - [x] `npm run test:browser` plays the playground and every experiment. The Container image workflow publishes only after it passes.
-- [ ] Bridge collapse still stands after its middle post is cut, because support is judged by connection, not by load. Give long spans a bending limit.
+- [x] Structures carry load. A span too long for its depth, or too heavily loaded, cracks from the stretched side until it parts, and a piece that no longer balances on its posts falls.
+- [x] Run removes the post in Loaded timber and Load-bearing structure after two seconds, unless the stage is touched first. The timber post is a loose body, and the other posts stand on the floor, so nothing hangs in the air.
+- [x] Loose ice falls in one piece and melts away. Ice attached to the page or a wire stays.
+- [x] Water runs off floating bodies, and letters on a loose block keep the surface behind them.
+- [ ] A burning piece leaves a dark cut-out of its old position in the glow of the fire.
+- [ ] On phones the toolbar covers most of the laboratory stage, and the world stops at the bottom of the screen.
 
 ## Main playground update — persistent letters
 

@@ -31,18 +31,23 @@ const assert=require('node:assert/strict');
       domino:s=>s.bodies.length===7 && s.bodies.every(b=>Math.abs(b.angle)>.8),
       glass:s=>only(s,'glass').length>=4,
       impact:s=>only(s,'glass').length>=4,
-      heavy:s=>only(s,'metal').length===1 && only(s,'wood').length>=5,
+      heavy:s=>only(s,'metal')[0]?.y>270 && Math.hypot(only(s,'metal')[0].vx,only(s,'metal')[0].vy)<.1 && !(only(s,'metal')[0].strain>.1),
       displace:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
       float:s=>only(s,'wood').length && only(s,'metal')[0]?.y>only(s,'wood')[0].y+20,
-      snow:s=>s.counts[13]>500
+      snow:s=>s.counts[13]>500,
+      bridge:s=>s.bodies.length>=2 && s.bodies.some(b=>b.y>250),
+      ice:s=>s.counts[3]<300 && s.counts[2]>800
     };
     const ids=await page.$$eval('#experiment option',o=>o.map(x=>x.value));
     assert.equal(ids.length,13);
     for(const id of ids){
       await run(id);
       if(id==='support'){
-        const before=await stats();
-        assert.equal(before.bodies.length,0);
+        // Touching the stage keeps the post until its button is pressed.
+        const r=await page.locator('#stage').boundingBox();
+        await page.mouse.click(r.x+20,r.y+20);
+        await page.waitForTimeout(2600);
+        assert.equal((await stats()).bodies.length,0);
         await page.click('#remove-post');
         await until('beam fall',s=>s.bodies.length && s.bodies.every(b=>b.y>280));
       }else if(expected[id])await until(id,expected[id]);
@@ -51,7 +56,6 @@ const assert=require('node:assert/strict');
     }
 
     await run('collapse');
-    await page.click('#remove-post:enabled');
     await until('glass break',s=>only(s,'glass').length>1);
     const surface=()=>page.evaluate(async()=>{
       const r=document.querySelector('#stage').getBoundingClientRect(),points=[],rows=Math.floor(r.height/2),tops=[];

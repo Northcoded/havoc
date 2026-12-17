@@ -4,7 +4,7 @@ body{background:#171a17;color:#e5e7dc;font:16px system-ui;margin:0}main{max-widt
 <script src="havoc-context.js"></script><script src="havoc-director.js"></script><script src="havoc.js"></script><script>
 const stage=document.querySelector('#stage'),select=document.querySelector('#experiment'),out=document.querySelector('#readout');
 const experiments={
- collapse:['Loaded timber • glass • water','Run the experiment, then remove the timber post. Watch the steel load break through the glazing into the basin.',`
+ collapse:['Loaded timber • glass • water','The timber post is taken away after a moment, and the steel breaks through the glass into the water. Click the stage to keep the post and wreck it yourself.',`
  <div data-havoc-material="wood" style="left:46%;top:30%;width:8%;height:27%;background:#90603c;border:3px solid #bc8854"></div>
  <div data-havoc-material="wood" style="left:24%;top:24%;width:52%;height:6%;background:#bb854c;border:3px solid #815537"></div>
  <div data-havoc-material="metal" style="left:44%;top:7%;width:12%;height:17%;background:#818a93;border:4px outset #b4bec5"></div>
@@ -12,19 +12,22 @@ const experiments={
 snow:['Snow / living environment','Watch snow settle on the lettering and platforms. Use Aftershock, Singularity and Heat pulse to disturb it.','<div data-havoc-material="wood" style="left:12%;top:36%;width:33%;height:9%;background:#a77a50">HAVOC</div><div data-havoc-material="metal" style="left:57%;top:53%;width:30%;height:8%;background:#85928e">FROST</div><div style="left:35%;top:14%;font-size:38px;font-weight:800">WINTER</div>'],
 domino:['Domino effect','The first block is pushed into a standing row. Watch the momentum travel down the line.','<div data-havoc-material="wood" style="left:18%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:27%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:36%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:45%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:54%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:63%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:72%;bottom:8px;width:3%;height:40%;background:#b17b4c"></div>'],
 heavy:['Heavy versus light','A metal block falls onto loose timber. Watch how little the wood slows it down.','<div data-havoc-material="metal" style="left:38%;top:10%;width:24%;height:18%;background:#909997"></div><div data-havoc-material="wood" style="left:34%;bottom:8px;width:5%;height:6%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:41%;bottom:8px;width:5%;height:6%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:48%;bottom:8px;width:5%;height:6%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:55%;bottom:8px;width:5%;height:6%;background:#b17b4c"></div><div data-havoc-material="wood" style="left:62%;bottom:8px;width:5%;height:6%;background:#b17b4c"></div>'],
-bridge:["Bridge collapse","Cut the middle support and observe progressive failure.","<div data-havoc-material=\"wood\" data-havoc-structure=\"bridge\" style=\"left:10%;top:25%;width:80%;height:10%;background:#b17b4c\"></div><div data-havoc-material=\"wood\" data-havoc-structure=\"bridge\" data-havoc-anchor style=\"left:20%;top:35%;width:6%;height:48%;background:#b17b4c\"></div><div data-havoc-material=\"wood\" data-havoc-structure=\"bridge\" data-havoc-anchor style=\"left:47%;top:35%;width:6%;height:48%;background:#b17b4c\"></div><div data-havoc-material=\"wood\" data-havoc-structure=\"bridge\" data-havoc-anchor style=\"left:74%;top:35%;width:6%;height:48%;background:#b17b4c\"></div>"],
+bridge:['Bridge collapse','The middle post is cut. The deck is too long to carry its own weight, so it cracks and comes down.','<div data-havoc-material="wood" data-havoc-structure="bridge" style="left:14%;bottom:65%;width:72%;height:min(10%,3vw);background:#b17b4c"></div><div data-havoc-material="wood" data-havoc-structure="bridge" data-havoc-anchor style="left:20%;top:35%;width:6%;bottom:8px;background:#b17b4c"></div><div data-havoc-material="wood" data-havoc-structure="bridge" data-havoc-anchor style="left:47%;top:35%;width:6%;bottom:8px;background:#b17b4c"></div><div data-havoc-material="wood" data-havoc-structure="bridge" data-havoc-anchor style="left:74%;top:35%;width:6%;bottom:8px;background:#b17b4c"></div>'],
 displace:["Water displacement","Wood and metal drop into the pool. Compare how far each one sinks and how much water it moves.","<div data-havoc-material=\"wood\" style=\"left:25%;top:20%;width:18%;height:14%;background:#b17b4c\"></div><div data-havoc-material=\"metal\" style=\"left:57%;top:20%;width:18%;height:14%;background:#909997\"></div>"],
 impact:["Glass impact","Release the metal block toward the glass; inspect fracture and debris.","<div data-havoc-material=\"metal\" style=\"left:43%;top:10%;width:14%;height:14%;background:#909997\"></div><div data-havoc-material=\"glass\" style=\"left:20%;top:55%;width:60%;height:9%;background:#81aab5\"></div>"],
- support:['Load-bearing structure','Run the experiment, then remove the timber post. The beam loses its only support and falls.','<div data-havoc-material="wood" data-havoc-structure="beam" style="left:20%;top:24%;width:60%;height:12%;background:#b17b4c">BEAM / LOAD</div><div data-havoc-material="wood" data-havoc-structure="beam" data-havoc-anchor style="left:46%;top:36%;width:8%;height:48%;background:#b17b4c"></div>'],
+ support:['Load-bearing structure','The only post is taken away after a moment, and the beam falls. Click the stage to keep the post and wreck it yourself.','<div data-havoc-material="wood" data-havoc-structure="beam" style="left:20%;top:24%;width:60%;height:12%;background:#b17b4c">BEAM / LOAD</div><div data-havoc-material="wood" data-havoc-structure="beam" data-havoc-anchor style="left:46%;top:36%;width:8%;bottom:8px;background:#b17b4c"></div>'],
  glass:['Glass fracture','One spot is heated while the rest stays cold. The strain breaks the pane into shards.','<div data-havoc-material="glass" style="left:25%;top:20%;width:50%;height:55%;background:#81aab5;border:3px solid #d1e9ee">GLASS</div>'],
  float:['Floating objects','Wood and metal drop into deep water. The wood should come back up.','<div data-havoc-material="wood" style="left:25%;top:20%;width:20%;height:10%;background:#b17b4c">WOOD</div><div data-havoc-material="metal" style="left:55%;top:20%;width:20%;height:10%;background:#909997">METAL</div>'],
- ice:['Melting ice','Seed ice, then apply warmth. Compare ice and water counts.',''],
+ ice:['Melting ice','A lump of ice drops to the floor, then slowly melts in the warmth. Compare the ice and water counts.',''],
  photo:['Layered photographs','Damage overlapping image surfaces and inspect texture continuity.','<img data-havoc-material="paper" src="assets/field-mountains.svg" alt="Alpine snow" style="left:12%;top:10%;width:55%;height:65%"><img data-havoc-material="paper" src="assets/field-record.svg" alt="Record artwork" style="left:40%;top:30%;width:48%;height:60%">'],
  context:['Contextual environments','Observe automatic material generation from semantic content.','<p style="margin:0;color:#e5e7dc;left:10%;top:25%;width:35%;background:#34483c;padding:12px">Snow covers the mountain.</p><p style="margin:0;color:#e5e7dc;left:55%;top:25%;width:35%;background:#244353;padding:12px">Water flows down the river.</p>']
 };
 for(const [k,v] of Object.entries(experiments))select.add(new Option(v[0],k));
 let world,director,timer,epoch=0,busy=false;
 const posts={collapse:.43,support:.6}; // experiments with a removable post, and how far down to find it
+let autoPost;
+// Wrecking the stage by hand keeps the post until its button is pressed.
+document.addEventListener('pointerdown',e=>{const r=stage.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)clearTimeout(autoPost);},true);
 const removePost=document.querySelector('#remove-post');
 removePost.onclick=()=>{
   if(!world?.active)return;
@@ -35,7 +38,7 @@ removePost.onclick=()=>{
 function reset(){
   removePost.hidden=!(select.value in posts);
   removePost.disabled=true;
-samples=[];dropMode=false;epoch++;clearInterval(timer);director?.stop();director=null;Havoc.stop();world?.stop();world=null;stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
+clearTimeout(autoPost);samples=[];dropMode=false;epoch++;clearInterval(timer);director?.stop();director=null;Havoc.stop();world?.stop();world=null;stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
 let samples=[],dropMode=false;
 document.querySelector('#pause').onclick=()=>world?.set({paused:!world.options.paused});
 const intensity=document.querySelector('#intensity');
@@ -57,9 +60,11 @@ if(k==='collapse'){
   world.fillBasin(r.left+8,r.top+r.height*.78,r.right-8,r.bottom-8);
   world.dropAt(x,r.top+r.height*.27);
   world.dropAt(x,r.top+r.height*.15);
+  world.dropAt(x,r.top+r.height*.43);
 }
+if(k in posts)autoPost=setTimeout(()=>{if(token===epoch && !removePost.disabled)removePost.click()},2000);
 if(k==='snow'){for(let j=0;j<18;j++)world.spawn(r.left+r.width*(.06+j*.05),r.top+r.height*.08,M.SNOW,5,1);}
-if(k==='bridge')world.clearAt(x,r.top+r.height*.55,r.width*.045);
+if(k==='bridge')later(900,()=>world.clearAt(x,r.top+r.height*.6,r.width*.045));
 if(k==='displace'||k==='float'){
   world.fillBasin(r.left+8,r.top+r.height*(k==='float'?.55:.7),r.right-8,r.bottom-8);
   later(1000,()=>pieces.forEach(el=>drop(el)));
@@ -68,7 +73,11 @@ if(k==='domino'){pieces.slice(1).forEach(el=>drop(el));later(900,()=>drop(pieces
 if(k==='heavy'){pieces.slice(1).forEach(el=>drop(el));later(600,()=>drop(pieces[0]));}
 if(k==='impact')later(600,()=>drop(pieces[0]));
 if(k==='glass')later(600,()=>world.heatAt(x,y,1100,3));
-if(k==='ice'){world.spawn(x,y,M.ICE,10,1);setTimeout(()=>{if(token===epoch)world.melt(x,y,80)},1500)}
+if(k==='ice'){
+  world.spawn(x,r.top+r.height*.3,M.ICE,22,1);
+  const warm=()=>{world.heatAt(x,r.bottom-40,70,6);later(250,warm);};
+  later(1800,warm);
+}
 if(k==='photo'){world.clearAt(x,y,Math.max(12,r.width*.04));world.heatAt(x,y,500,2);}
 if(k==='context')director=HavocDirector.start(world,{mode:'living',intensity:.5});
 const start=performance.now();let pending=false;timer=setInterval(async()=>{if(pending||token!==epoch||!world?.active)return;pending=true;try{const s=await world.stats_();if(token!==epoch||!s)return;samples.push({elapsed:performance.now()-start,...s,texture:{...world.textureStats}});if(samples.length>1200)samples.shift();out.textContent=['Elapsed: '+((performance.now()-start)/1000).toFixed(1)+' s','Page cells: '+(s.counts[M.PAGE]||0)+' (initial '+(initial?.counts[M.PAGE]||0)+')','Structural owners: '+JSON.stringify(s.structures||[]),'Rigid fragments: '+s.sprites+' | Released entries: '+s.released,'Water: '+(s.counts[M.WATER]||0)+' | Ice: '+(s.counts[M.ICE]||0)+' | Snow: '+(s.counts[M.SNOW]||0),'Texture captures: '+(world.textureStats?.captures??0)+' | Textured fragment cells: '+(world.textureStats?.fragmentCells??0),'Damage mask: '+(world.textureStats?.maskWidth??0)+' × '+(world.textureStats?.maskHeight??0),'Simulation: '+Number(s.stepMs).toFixed(2)+' ms | Render: '+Number(s.renderMs).toFixed(2)+' ms'].join('\n')}finally{pending=false}},500);
