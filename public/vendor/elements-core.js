@@ -132,13 +132,89 @@ function ENGINE(env) {
         char(j, Math.max(1, Math.round(1.5 * k * p[1])));
         if (life[j] < 95) return;
         if (material === 'plastic' && life[j] > 160 && R() < 0.015*k) { setI(j, DRIP, rr(90,220)); return; }
-        if (R() < 0.025 * k * p[0] * (life[j]/255)) setI(j, EMBER, rr(40,110));
+        if (R() < 0.025 * k * p[0] * (life[j]/255)) { setI(j, EMBER, rigid ? 24 : rr(40,110)); if (rigid) edge[j] = 1; }
         return;
       }
       if (material === 'plastic' && life[j] > 110 && R() < 0.04*k) { setI(j, DRIP, rr(90,220)); return; }
       if (R() < (0.012 + c * 0.14) * k * p[0]) setI(j, EMBER, rr(40, 110)); else char(j, 4 * k * p[1]);
     }
     else { if (R() < (0.006 + c * 0.06) * k) setI(j, EMBER, rr(140, 250)); else char(j, 2 * k); }
+  }
+  // Rigid worlds only: the page burns from an edge. Cells ahead of it brown, then blacken with distance; the edge
+  // itself glows for as long as it touches dry fuel, climbs faster than it sinks, and follows the grain of the fuel.
+  const flying = [], bodyGlow = [];
+  let fuel = null, edge = null;   // fuel: how readily each cell burns. edge: embers that were page
+  function growFuel() {
+    fuel = new Float32Array(N); edge = new Uint8Array(N);
+    for (const [size, weight] of [[14, 0.65], [5, 0.35]]) {
+      const w = Math.ceil(W / size) + 2, h = Math.ceil(H / size) + 2, knots = Float32Array.from({ length: w * h }, () => R());
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const fx = x / size, fy = y / size, x0 = fx | 0, y0 = fy | 0, u = fx - x0, v = fy - y0, k = y0 * w + x0;
+        fuel[y * W + x] += weight * ((knots[k] * (1 - u) + knots[k + 1] * u) * (1 - v) + (knots[k + w] * (1 - u) + knots[k + w + 1] * u) * v);
+      }
+    }
+    for (let i = 0; i < N; i++) fuel[i] = 0.12 + 2.2 * fuel[i] * fuel[i] * fuel[i] * 2;
+  }
+  const grain = i => { const burnt = life[i]; setI(i, PIXEL, Math.min(210, burnt)); hole[i] = 1; };
+  const burns = j => grid[j] === PAGE && materialOf(els[owner[j]]?.material).burn > 0.3 && moisture[j] < 60;
+  function burnEdge(i, x, y) {
+    fireCount++;
+    heatTo(x, y, 260, 0.02);
+    let feeding = false;
+    // Water puts it out from a few cells away: it spits steam that would otherwise shield the edge. The paper around it is soaked.
+    for (let k = 0; k < 2; k++) {
+      const nx = x + rr(-6, 7), ny = y + rr(-6, 7);
+      if (nx >= 0 && nx < W && ny >= 0 && ny < H && grid[ny * W + nx] === WATER) {
+        if (R() < 0.3) setI(ny * W + nx, STEAM, rr(60, 140));
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const q = (y + dy) * W + x + dx; if (x + dx >= 0 && x + dx < W && q >= 0 && q < N && grid[q] === PAGE) moisture[q] = Math.min(255, moisture[q] + 90); }
+        setI(i, E); edge[i] = 0; hole[i] = 1; return;
+      } }
+    for (const [dx, dy] of N8) {
+      const nx = x + dx, ny = y + dy; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+      const j = ny * W + nx, t = grid[j];
+      if (t === WATER) { setI(j, STEAM, rr(100, 200)); set(x, y, SMOKE, rr(40, 90)); edge[i] = 0; return; }
+      if (t === PAGE) feeding ||= burns(j);
+      else if (R() < 0.05) {
+        if (t === WOOD || t === PLANT || t === POWDER || t === PIXEL) heat(j, t, 2);
+        else if (t === OIL) setI(j, FIRE, rr(30, 60));
+        else if (t === ICE || t === SNOW) setI(j, WATER);
+      }
+    }
+    if (feeding) life[i] = 24;
+    else if (life[i] <= 1) {
+      if (R() < 0.16) setI(i, PIXEL, rr(120, 215)); else setI(i, E);
+      edge[i] = 0; hole[i] = 1;
+      // where a letter or a crumb has already left, the paper behind it has gone too
+      for (const j of [i - 1, i + 1, i - W, i + W, i - 2, i + 2, i - 2 * W, i + 2 * W]) if (j >= 0 && j < N && grid[j] !== PAGE) hole[j] = 1;
+      if (R() < 0.3) spark(x, y, (R() - 0.5) * 0.4, -0.2 - R() * 0.5, R() < 0.5 ? [74, 70, 68] : [38, 35, 34], rr(50, 130), 7);
+      return;
+    } else life[i] -= 1 + (R() * 1.6 | 0);
+    // the cell it catches next
+    const j = randN(x, y);
+    if (j >= 0 && grid[j] === PAGE) {
+      if (!burns(j)) { if (R() < 0.3) heat(j, PAGE, 2); }
+      else if (life[j] < 150) char(j, 24);
+      else {
+        const up = j < i - 1 ? 1.7 : j > i + 1 ? 0.6 : 1;
+        if (R() < 0.1 * up * fuel[j] * materialOf(els[owner[j]].material).burn * Math.sqrt(intensityScale())) { setI(j, EMBER, 24); edge[j] = 1; }
+      }
+      pristine[j] = 0; wakeAt(j);
+    }
+    // browning ahead of the edge
+    for (let k = 0; k < 5; k++) {
+      const a = R() * 6.283, d = 1 + 9 * R() * R(), nx = Math.round(x + Math.cos(a) * d), ny = Math.round(y + Math.sin(a) * d);
+      if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+      const q = ny * W + nx; if (!burns(q)) continue;
+      const most = 215 * Math.pow(Math.max(0, 1 - d / 10.5), 1.2) * (0.75 + fuel[q] * 0.3);
+      if (life[q] < most) { life[q] = Math.min(most, life[q] + 14); pristine[q] = 0; }
+    }
+    if (feeding && y > 0 && !opts.reduced) {
+      const open = grid[i - W] === E;
+      if (R() < 0.05) spark(x + R(), y, (R() - 0.5) * 0.3 + wind * 0.2, -0.35 - R() * 0.75, [255, 170, 60], rr(8, 20), 8);
+      if (open && R() < 0.05) set(x, y - 1, FIRE, rr(8, 22));
+      if (R() < 0.0012) spark(x, y - 1, (R() - 0.5) * 1.4, -0.8 - R(), [255, 160, 70], rr(25, 55), 8);
+      if (R() < 0.006) { const q = i - W; if (grid[q] === E) set(x, y - 1, SMOKE, rr(40, 100)); }
+    }
   }
   function melt(j, a) { life[j] = Math.min(255, life[j] + a); if (life[j] >= 200 && R() < 0.3) set(j % W, (j / W) | 0, GLASS, 255); }
 
@@ -670,6 +746,7 @@ function ENGINE(env) {
               break;
             }
             case EMBER: {
+              if (rigid && edge[i]) { burnEdge(i, x, y); break; }
               fireCount++;
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, ASH); else grid[i] = E; break; }
               life[i]--;
@@ -872,6 +949,13 @@ function ENGINE(env) {
     for (let n = 0; n < parts.length; n++) {
       const p = parts[n];
       p.life--;
+      if (p.kind >= 7) {   // ash (7) and flames (8) pass in front of the page
+        if (p.life <= 0) continue;
+        if (p.kind === 7) { p.vx += swirl(p.x, p.y) * 0.02 + wind * 0.003; p.vy += 0.006; p.vx *= 0.97; } else { p.vx += swirl(p.x * 2, p.y * 2) * 0.05; p.vy *= 0.985; }
+        p.x += p.vx; p.y += p.vy;
+        if (p.x >= 0 && p.x < W && p.y >= 0 && p.y < H) out.push(p);
+        continue;
+      }
       if (p.kind === 1) { spark(p.x, p.y + 1, (R() - 0.5) * 0.4, 0.3 + R() * 0.5, [255, 190, 90], rr(6, 14)); p.vx += wind * 0.01; }
       else if (p.kind === 5 || p.kind === 6) { p.vy += 0.09; p.vx *= 0.99; }
       else { p.vy += p.kind === 2 ? 0.03 : 0.05; p.vx *= 0.985; p.vy *= 0.985; p.vx += wind * 0.004; }
@@ -1166,7 +1250,7 @@ function ENGINE(env) {
         for(const i of part){const e=els[owner[i]];if(e)e.lost++;hole[i]=1;}
         const s=makeSprite(part,0,els[ids[0]].material);
         // Start with pure gravity: random rotation of a wide beam can collide with its former support before it has moved a single cell.
-        s.vx=0;s.va=0;
+        s.vx=0;s.va=0;s.hasTexture=rigid && captured.has(ids[0]);
       }
     }
   }
@@ -1211,7 +1295,7 @@ function ENGINE(env) {
           // what is left of a cut post drops off separately
           const stub = part.filter(i => els[owner[i]]?.anchor), rest = part.filter(i => !els[owner[i]]?.anchor);
           for (const i of part) { const e = els[owner[i]]; if (e) e.lost++; hole[i] = 1; }
-          for (const cells of [rest, stub]) if (cells.length) { const s = makeSprite(cells, 0, deck.material); s.vx = 0; s.va = 0; }
+          for (const cells of [rest, stub]) if (cells.length) { const s = makeSprite(cells, 0, deck.material); s.vx = 0; s.va = 0; s.hasTexture = captured.has(ids[0]); }
           continue;
         }
         const thick = deck.depth || (deck.depth = depth.get(feet[0]) || 1);
@@ -1303,6 +1387,12 @@ function ENGINE(env) {
     if(rigid)checkLoads();
     wakeUnsupportedBodies();
     for (let id = 1; id < els.length; id++) {
+      if (rigid && els[id]?.lost && simulationSteps % 30 === id % 30 && !els[id].structure && !els[id].cells.some(c => owner[c] === id)) {
+        for (const cid of els[id].children) if (els[cid]) release(cid);
+        els[id] = null; boxGone[id] = 1;
+        for (let i = 0; i < N; i++) if (boxOf[i] === id) { hole[i] = 1; wakeAt(i); }
+        continue;
+      }
       const e = els[id]; if (!e || e.total === 0 || e.structure || (opts.materialAware&&e.dynamicBody)) continue;
       if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
@@ -1339,6 +1429,14 @@ function ENGINE(env) {
     e.cells = comps[0];
     for (let k = 1; k < comps.length; k++) {
       const comp = comps[k];
+      if (rigid && e.isBox && e.lost > 0) {   // a hairline of border cut off from its card is not a piece: as a body it would carry fire along the whole edge
+        let x0 = W, x1 = 0, y0 = H, y1 = 0;
+        for (const c of comp) { const x = c % W, y = (c / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (comp.length < 2.5 * Math.max(x1 - x0 + 1, y1 - y0 + 1) && comp.length > 20) { for (const c of comp) setI(c, E); continue; }
+      }
+      // Crumbs: bits big enough to tumble do, up to a limit. The rest pours down as grains of the picture.
+      if (rigid && comp.length < 40 && (comp.length < 8 || sprites.length > 90)) { for (const c of comp) grain(c); continue; }
+      if (rigid && comp.length < 400) for (const c of comp) hole[c] = 1;
       if (e.isBox) {   // the part of a card that breaks off takes the words sitting on it, and leaves the page background behind
         let x0 = W, x1 = 0, y0 = H, y1 = 0;
         for (const c of comp) { const x = c % W, y = (c / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -1389,9 +1487,98 @@ function ENGINE(env) {
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
+    if(rigid && n>=60 && materialOf(material).burn>.3)for(const k of edge){
+      const i=cells[k];
+      for(const j of [i-1,i+1,i-W,i+W])if(j>=0 && j<N && grid[j]===EMBER && !seen.has(j)){igniteBody(s,k);break;}
+    }
     if(opts.materialAware)s.bodyIdentity=++bodySequence;
     sprites.push(s);
     return s;
+  }
+  // ---------- loose pieces burn from an edge too ----------
+  // Cells keep their index while the piece burns: burnt ones are marked dead, so the renderer only repaints what changed.
+  const key=(x,y)=>(x+4096)*8192+y+4096;
+  function lattice(s){
+    if(s.cells)return s.cells;
+    s.ox=s.dx[0];s.oy=s.dy[0];s.lx=new Int16Array(s.n);s.ly=new Int16Array(s.n);
+    s.cells=new Map();s.dead=new Uint8Array(s.n);s.alive=s.n;s.embers=new Map();s.changed=new Set();
+    for(let k=0;k<s.n;k++){s.lx[k]=Math.round(s.dx[k]-s.ox);s.ly[k]=Math.round(s.dy[k]-s.oy);s.cells.set(key(s.lx[k],s.ly[k]),k);}
+    return s.cells;
+  }
+  function igniteBody(s,k){
+    lattice(s);
+    if(!s.dead[k] && !s.embers.has(k)){s.embers.set(k,24);s.cl[k]=255;s.changed.add(k);}
+  }
+  function burnBody(s){
+    const m=materialOf(s.material),co=Math.cos(s.a),si=Math.sin(s.a),heatUp=Math.sqrt(intensityScale());
+    const at=(x,y)=>{const k=s.cells.get(key(x,y));return k===undefined||s.dead[k]?-1:k;};
+    for(const [k,left] of [...s.embers]){
+      const lx=s.lx[k],ly=s.ly[k],wx=s.x+co*s.dx[k]-si*s.dy[k],wy=s.y+si*s.dx[k]+co*s.dy[k];
+      let feeding=false;
+      for(const [dx,dy] of N8){const q=at(lx+dx,ly+dy);if(q>=0 && !s.embers.has(q)){feeding=true;break;}}
+      if(!feeding && left<=1){
+        s.embers.delete(k);s.dead[k]=1;s.alive--;s.changed.add(k);if(s.uv)s.uv[k]=-1;
+        if(R()<.12)crumbAt(s,k,Math.round(wx),Math.round(wy));
+        else if(R()<.25)spark(wx,wy,(R()-.5)*.4+s.vx,-.2-R()*.5,R()<.5?[74,70,68]:[38,35,34],rr(50,130),7);
+        continue;
+      }
+      s.embers.set(k,feeding?24:left-1-(R()*1.6|0));
+      if(!feeding)continue;
+      const [dx,dy]=N8[R()*8|0],q=at(lx+dx,ly+dy);
+      if(q>=0 && !s.embers.has(q)){
+        if(s.cl[q]<150){s.cl[q]+=24;s.changed.add(q);}
+        else{
+          const rise=-(si*dx+co*dy);   // which way is up once the piece has turned
+          const grain=.55+.9*Math.abs(Math.sin(s.lx[q]*.31+Math.sin(s.ly[q]*.23)*2.1)*Math.cos(s.ly[q]*.27+s.lx[q]*.11));
+          if(R()<.1*(1+.65*rise)*grain*m.burn*heatUp)igniteBody(s,q);
+        }
+      }
+      for(let n=0;n<4;n++){
+        const a=R()*6.283,d=1+9*R()*R(),c=at(Math.round(lx+Math.cos(a)*d),Math.round(ly+Math.sin(a)*d));
+        if(c<0 || s.embers.has(c))continue;
+        const most=215*Math.pow(Math.max(0,1-d/10.5),1.2);
+        if(s.cl[c]<most){s.cl[c]=Math.min(most,s.cl[c]+16);s.changed.add(c);}
+      }
+      if(!opts.reduced && R()<.05)spark(wx,wy,(R()-.5)*.3+s.vx*.5,-.35-R()*.75,[255,170,60],rr(8,20),8);
+      const x=Math.round(wx),y=Math.round(wy);
+      if(x>=0&&x<W&&y>0&&y<H){heatTo(x,y,260,.02);if(R()<.02 && grid[(y-1)*W+x]===E)set(x,y-1,FIRE,rr(8,22));}
+    }
+  }
+  function crumbAt(s,k,x,y){
+    if(x<0||x>=W||y<0||y>=H||grid[y*W+x]!==E)return;
+    const i=y*W+x;set(x,y,PIXEL,Math.min(215,s.cl[k]));colR[i]=s.cr[k];colG[i]=s.cg[k];colB[i]=s.cb[k];
+  }
+  // Flood the living cells: [largest, others…]
+  function bodyParts(s){
+    const seen=new Uint8Array(s.n),parts=[];
+    for(let k0=0;k0<s.n;k0++){
+      if(seen[k0]||s.dead[k0])continue;
+      const part=[k0];seen[k0]=1;
+      for(let q=0;q<part.length;q++){
+        const x=s.lx[part[q]],y=s.ly[part[q]];
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=s.cells.get(key(x+dx,y+dy));if(k!==undefined&&!seen[k]&&!s.dead[k]){seen[k]=1;part.push(k);}}
+      }
+      parts.push(part);
+    }
+    return parts.sort((a,b)=>b.length-a.length);
+  }
+  function subBody(s,part){
+    const n=part.length,co=Math.cos(s.a),si=Math.sin(s.a);let mx=0,my=0;
+    for(const k of part){mx+=s.dx[k];my+=s.dy[k];}
+    mx/=n;my/=n;
+    const p={...s,x:s.x+co*mx-si*my,y:s.y+si*mx+co*my,n,cells:null,pose:null,rested:null,still:0,rest:null,revision:0,sentRevision:undefined,maxR:0,depth:s.depth+1,
+      bodyIdentity:++bodySequence,parentIdentity:s.bodyIdentity,whole:!s.bent && s.whole!==false};
+    for(const a of ['dx','dy','cr','cg','cb','cl','cm','uv'])if(s[a])p[a]=s[a].constructor.from(part,k=>s[a][k]);
+    for(let q=0;q<n;q++){p.dx[q]-=mx;p.dy[q]-=my;p.maxR=Math.max(p.maxR,Math.hypot(p.dx[q],p.dy[q]));}
+    lattice(p);
+    part.forEach((k,q)=>{if(s.embers.has(k))p.embers.set(q,s.embers.get(k));});
+    p.edge=livingEdge(p);
+    return p;
+  }
+  function livingEdge(s){
+    const out=[],live=(x,y)=>{const k=s.cells.get(key(x,y));return k!==undefined&&!s.dead[k];};
+    for(let k=0;k<s.n;k++)if(!s.dead[k]&&(!live(s.lx[k]-1,s.ly[k])||!live(s.lx[k]+1,s.ly[k])||!live(s.lx[k],s.ly[k]-1)||!live(s.lx[k],s.ly[k]+1)))out.push(k);
+    return Int32Array.from(out);
   }
   function spriteHits(s, x, y, a) {
     const c = Math.cos(a), sn = Math.sin(a), list = s.edge;
@@ -1550,7 +1737,8 @@ function ENGINE(env) {
       const b=s.glyph ? HavocGlyph.body(Bodies,s.x,s.y,w,h,s.a,feel)
         : Bodies.rectangle(s.x,s.y,w,h,{...feel,angle:s.a});
       if(s.parentIdentity && s.edge.length>=3){
-        const hull=Matter.Vertices.hull(Array.from(s.edge,k=>({x:s.x+s.dx[k],y:s.y+s.dy[k]})));
+        const co=Math.cos(s.a),sn=Math.sin(s.a);
+        const hull=Matter.Vertices.hull(Array.from(s.edge,k=>({x:s.x+s.dx[k]*co-s.dy[k]*sn,y:s.y+s.dx[k]*sn+s.dy[k]*co})));
         if(hull.length>=3 && Matter.Vertices.area(hull)>1)Body.setVertices(b,hull);
       }
       Body.setMass(b,s.n*feel.density);
@@ -1592,7 +1780,7 @@ function ENGINE(env) {
       }
       mx/=s.n;my/=s.n;
       for(let k=0;k<s.n;k++){s.dx[k]-=mx;s.dy[k]-=my;}
-      s.revision=(s.revision||0)+1;
+      s.revision=(s.revision||0)+1;s.bent=true;
       s.strain=Math.min(1,(s.strain||0)+amount);
       const b=registry.get(s.bodyIdentity);
       if(b){
@@ -1682,6 +1870,21 @@ function ENGINE(env) {
     function excludeWater(){
       for(const i of submerged){
         if(grid[i]!==WATER)continue;
+        // Water gets out of the way sideways and swells beside the body. Straight up, it would hang over it.
+        // Of a few places to either side, it takes the one where the surface is lowest.
+        const y=(i/W)|0,x=i%W;
+        let best=-1;
+        for(let k=0;k<6;k++){
+          const s=k&1?1:-1;
+          let to=x;
+          while(to>0 && to<W-1 && occupied[y*W+to])to+=s;
+          to+=s*(1+(R()*110|0));
+          if(to<1 || to>=W-1 || grid[y*W+to]!==WATER || occupied[y*W+to])continue;
+          let j=y*W+to;
+          while(j>=W && grid[j]===WATER && !occupied[j])j-=W;
+          if(grid[j]===E && !occupied[j] && ((j/W)|0)>((best/W)|0))best=j;
+        }
+        if(best>=0){swap(i,best);grid[i]=SURF;footprint.push(i);displaced++;continue;}
         for(let j=i-W;j>=0;j-=W){
           if(grid[j]===WATER || occupied[j])continue;
           if(grid[j]===E){
@@ -1693,6 +1896,37 @@ function ENGINE(env) {
       for(const i of footprint)occupied[i]=0;
       for(const i of submerged)occupied[i]=0;
       submerged.length=0;
+    }
+
+    // Give a partly burnt piece its new outline, weight and balance, and part it where the fire has gone through.
+    function reshape(s,b){
+      const parts=bodyParts(s);
+      for(const part of parts.slice(1)){
+        if(part.length>=40 || part.length>=10 && sprites.length<90){const p=subBody(s,part);sprites.push(p);register(p);}
+        else for(const k of part){
+          const x=Math.round(s.x+Math.cos(s.a)*s.dx[k]-Math.sin(s.a)*s.dy[k]),y=Math.round(s.y+Math.sin(s.a)*s.dx[k]+Math.cos(s.a)*s.dy[k]);
+          crumbAt(s,k,x,y);
+        }
+        for(const k of part){s.dead[k]=1;s.alive--;s.embers.delete(k);s.changed.add(k);if(s.uv)s.uv[k]=-1;}
+      }
+      if(s.alive<(s.n<60 ? 6 : 24)){for(let k=0;k<s.n;k++)if(!s.dead[k])crumbAt(s,k,Math.round(s.x+Math.cos(s.a)*s.dx[k]-Math.sin(s.a)*s.dy[k]),Math.round(s.y+Math.sin(s.a)*s.dx[k]+Math.cos(s.a)*s.dy[k]));return false;}
+      let mx=0,my=0;
+      for(let k=0;k<s.n;k++)if(!s.dead[k]){mx+=s.dx[k];my+=s.dy[k];}
+      mx/=s.alive;my/=s.alive;
+      const co=Math.cos(s.a),sn=Math.sin(s.a);
+      for(let k=0;k<s.n;k++){s.dx[k]-=mx;s.dy[k]-=my;}
+      if(s.rest)for(let k=0;k<s.n;k++){s.rest.x[k]-=mx;s.rest.y[k]-=my;}
+      s.x+=co*mx-sn*my;s.y+=sn*mx+co*my;s.pose=null;
+      s.edge=livingEdge(s);s.maxR=0;
+      for(const k of s.edge)s.maxR=Math.max(s.maxR,Math.hypot(s.dx[k],s.dy[k]));
+      const hull=Matter.Vertices.hull(Array.from(s.edge,k=>({x:s.x+s.dx[k]*co-s.dy[k]*sn,y:s.y+s.dx[k]*sn+s.dy[k]*co})));
+      const v=Body.getVelocity(b);
+      Body.setPosition(b,{x:s.x,y:s.y});
+      if(hull.length>=3 && Matter.Vertices.area(hull)>1)Body.setVertices(b,hull);
+      Body.setMass(b,s.alive*Math.sqrt(materialOf(s.material).density)*.3);
+      b.weight=s.alive*materialOf(s.material).density;
+      Body.setVelocity(b,v);
+      return true;
     }
 
     // Uneven heating strains glass until the pane breaks into bodies.
@@ -1801,12 +2035,14 @@ function ENGINE(env) {
         if(!s.pose || Math.abs(s.x-s.pose.x)+Math.abs(s.y-s.pose.y)+Math.abs(s.a-s.pose.a)*s.maxR>.6)s.pose={x:s.x,y:s.y,a:s.a};
         const pose=s.pose,c=Math.cos(pose.a),sn=Math.sin(pose.a);
         let wet=0,hot=false;
+        const creeps=!s.glyph && s.n>=60 && materialOf(s.material).burn>.3;
         for(let k=0;k<s.n;k++){
+          if(s.dead && s.dead[k])continue;
           const x=Math.round(pose.x+c*s.dx[k]-sn*s.dy[k]),y=Math.round(pose.y+sn*s.dx[k]+c*s.dy[k]);
           if(x<0||x>=W||y<0||y>=H)continue;
           const i=y*W+x,t=grid[i];
           if(t===WATER || grid[i+W]===WATER || grid[i-1]===WATER || grid[i+1]===WATER)wet++;
-          if(t===FIRE||t===EMBER||t===LAVA||grid[i+W]===FIRE||grid[i-W]===FIRE)hot=true;
+          if(t===FIRE||t===EMBER||t===LAVA||grid[i+W]===FIRE||grid[i-W]===FIRE){if(!creeps)hot=true;else if(R()<(t===LAVA?.2:.02))igniteBody(s,k);}
           if(t===E){grid[i]=SURF;occupied[i]=1;footprint.push(i);}
           else if(t===WATER&&!occupied[i]){occupied[i]=1;submerged.push(i);}
         }
@@ -1830,7 +2066,7 @@ function ENGINE(env) {
           if(samples)s.wet=Math.max(s.wet,immersion/samples);
         }
         if(hot && materialOf(s.material).burn>.3)s.burning=true;
-        if(s.wet>.1)s.burning=false;
+        if(s.wet>.1){s.burning=false;if(s.embers?.size){for(const k of s.embers.keys())s.changed.add(k);s.embers.clear();}}
       }
       excludeWater();
     }
@@ -1856,7 +2092,8 @@ function ENGINE(env) {
           if(b.weight>.2*a.weight)disturbed.add(a);
           if(a.weight>.2*b.weight)disturbed.add(b);
         }
-      sprites=sprites.filter(s=>{
+      const current=sprites;sprites=[];   // pieces that part while burning are added here
+      const kept=current.filter(s=>{
         const b=registry.get(s.bodyIdentity)||register(s);
         const dx=sink?sink.x-s.x:0,dy=sink?sink.y-s.y:0,d=Math.hypot(dx,dy);
         if(grab?.hit===b){
@@ -1884,6 +2121,11 @@ function ENGINE(env) {
               set(x,y,s.damage>=255?(R()<.4?ASH:EMBER):FIRE,rr(18,48));
           }
         }
+        if(s.embers?.size || s.unshaped){
+          s.unshaped=s.embers.size>0;
+          burnBody(s);
+          if(simulationSteps%12===0 && !reshape(s,b))s.damage=255;
+        }
         if((sink && d<Math.max(5,s.maxR*.45)) || s.damage>=255){
           if(grab?.hit===b)grab=null;
           Composite.remove(world,b); registry.delete(s.bodyIdentity);return false;
@@ -1908,6 +2150,7 @@ function ENGINE(env) {
         Body.setVelocity(b,{x:s.vx*(1-.12*wet),y:s.vy*(1-.15*wet)-.117*wet/materialOf(s.material).density});
         return true;
       });
+      sprites=kept.concat(sprites);
       // Short steps keep heavy loads on thin pieces from being thrown off again.
       for(let k=0;k<4;k++)Engine.update(engine,1000/240);
       for(const s of sprites){
@@ -2002,7 +2245,7 @@ function ENGINE(env) {
   function crack(s, impact, out) {
     const th = s.thermal ? R()*Math.PI : rigid && s.material==='glass' ? (R()-.5)*1.5 : opts.materialAware&&s.material==='wood'?Math.PI/2+(R()-.5)*.3:R()*Math.PI, nx = Math.cos(th), ny = Math.sin(th), off = (R() - 0.5) * s.maxR * 0.4;
     const A = [], B = [];
-    for (let k = 0; k < s.n; k++) (s.dx[k] * nx + s.dy[k] * ny > off ? A : B).push(k);
+    for (let k = 0; k < s.n; k++) if (!s.dead?.[k]) (s.dx[k] * nx + s.dy[k] * ny > off ? A : B).push(k);
     if (A.length < 12 || B.length < 12) return false;
     crumble(s, 0.05);
     for (const [grp, sign] of [[A, 1], [B, -1]]) {
@@ -2293,6 +2536,7 @@ function ENGINE(env) {
     if (relight) { sweepLight(); spR.fill(0); spG.fill(0); spB.fill(0); }
     for (let c = 0; c < CW * CH; c++) rendered[c] = (opts.materialAware && !rigid && sprites.length>0) || awake[c] || ((c + fc) & 3) === 0 ? 1 : 0;
     depthA.fill(0); liqA.fill(0);
+    const toast = rigid ? 16 : 64;   // scorching lighter than this still shows the real page
     const sharp = opts.sharp, bgR = bodyBg[0], bgG = bodyBg[1], bgB = bodyBg[2];
     for (let y = 0; y < H; y++) {
       const cy = y >> CS, rowC = cy * CW, first = (y & (CSZ - 1)) === 0, last = (y & (CSZ - 1)) === CSZ - 1 || y === H - 1;
@@ -2323,7 +2567,7 @@ function ENGINE(env) {
             const Ly = layer[i];
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
-              if (m === PAGE && sharp && (opts.materialAware ? life[i] < 64 && textureSource[i] === i : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
+              if (m === PAGE && sharp && (opts.materialAware ? life[i] < toast && textureSource[i] === i : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
               if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
@@ -2335,7 +2579,12 @@ function ENGINE(env) {
                 buf[i] = c; lbuf[i] = LB(c); depth = 0; liq = 0; continue;
               }
               case BOLT: { buf[i] = rgb(235, 240, 255); lbuf[i] = LB(rgb(190, 205, 255)); depth = 0; liq = 0; continue; }
-              case EMBER: { const k = R(), c = EMB[k < 0.35 ? 0 : k < 0.8 ? 1 : 2]; buf[i] = c; lbuf[i] = LB(c); depth++; liq = 0; continue; }
+              case EMBER: if (rigid && edge[i]) {   // a steady glow that wanders, brightest where it feeds
+                const t = Math.min(1, life[i] / 24), f = 0.5 + 0.5 * Math.sin(fc * 0.11 + shade[i] * 0.35 + x * 0.2 - y * 0.13);
+                const c = FIREC[Math.min(63, (63 * t * t * (0.3 + 0.36 * f)) | 0)], dim = 0.35 + 0.3 * f;
+                buf[i] = c; lbuf[i] = LB(rgb((c & 255) * dim, ((c >> 8) & 255) * dim * 0.8, ((c >> 16) & 255) * dim * 0.4)); depth++; liq = 0; continue;
+              }
+              { const k = R(), c = EMB[k < 0.35 ? 0 : k < 0.8 ? 1 : 2]; buf[i] = c; lbuf[i] = LB(c); depth++; liq = 0; continue; }
               case STEAM: { buf[i] = over(225, 230, 238, 0.12 + Math.min(life[i] / 140, 1) * 0.5, cr, cg, cb); depth = 0; liq = 0; continue; }
               case SMOKE: { buf[i] = over(40, 38, 42, Math.min(life[i] / 120, 1) * 0.75, cr, cg, cb); depth = 0; liq = 0; continue; }
               case FUME: { buf[i] = over(170, 235, 110, Math.min(life[i] / 90, 1) * 0.55, cr, cg, cb); depth = 0; liq = 0; continue; }
@@ -2407,7 +2656,7 @@ function ENGINE(env) {
                   r = 118 + grain; g = 74 + grain * 0.6; b = 40 + grain * 0.3;
                 } else { r = colR[i]; g = colG[i]; b = colB[i]; }
                 scorch(r, g, b, life[i]); r = SR; g = SG; b = SB;
-                if (life[i] > 140 && R() < 0.025) { r = 255; g = 120; b = 30; lbuf[i] = LB(rgb(180, 70, 20)); }
+                if (life[i] > 140 && R() < (rigid ? 0.004 : 0.025)) { r = 255; g = 120; b = 30; lbuf[i] = LB(rgb(180, 70, 20)); }
                 depth++; liq = 0; break;
               }
               case WIRE: { const s = shade[i] & 15; r = 26 + s; g = 56 + s; b = 32 + s * 0.5; depth++; liq = 0; break; }
@@ -2465,10 +2714,12 @@ function ENGINE(env) {
       }
     }
     const markDrawn = (x, y) => { awake[(y >> CS) * CW + (x >> CS)] = 1; };   // so next frame redraws and erases it
+    bodyGlow.length = 0;
     // falling pieces
     for (const s of sprites) {
       const c = Math.cos(s.a), sn = Math.sin(s.a), rot = s.a !== 0;
       for (let k = 0; k < s.n; k++) {
+        if(s.dead && s.dead[k])continue;
         if(s.glyph || (rigid && s.uv && s.uv[k]>=0 && s.cm[k]===PAGE && s.hasTexture)){
           const x=Math.round(s.x+c*s.dx[k]-sn*s.dy[k]),y=Math.round(s.y+sn*s.dx[k]+c*s.dy[k]);
           if(x>=0&&x<W&&y>=0&&y<H){solid[y*W+x]=1;markDrawn(x,y);}
@@ -2482,6 +2733,15 @@ function ENGINE(env) {
           if (x < 0 || x >= W || y < 0 || y >= H) continue;
           const i = y * W + x; buf[i] = col; lbuf[i] = 0; markDrawn(x, y);
         }
+      }
+    }
+    for (const s of sprites) if (s.embers?.size) {
+      const c = Math.cos(s.a), sn = Math.sin(s.a);
+      for (const [k, left] of s.embers) {
+        const x = Math.round(s.x + c * s.dx[k] - sn * s.dy[k]), y = Math.round(s.y + sn * s.dx[k] + c * s.dy[k]);
+        if (x < 0 || x >= W || y < 0 || y >= H) continue;
+        const t = Math.min(1, left / 24), f = 0.5 + 0.5 * Math.sin(fc * 0.11 + k * 0.35), g = FIREC[Math.min(63, (63 * t * t * (0.3 + 0.36 * f)) | 0)], dim = 0.35 + 0.3 * f, i = y * W + x;
+        buf[i] = g; lbuf[i] = LB(rgb((g & 255) * dim, ((g >> 8) & 255) * dim * 0.8, ((g >> 16) & 255) * dim * 0.4)); bodyGlow.push(i, g); markDrawn(x, y);
       }
     }
     // Cadence: fish, three cells: a light head, the body, a darker tail
@@ -2505,8 +2765,15 @@ function ENGINE(env) {
       }
     }
     // sparks and rockets
+    flying.length = 0;
     for (const p of parts) {
       const x = p.x | 0, y = p.y | 0; if (x < 0 || x >= W || y < 0 || y >= H) continue;
+      if (p.kind === 7) { const i = y * W + x; buf[i] = rgba(p.col[0], p.col[1], p.col[2], 235 * Math.min(1, p.life / 25)); flying.push(i, buf[i]); markDrawn(x, y); continue; }
+      if (p.kind === 8) {
+        const i = y * W + x, f = p.life / p.max, c = FIREC[Math.max(0, Math.min(63, (f * 58 + (R() - 0.5) * 10) | 0))];
+        for (const j of f > 0.45 && x + 1 < W ? [i, i + 1] : [i]) { buf[j] = (c & 0xffffff) | (Math.min(255, 110 + f * 220) << 24); lbuf[j] = LB(rgb((c & 255) * 0.5, ((c >> 8) & 255) * 0.36, ((c >> 16) & 255) * 0.15)); flying.push(j, buf[j]); }
+        markDrawn(x, y); continue;
+      }
       if (p.kind === 5 || p.kind === 6) { const i = y * W + x; buf[i] = rgb(p.col[0], p.col[1], p.col[2]); lbuf[i] = 0; markDrawn(x, y); continue; }   // a pixel in flight: its own colour, no glow
       const i = y * W + x, f = Math.max(0.15, p.life / p.max), tw = p.kind === 2 && R() < 0.15 ? 0.3 : 1;
       const c = rgb(p.col[0] * f * tw + 40 * f, p.col[1] * f * tw + 40 * f, p.col[2] * f * tw + 40 * f);
@@ -2563,6 +2830,7 @@ function ENGINE(env) {
     life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N); textureSource = opts.materialAware ? new Int32Array(N).fill(-1) : null;
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } }
     buriedLayers=new Map(msg.buriedLayers||[]);exposedLayers=new Map();
+    if (rigid) growFuel();
     initGrid = grid.slice();
     els = [null];
     for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, glyph:e.glyph, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, material: e.material || 'legacy' });
@@ -2650,7 +2918,7 @@ function ENGINE(env) {
     const counts = {};
     for (let i = 0; i < N; i++) counts[grid[i]] = (counts[grid[i]] || 0) + 1;
     let aw = 0; for (const v of awake) aw += v;
-    return { W, H, displaced:rigid?.displaced, intensity:intensityScale()*.6, simulationSteps, bodies:opts.materialAware?sprites.map(s=>({id:s.bodyIdentity,glyph:s.glyph,strain:s.strain,damage:s.damage,wet:s.wet,parent:s.parentIdentity,material:s.material,mass:s.n*materialOf(s.material).density,x:s.x,y:s.y,vx:s.vx,vy:s.vy,angle:s.a,angularVelocity:s.va})):[], counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
+    return { W, H, displaced:rigid?.displaced, intensity:intensityScale()*.6, simulationSteps, bodies:opts.materialAware?sprites.map(s=>({id:s.bodyIdentity,glyph:s.glyph,strain:s.strain,damage:s.damage,wet:s.wet,parent:s.parentIdentity,material:s.material,mass:(s.alive??s.n)*materialOf(s.material).density,x:s.x,y:s.y,vx:s.vx,vy:s.vy,angle:s.a,angularVelocity:s.va})):[], counts, structures: els.map((e,id)=>e?.structure?{id,group:e.structure,anchor:!!e.anchor,total:e.total,lost:e.lost,remaining:e.cells.reduce((n,i)=>n+(grid[i]===PAGE&&owner[i]===id?1:0),0)}:null).filter(Boolean), awake: aw, chunks: CW * CH, sprites: sprites.length, parts: parts.length, stepMs, renderMs, wind, bulbs: bulbs.map(b => [b.ox, b.cy]), sag: Array.from(sagExtra), released: els.filter(e => e === null).length };
   }
 
   // ---------- frame ----------
@@ -2685,22 +2953,31 @@ function ENGINE(env) {
     const textureFragments=textureSource ? sprites.filter(s=>s.uv).map(s=>{
       const pose={x:s.x,y:s.y,a:s.a,damage:s.damage};
       if(s.glyph)return {...pose,glyph:s.glyph,n:s.n,originX:s.originX,originY:s.originY};
-      const id=s.bodyIdentity,revision=s.revision||0;
-      if(rigid && !s.damage && cached.get(id)===revision)return {...pose,id,revision};
-      return {...pose,id,revision,dx:s.dx,dy:s.dy,uv:s.uv,life:s.cl};
+      const id=s.bodyIdentity,whole=!s.bent && (!s.parentIdentity || s.whole===true);
+      const base=s.revision||0;
+      if(s.changed?.size)s.revision=base+1;
+      const revision=s.revision||0,origin={ox:s.dx[0],oy:s.dy[0]};
+      if(rigid && s.changed?.size && !s.damage && cached.get(id)===base){
+        const changes=[];for(const k of s.changed)changes.push(k,s.dead[k]?-1:s.cl[k]);
+        s.changed.clear();
+        return {...pose,...origin,id,revision,whole,changes,uv:s.uv,lx:s.lx,ly:s.ly};
+      }
+      s.changed?.clear();
+      if(rigid && !s.damage && cached.get(id)===revision)return {...pose,...origin,id,revision,whole};
+      return {...pose,...origin,id,revision,whole,dx:s.dx,dy:s.dy,uv:s.uv,life:s.cl};
     }) : [];
     const textureDamage=textureSource ? new Uint8Array(N) : null;
     const textureEmpty=[],textureScorch=[],textureSettled=[];
     if(textureSource)for(let i=0;i<N;i++){
       if(grid[i]===PAGE && textureSource[i]===i){
-        if(life[i]>=64){textureDamage[i]=2;textureScorch.push(i,life[i]);}
+        if(life[i]>=(rigid?16:64)){textureDamage[i]=2;textureScorch.push(i,life[i]);}
       }else{
         textureDamage[i]=1;
         if(grid[i]===E && layer[i])textureEmpty.push(i);
         if(grid[i]===PAGE && textureSource[i]>=0)textureSettled.push(i,textureSource[i],life[i]);
       }
     }
-    const out = { t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [...(textureDamage?[textureDamage.buffer]:[]),b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }

@@ -79,6 +79,24 @@ const assert=require('node:assert/strict');
     console.log('ok pool levels');
     assert.deepEqual(errors,[]);
 
+    // Fire on a photo of the playground: it spreads by itself, and Restore brings the page back.
+    await page.goto('http://127.0.0.1:8797/');
+    await page.click('#launch');
+    await page.getByText('Materials',{exact:true}).click();
+    await page.click('.tooltray [data-id=t4]');
+    const photo=await page.locator('.photo img').first().boundingBox();
+    await page.mouse.move(photo.x+photo.width*.35,photo.y+90);
+    await page.mouse.down();
+    await until('photo catches fire',s=>s.counts[10]>40);
+    await page.mouse.up();
+    const lit=await stats();
+    await until('photo burns on',s=>s.counts[14]<lit.counts[14]-600 && s.counts[10]>40);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#elements-host',{state:'detached'});
+    assert.equal(await page.evaluate(()=>[...document.querySelectorAll('body *')].some(e=>e.style.visibility==='hidden')),false);
+    assert.deepEqual(errors,[]);
+    console.log('ok burning photo');
+
     const phone=await browser.newPage({viewport:{width:390,height:844}});
     await phone.goto('http://127.0.0.1:8797/');
     const widths=await phone.$$eval('.gallery article',a=>a.map(x=>Math.round(x.getBoundingClientRect().width)));

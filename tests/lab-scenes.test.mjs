@@ -26,6 +26,7 @@ function scene(W,H,pieces,seed=17) {
     const rgba=()=>new ArrayBuffer(N*4);
     receive({t:'frame',gen:1,view:{top:0,viewH:H},input,bufs:{buf:rgba(),lbuf:rgba(),ov:rgba(),heat:rgba(),solid:new ArrayBuffer(N)}});
     assert.equal(result.t,'frame');
+    return result;
   };
   return {grid,frame,run(n){for(let i=0;i<n;i++)frame();},stats(){receive({t:'stats'});return result.data;}};
 }
@@ -150,4 +151,80 @@ test('water thrown onto floating timber runs back into the pool',()=>{
   assert.ok(b.y<75,'it floats');
   for(let x=Math.round(b.x)-20;x<=b.x+20;x++)assert.notEqual(grid[(Math.round(b.y)-7)*W+x],WATER);
   assert.equal(stats().counts[WATER],water);
+});
+
+const PAGE=14,EMBER=10;
+function photo(material='paper'){
+  const s=scene(200,140,[{x:30,y:20,w:140,h:100,material}]);
+  for(let k=0;k<40;k++)s.frame(['paint',100,70,100,70,4,5]);
+  return s;
+}
+test('fire eats a picture from a glowing edge and leaves the rest untouched',()=>{
+  const {grid,frame,run,stats}=photo();
+  const left=()=>stats().counts[PAGE];
+  const start=left();
+  run(150);
+  const early=left();
+  assert.ok(early<start-60,'it spreads');
+  assert.ok(early>start*.8,'it creeps');
+  assert.ok(stats().counts[EMBER]>20,'the edge glows');
+  const {textureDamage,textureScorch}=frame();
+  // charred next to the hole, browned further out, clean at the corners
+  const life=new Map();for(let k=0;k<textureScorch.length;k+=2)life.set(textureScorch[k],textureScorch[k+1]);
+  assert.ok([...life.values()].some(v=>v>150) && [...life.values()].some(v=>v<70));
+  for(const [x,y] of [[32,22],[167,22],[32,117],[167,117]])assert.equal(textureDamage[y*200+x],0);
+  run(400);
+  assert.ok(left()<early-400,'it keeps going by itself');
+  assert.equal(grid[70*200+100]===PAGE,false);
+});
+
+test('water puts the fire out',()=>{
+  const {grid,run,stats}=photo();
+  run(60);
+  // keep pouring: water runs down out of the hole while the top edge climbs
+  for(let k=0;k<60;k++){for(let i=0;i<grid.length;i++)if(grid[i]===0)grid[i]=WATER;run(2);}
+  const before=stats().counts[PAGE];
+  run(200);
+  assert.ok((stats().counts[EMBER]||0)<5);
+  assert.ok(before-stats().counts[PAGE]<30);
+});
+
+test('metal does not burn',()=>{
+  const {run,stats}=photo('metal');
+  const before=stats().counts[PAGE];
+  run(200);
+  assert.equal(stats().counts[PAGE],before);
+});
+
+test('a sinking block swells the pool instead of holding water over itself',()=>{
+  const W=300,H=140,{grid,frame,run,stats}=scene(W,H,[{x:105,y:20,w:90,h:27,material:'metal'}]);
+  frame(['labBounds',0,0,W-1,H-1],['fillBasin',2,80,W-3,H-3]);
+  const water=stats().counts[WATER];
+  frame(['dropAt',150,30,0,0]);
+  for(let k=0;k<90;k++){
+    run(1);
+    for(let x=2;x<W-2;x++)assert.ok(grid[30*W+x]!==WATER,'no spike reaches far above the pool');
+  }
+  assert.equal(stats().counts[WATER],water);
+});
+
+test('a loose burning piece keeps burning from its edge and drops crumbs of itself',()=>{
+  const {frame,run,stats}=scene(200,140,[{x:30,y:20,w:120,h:50,material:'paper'}]);
+  frame(['dropAt',60,40,0,0]);
+  run(90);
+  const before=stats().bodies[0];
+  frame(['paint',Math.round(before.x)-40,Math.round(before.y),Math.round(before.x)-40,Math.round(before.y),4,6]);
+  for(let k=0;k<30;k++)frame(['spawn',Math.round(before.x)-40,Math.round(before.y)-27,4,3,1,20,40]);
+  let grains=0,lightest=before.mass,mixed=false;
+  for(let k=0;k<700;k++){
+    const f=frame();
+    const s=stats();
+    grains=Math.max(grains,s.counts[24]||0);
+    if(s.bodies.length)lightest=Math.min(lightest,Math.max(...s.bodies.map(b=>b.mass)));
+    const part=f.textureFragments.find(p=>p.life);
+    if(part && part.life.some(v=>v>200) && part.life.some(v=>v===0))mixed=true;
+  }
+  assert.ok(mixed,'one side is charred while the other is clean');
+  assert.ok(lightest<before.mass*.8,'it loses weight as it burns');
+  assert.ok(grains>10,'crumbs '+grains);
 });

@@ -638,6 +638,10 @@
     }
 
     /* ---------------- frames back from the engine ---------------- */
+    const SCORCH=Array.from({length:32},(_,k)=>{
+      const c=k/31,d=Math.max(0,c*1.7-.7),mix=(a,b)=>Math.round(a+(b-a)*d);
+      return `rgba(${mix(104,13)},${mix(56,9)},${mix(20,8)},${Math.min(.97,.1+c*1.25).toFixed(2)})`;
+    });
     function drawTextureFragments(frame){
       if(!textureCanvas||!textureMask||!textureAtlas)return;
       const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
@@ -653,7 +657,15 @@
         }
       }
       // Structural source holes must occlude the original DOM even when the low-resolution compositor is transparent.
-      if(frame.textureDamage && textureStructuralIds.size){
+      if(cfg.rigid && frame.textureDamage && textureStructuralIds.size){
+        // The compositor already paints the holes, with the light of any fire on them. Painting them again here
+        // would cut a dark silhouette out of the glow, so just hide what is completely gone.
+        const left=new Set();
+        for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]!==1&&textureStructuralIds.has(textureOwners[i]))left.add(textureOwners[i]);
+        for(const t of textureAtlas)if(t.element&&textureStructuralIds.has(t.id)&&!left.has(t.id)&&!hiddenSources.has(t.element)){
+          hiddenSources.set(t.element,t.element.style.visibility);t.element.style.visibility='hidden';
+        }
+      }else if(frame.textureDamage && textureStructuralIds.size){
         g.fillStyle='rgb('+textureBackdrop.join(',')+')';
         const surviving=new Set();
         for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]!==1&&textureStructuralIds.has(textureOwners[i]))surviving.add(textureOwners[i]);
@@ -668,10 +680,15 @@
           const i=scorch[k],t=byId.get(textureOwners[i]);if(!t)continue;
           const dx=(i%W)*unit,dy=Math.floor(i/W)*unit,sx=dx-t.x*unit,sy=dy-t.y*unit;
           if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
-          g.save();g.beginPath();g.rect(dx,dy,unit,unit);g.clip();
+          if(cfg.rigid){   // the picture itself browns, then blackens
+            g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+            g.fillStyle=SCORCH[scorch[k+1]>>3];g.fillRect(dx,dy,unit,unit);
+            continue;
+          }
           g.globalAlpha=Math.max(0,1-scorch[k+1]/255);
-          g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);g.restore();
+          g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
         }
+        g.globalAlpha=1;
       }
       // Reveal captured underlying surfaces only where the foreground has been removed.
       let revealed=0;
@@ -688,11 +705,11 @@
         if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
       }
       // A letter covers only part of its cells: draw the surface it was printed on first, or the gaps show the background.
-      const drawUnder=(ctx,i,dx,dy)=>{
+      const drawUnder=(ctx,i,dx,dy,size)=>{
         for(const id of textureUnder?.get(i)||[]){
           const t=byId.get(id);if(!t?.sourceRect)continue;
           const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
-          if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+          if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,size,size);
         }
       };
       let count=0;
@@ -721,8 +738,25 @@
         // only when strain or scorching changes the surface.
         active.add(s.id);
         let cached=fragmentCache.get(s.id);
+        // A burning piece shifts as it gets lighter: keep the bitmap where its first cell is.
+        const place=c=>g.drawImage(c.canvas,c.x+((s.ox-c.ox)||0)*unit,c.y+((s.oy-c.oy)||0)*unit);
+        if(cached && s.changes){
+          const q=cached.canvas.getContext('2d');q.setTransform(1,0,0,1,-cached.x,-cached.y);
+          for(let n=0;n<s.changes.length;n+=2){
+            const k=s.changes[n],life=s.changes[n+1],i=s.uv[k];
+            const dx=Math.round((cached.ox+s.lx[k]-.5)*unit-cached.x)+cached.x,dy=Math.round((cached.oy+s.ly[k]-.5)*unit-cached.y)+cached.y;
+            q.clearRect(dx,dy,unit,unit);
+            if(life<0||i<0)continue;
+            const t=byId.get(textureOwners[i]);if(!t)continue;
+            const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
+            if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
+            drawUnder(q,i,dx,dy,unit);q.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+            if(life){q.fillStyle=SCORCH[life>>3];q.fillRect(dx,dy,unit,unit);}
+          }
+          cached.revision=s.revision;
+        }
         if(cached && cached.revision===s.revision && cached.damage===s.damage){
-          g.drawImage(cached.canvas,cached.x,cached.y);
+          place(cached);
           count+=cached.drawn;g.restore();continue;
         }
         let ctx=g,drawn=0;
@@ -733,24 +767,36 @@
             t=Math.min(t,s.dy[k]);b=Math.max(b,s.dy[k]);
           }
           const canvas=document.createElement('canvas');
+          // An undamaged piece sits on whole cells. Keep them on whole pixels, or hairlines show between rows.
           canvas.width=Math.ceil((r-l+1)*unit);canvas.height=Math.ceil((b-t+1)*unit);
           const x=(l-.5)*unit,y=(t-.5)*unit;
           ctx=canvas.getContext('2d');ctx.translate(-x,-y);
-          cached={canvas,x,y,revision:s.revision,damage:s.damage};
+          cached={canvas,x,y,ox:s.ox,oy:s.oy,revision:s.revision,damage:s.damage};
           fragmentCache.set(s.id,cached);
         }
+        // Bent or split pieces have cells between pixels: overlap them slightly instead.
+        const whole=cached && s.whole, size=whole || !cfg.rigid ? unit : unit+.7;
         for(let k=0;k<s.uv.length;k++){
           const i=s.uv[k];if(i<0)continue;const t=byId.get(textureOwners[i]);if(!t)continue;
           const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
           if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
-          if(cfg.rigid)drawUnder(ctx,i,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit);
-          ctx.drawImage(t.canvas,sx,sy,unit,unit,(s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);
-          if(s.life[k]){ctx.fillStyle='rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';ctx.fillRect((s.dx[k]-.5)*unit,(s.dy[k]-.5)*unit,unit,unit);}drawn++;
+          const dx=whole ? Math.round((s.dx[k]-.5)*unit-cached.x)+cached.x : (s.dx[k]-.5)*unit;
+          const dy=whole ? Math.round((s.dy[k]-.5)*unit-cached.y)+cached.y : (s.dy[k]-.5)*unit;
+          if(cfg.rigid)drawUnder(ctx,i,dx,dy,size);
+          ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,size,size);
+          if(s.life[k]){ctx.fillStyle=cfg.rigid ? SCORCH[s.life[k]>>3] : 'rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';ctx.fillRect(dx,dy,size,size);}drawn++;
          }
         if(cached){cached.drawn=drawn;g.drawImage(cached.canvas,cached.x,cached.y);}
         count+=drawn;g.restore();
       }
       for(const id of fragmentCache.keys())if(!active.has(id))fragmentCache.delete(id);
+      // flames and ash pass in front of the picture
+      const flying=frame.flying||[];
+      for(let k=0;k<flying.length;k+=2){
+        const i=flying[k],c=flying[k+1];
+        g.fillStyle='rgba('+(c&255)+','+(c>>8&255)+','+(c>>16&255)+','+((c>>>24)/255).toFixed(2)+')';
+        g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);
+      }
       api.textureStats={overlapCells:textureUnder?.size||0,revealedCells:revealed,emptyCells:frame.textureEmpty?.length||0,captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
     }
     function onEngine(msg) {

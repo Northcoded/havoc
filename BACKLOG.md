@@ -16,7 +16,11 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 - [x] Run removes the post in Loaded timber and Load-bearing structure after two seconds, unless the stage is touched first. The timber post is a loose body, and the other posts stand on the floor, so nothing hangs in the air.
 - [x] Loose ice falls in one piece and melts away. Ice attached to the page or a wire stays.
 - [x] Water runs off floating bodies, and letters on a loose block keep the surface behind them.
-- [ ] A burning piece leaves a dark cut-out of its old position in the glow of the fire.
+- [x] Burning creeps. Pictures and cards brown, blacken and burn from a glowing edge that climbs faster than it sinks and follows uneven fuel. The rest stays at full resolution until the fire arrives. Water stops it, metal, stone and glass don't burn.
+- [x] Burnt-out places keep the glow of the fire, and loose pieces are drawn without hairlines between their cells.
+- [x] Water moves aside for a sinking body and swells beside it.
+- [x] Loose pieces burn from the same creeping edge. They lose weight, change outline and part where the fire goes through. The owner likes the crumbs: keep bits of the picture falling, piling up and smouldering.
+- [ ] Next: tearing and cracking of cards and panels on the playground, then sagging under their own weight.
 - [ ] On phones the toolbar covers most of the laboratory stage, and the world stops at the bottom of the screen.
 
 ## Main playground update — persistent letters
