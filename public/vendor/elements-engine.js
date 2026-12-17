@@ -642,7 +642,16 @@
       const c=k/31,d=Math.max(0,c*1.7-.7),mix=(a,b)=>Math.round(a+(b-a)*d);
       return `rgba(${mix(104,13)},${mix(56,9)},${mix(20,8)},${Math.min(.97,.1+c*1.25).toFixed(2)})`;
     });
+    // Torn paper shows its pale inside; a crack catches the light. Kept per captured cell, so it travels with the piece.
+    const fray=new Map();
+    const drawFray=(ctx,i,x,y,size)=>{
+      const kind=fray.get(i);if(!kind)return;
+      const grain=((i*2654435761)>>>28)/15;
+      ctx.fillStyle=kind===1 ? `rgba(243,237,224,${(.55+.4*grain).toFixed(2)})` : `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`;
+      ctx.fillRect(x,y,size,size);
+    };
     function drawTextureFragments(frame){
+      for(let k=0;k<(frame.fray?.length||0);k+=2)if(!fray.has(frame.fray[k]))fray.set(frame.fray[k],frame.fray[k+1]);
       if(!textureCanvas||!textureMask||!textureAtlas)return;
       const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
       g.clearRect(0,0,textureCanvas.width,textureCanvas.height);
@@ -682,6 +691,7 @@
           if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
           if(cfg.rigid){   // the picture itself browns, then blackens
             g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+            drawFray(g,scorch[k],dx,dy,unit);
             g.fillStyle=SCORCH[scorch[k+1]>>3];g.fillRect(dx,dy,unit,unit);
             continue;
           }
@@ -712,6 +722,7 @@
           if(sx>=0&&sy>=0&&sx<t.canvas.width&&sy<t.canvas.height)ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,size,size);
         }
       };
+      if(fray.size)for(const i of fray.keys())if(frame.textureDamage?.[i]===0)drawFray(g,i,(i%W)*unit,Math.floor(i/W)*unit,unit);
       let count=0;
       const settled=frame.textureSettled||[];
       for(let k=0;k<settled.length;k+=3){
@@ -742,15 +753,16 @@
         const place=c=>g.drawImage(c.canvas,c.x+((s.ox-c.ox)||0)*unit,c.y+((s.oy-c.oy)||0)*unit);
         if(cached && s.changes){
           const q=cached.canvas.getContext('2d');q.setTransform(1,0,0,1,-cached.x,-cached.y);
-          for(let n=0;n<s.changes.length;n+=2){
-            const k=s.changes[n],life=s.changes[n+1],i=s.uv[k];
-            const dx=Math.round((cached.ox+s.lx[k]-.5)*unit-cached.x)+cached.x,dy=Math.round((cached.oy+s.ly[k]-.5)*unit-cached.y)+cached.y;
+          for(let n=0;n<s.changes.length;n+=4){
+            const [i,life,lx,ly]=[s.changes[n],s.changes[n+1],s.changes[n+2],s.changes[n+3]];
+            const dx=Math.round((cached.ox+lx-.5)*unit-cached.x)+cached.x,dy=Math.round((cached.oy+ly-.5)*unit-cached.y)+cached.y;
             q.clearRect(dx,dy,unit,unit);
-            if(life<0||i<0)continue;
+            if(i<0)continue;
             const t=byId.get(textureOwners[i]);if(!t)continue;
             const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit;
             if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
             drawUnder(q,i,dx,dy,unit);q.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+            drawFray(q,i,dx,dy,unit);
             if(life){q.fillStyle=SCORCH[life>>3];q.fillRect(dx,dy,unit,unit);}
           }
           cached.revision=s.revision;
@@ -784,6 +796,7 @@
           const dy=whole ? Math.round((s.dy[k]-.5)*unit-cached.y)+cached.y : (s.dy[k]-.5)*unit;
           if(cfg.rigid)drawUnder(ctx,i,dx,dy,size);
           ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,size,size);
+          if(cfg.rigid)drawFray(ctx,i,dx,dy,size);
           if(s.life[k]){ctx.fillStyle=cfg.rigid ? SCORCH[s.life[k]>>3] : 'rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';ctx.fillRect(dx,dy,size,size);}drawn++;
          }
         if(cached){cached.drawn=drawn;g.drawImage(cached.canvas,cached.x,cached.y);}

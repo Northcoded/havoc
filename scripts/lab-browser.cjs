@@ -97,6 +97,24 @@ const assert=require('node:assert/strict');
     assert.deepEqual(errors,[]);
     console.log('ok burning photo');
 
+    // A shot tears the photo: pieces and crumbs come off, most of it stays up.
+    // Restoring takes a moment; a click before it has finished is ignored.
+    for(let tries=0;!(await page.locator('#elements-host').count());tries++){
+      assert.ok(tries<20,'the playground opens again');
+      await page.click('#launch');
+      await page.waitForTimeout(500);
+    }
+    const whole=await until('page stands',s=>s.counts[14]>1000);
+    await page.click('[data-world=shoot]');
+    await page.mouse.click(photo.x+photo.width*.4,photo.y+90);
+    const torn=await until('photo tears',s=>s.counts[14]<whole.counts[14]-60);
+    assert.ok(torn.counts[14]>whole.counts[14]*.7,'one shot leaves most of the page standing');
+    await until('crumbs fall',s=>s.counts[24]>5);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#elements-host',{state:'detached'});
+    assert.deepEqual(errors,[]);
+    console.log('ok torn photo');
+
     const phone=await browser.newPage({viewport:{width:390,height:844}});
     await phone.goto('http://127.0.0.1:8797/');
     const widths=await phone.$$eval('.gallery article',a=>a.map(x=>Math.round(x.getBoundingClientRect().width)));

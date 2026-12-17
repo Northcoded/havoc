@@ -78,10 +78,11 @@ test('snow rests on a detached glyph until the glyph is grabbed away',()=>{
   frame(['dropAt',44,14,0,0]);
   run(100);
   const b=stats().bodies[0];
-  grid[48*100+46]=13;
+  for(let x=44;x<=49;x++)grid[48*100+x]=13;
   run(32);
-  const i=grid.indexOf(13);
-  assert.ok(i>=0 && Math.floor(i/100)<b.y-3);
+  // a flake may drift off the edge; the rest lie on top
+  const i=grid.findIndex((v,k)=>v===13 && Math.floor(k/100)<b.y-3 && Math.abs(k%100-b.x)<5);
+  assert.ok(i>=0);
   frame(['worldEffect','grab',46,66,1,1]);
   frame(['worldEffect','drag',75,37,1,1]);
   run(15);

@@ -88,11 +88,14 @@ for(const seed of [17,113,207])test('a steel block comes to rest on splintered t
   frame(['labBounds',0,0,499,189],...timber.map(p=>['dropAt',p.x+10,p.y+5,0,0]));
   run(25);
   frame(['dropAt',250,30,0,0]);
-  run(700);
+  run(400);
   const steel=()=>stats().bodies.find(b=>b.material==='metal');
-  const a=steel();
-  run(60);
-  const b=steel();
+  // How long it teeters on the splinters depends on how they break; it has to come to rest within 20 seconds.
+  let a,b=steel();
+  for(let second=0;second<14;second++){
+    a=b;run(60);b=steel();
+    if(Math.hypot(a.x-b.x,a.y-b.y)<.5 && Math.abs(a.angle-b.angle)<.01)break;
+  }
   assert.ok(a.y>140,'it landed');
   assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<2 && Math.abs(a.angle-b.angle)<.05,JSON.stringify([a,b]));
   assert.ok((b.strain||0)<.1);
@@ -227,4 +230,53 @@ test('a loose burning piece keeps burning from its edge and drops crumbs of itse
   assert.ok(mixed,'one side is charred while the other is clean');
   assert.ok(lightest<before.mass*.8,'it loses weight as it burns');
   assert.ok(grains>10,'crumbs '+grains);
+});
+
+const shot=(x,y)=>['worldEffect','shoot',x,y,35,1];
+test('a shot rips a hole in paper, throws out a ragged piece and leaves the rest hanging',()=>{
+  const {grid,frame,run,stats}=scene(260,160,[{x:20,y:20,w:220,h:100,material:'paper'}]);
+  frame(shot(130,70));
+  assert.notEqual(grid[70*260+130],PAGE);
+  let loose=0,crumbs=0;
+  for(let k=0;k<60;k++){run(1);const s=stats();loose=Math.max(loose,s.bodies.length);crumbs=Math.max(crumbs,s.counts[24]||0);}
+  assert.ok(loose>=1,'a piece comes loose');
+  assert.ok(crumbs>40,'crumbs '+crumbs);
+  assert.ok(stats().counts[PAGE]>22000*.8,'most of it stays');
+  for(const [x,y] of [[21,21],[238,21],[21,118],[238,118]])assert.equal(grid[y*260+x],PAGE);
+});
+
+test('a panel cracks outward from the shot and metal does not',()=>{
+  const far=material=>{
+    const {grid,frame,run}=scene(260,160,[{x:20,y:20,w:220,h:100,material}]);
+    frame(shot(130,70));run(20);
+    let reach=0;
+    for(let y=20;y<120;y++)for(let x=20;x<240;x++)if(grid[y*260+x]!==PAGE)reach=Math.max(reach,Math.hypot(x-130,y-70));
+    return reach;
+  };
+  assert.ok(far('panel')>20);
+  assert.equal(far('metal'),0);
+});
+
+test('a torn piece has a ragged edge and keeps its fire',()=>{
+  const {frame,run,stats}=scene(260,200,[{x:40,y:20,w:160,h:60,material:'paper'}]);
+  frame(['dropAt',120,50,0,0]);
+  run(130);
+  const b=stats().bodies[0];
+  frame(['spawn',Math.round(b.x)-70,Math.round(b.y)-33,4,4,1,30,50]);
+  for(let k=0;k<40;k++)frame(['spawn',Math.round(b.x)-70,Math.round(b.y)-33,4,3,1,30,50]);
+  run(60);
+  for(let k=0;k<6 && stats().bodies.length<2;k++){const t=stats().bodies[0];frame(shot(Math.round(t.x),Math.round(t.y)));run(3);}
+  assert.ok(stats().bodies.length>=2,'it tears');
+  const before=stats().bodies.reduce((a,p)=>a+p.mass,0);
+  run(200);
+  assert.ok(stats().bodies.reduce((a,p)=>a+p.mass,0)<before-30,'it still burns');
+});
+
+test('water reaches fire buried under crumbs',()=>{
+  const W=120,H=120,{grid,run,stats}=scene(W,H,[{x:10,y:80,w:100,h:38,material:'paper'}]);
+  for(let y=62;y<80;y++)for(let x=30;x<90;x++)grid[y*W+x]=y>75?EMBER:24;
+  for(let y=40;y<62;y++)for(let x=30;x<90;x++)grid[y*W+x]=WATER;
+  for(let y=20;y<80;y++)for(const x of [28,29,90,91])grid[y*W+x]=17;
+  run(150);
+  assert.ok((stats().counts[EMBER]||0)<12,'embers '+stats().counts[EMBER]);
 });

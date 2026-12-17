@@ -20,7 +20,11 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 - [x] Burnt-out places keep the glow of the fire, and loose pieces are drawn without hairlines between their cells.
 - [x] Water moves aside for a sinking body and swells beside it.
 - [x] Loose pieces burn from the same creeping edge. They lose weight, change outline and part where the fire goes through. The owner likes the crumbs: keep bits of the picture falling, piling up and smouldering.
-- [ ] Next: tearing and cracking of cards and panels on the playground, then sagging under their own weight.
+- [x] Shots tear paper and cards raggedly where they hit: the torn pieces keep their picture and any fire, fall in front of the page with pale torn edges, and fling crumbs. Panels crack along an uneven line through the hit; metal dents.
+- [x] Water soaks down through piles of crumbs and ash and puts out fire buried in them or under water. Wet crumbs don't catch again until they dry.
+- [x] Speed: a piece lying still is no longer worked out or redrawn cell by cell every frame, and only the parts of the page that changed are described to the renderer. Heavy scenes (loose pieces, water and snow) take about half the time they did.
+- [x] Small chips under something a thousand times heavier are ground to crumbs, so a block can't roll on them forever.
+- [ ] Next: sagging under their own weight.
 - [ ] On phones the toolbar covers most of the laboratory stage, and the world stops at the bottom of the screen.
 
 ## Main playground update — persistent letters
