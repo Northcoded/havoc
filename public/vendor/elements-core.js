@@ -235,12 +235,28 @@ function ENGINE(env) {
       px = x; py = y;
     }
   }
-  function wound(x, y, energy) {
+  // The knife: a thin line cut along the drag. What it cuts out drops in its own colours; a part cut free falls away.
+  function slice(x0, y0, x1, y1) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)), hit = new Set();
+    for (let k = 0; k <= n; k++) {
+      const x = Math.round(x0 + (x1 - x0) * k / n), y = Math.round(y0 + (y1 - y0) * k / n);
+      if (x < 0 || x >= W || y < 0 || y >= H) continue;
+      const i = y * W + x; if (grid[i] !== PAGE) continue;
+      const e = els[owner[i]] || els[boxOf[i]];
+      if (!e || e.glyph || e.bodyIdentity) continue;
+      if (e.material === 'metal' || e.material === 'stone') { char(i, 60); pristine[i] = 0; wakeAt(i); continue; }   // too hard: a scratch
+      lastShot = { x, y, step: simulationSteps, energy: 0.3 };
+      cut(x, y, 0.1);
+      hit.add(e);
+    }
+    for (const e of hit) e.checked = -1;
+  }
+  function wound(x, y, energy, crack = false) {
     const id = owner[y * W + x] || 0, e = els[id] || els[boxOf[y * W + x]], material = e?.material;
     if (!e || e.glyph || material === 'metal' || e.bodyIdentity) return false;
     lastShot = { x, y, step: simulationSteps, energy };
-    const soft = !!SOFT[material], wood = material === 'wood', size = Math.sqrt(energy), crumbs = soft ? 0.55 : 0.4;
-    const rx = (soft ? 6 + R() * 3 : wood ? 8 : 3.5) * size, ry = wood ? 3 * size : rx, rim = Array.from({ length: 9 }, () => 0.65 + R() * 0.6);
+    const soft = !crack && !!SOFT[material], wood = !crack && material === 'wood', size = Math.sqrt(energy), crumbs = soft ? 0.55 : 0.4;
+    const rx = (soft ? 6 + R() * 3 : wood ? 8 : crack ? 1.6 : 3.5) * size, ry = wood ? 3 * size : rx, rim = Array.from({ length: 9 }, () => 0.65 + R() * 0.6);
     for (let dy = -Math.ceil(ry * 1.3); dy <= ry * 1.3; dy++) for (let dx = -Math.ceil(rx * 1.3); dx <= rx * 1.3; dx++) {
       const t = (Math.atan2(dy, dx) / 6.2832 + 1) % 1 * 9, k = t | 0, r = rim[k] * (1 - t + k) + rim[(k + 1) % 9] * (t - k);
       if (Math.hypot(dx / rx, dy / ry) < r) cut(x + dx, y + dy, crumbs);
@@ -2223,6 +2239,7 @@ function ENGINE(env) {
       if(kind==='dent'||kind==='fracture'){
         const hit=Matter.Query.point([...registry.values()],{x,y}).pop();
         let s=sprites.find(p=>hit && registry.get(p.bodyIdentity)===hit);
+        if(!s && kind==='fracture' && grid[y*W+x]===PAGE && wound(x,y,energy*Math.max(.5,Math.min(5,(r/18)**2)),true))return;   // the page cracks where it is hit; shards cracked loose fall
         if(!s){
           const i=y*W+x,id=els[boxOf[i]] ? boxOf[i] : owner[i];
           if(!els[id])return;
@@ -2792,9 +2809,10 @@ function ENGINE(env) {
             radialImpulse(x,y,radius,Math.max(-6,Math.min(6,power)));
           }
         }
-        else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){const xx=Math.round(x+dx),yy=Math.round(y+dy);if(dx*dx+dy*dy<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale())),.85);const i=yy*W+xx;if(grid[i]===PAGE){char(i,Math.round(85*intensityScale()));pristine[i]=0;}wakeAt(i);}}
+        else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){const xx=Math.round(x+dx),yy=Math.round(y+dy),d2=dx*dx+dy*dy;if(d2<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){const f=1-d2/(radius*radius);if(!(dx&1)&&!(dy&1))heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale()*(.4+.6*f))),.85);const i=yy*W+xx;if(grid[i]===PAGE){const c=Math.round(85*intensityScale()*f*(.85+.3*R()));if(c>2){char(i,c);pristine[i]=0;}}wakeAt(i);}}   // every cell, fading towards the edge (stepping by two left a grid of dots)
         break;
       }
+      case 'slice': if(opts.materialAware){const [,x0,y0,x1,y1]=ev;if([x0,y0,x1,y1].every(Number.isFinite))slice(x0,y0,x1,y1);} break;
       case 'singleStep': opts.singleStep=true; break;
       case 'dropAt': { const [,x,y,vx,vy,va]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=Math.max(-.08,Math.min(.08,va||0));} break; }
       case 'clearAt': { const [, cx, cy, r] = ev; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = y * W + x, g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && g !== E) { setI(i,E,0); } } break; }
