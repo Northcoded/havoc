@@ -2946,7 +2946,9 @@ function ENGINE(env) {
     if (wave) for (const i of surf) markDrawn(i % W, (i / W) | 0);
     surf.length = 0;
   }
+  let NEAR2 = null;
   function render() {
+    if (!NEAR2 || NEAR2.w !== W) { NEAR2 = [-1, 1, -W, W, -2, 2, -2 * W, 2 * W, -W - 1, -W + 1, W - 1, W + 1]; NEAR2.w = W; }
     if (rigid) stepWaves();
     const relight = (fc & 1) === 0;
     if (relight) { sweepLight(); spR.fill(0); spG.fill(0); spB.fill(0); }
@@ -3001,7 +3003,16 @@ function ENGINE(env) {
                 buf[i] = c; lbuf[i] = LB(rgb((c & 255) * dim, ((c >> 8) & 255) * dim * 0.8, ((c >> 16) & 255) * dim * 0.4)); depth++; liq = 0; continue;
               }
               { const k = R(), c = EMB[k < 0.35 ? 0 : k < 0.8 ? 1 : 2]; buf[i] = c; lbuf[i] = LB(c); depth++; liq = 0; continue; }
-              case STEAM: { buf[i] = over(225, 230, 238, 0.12 + Math.min(life[i] / 140, 1) * 0.5, cr, cg, cb); depth = 0; liq = 0; continue; }
+              case STEAM: {
+                if (rigid) {
+                  // as thick as the steam around it: a stray cell is a faint wisp, a clump is a soft puff (one at a time looked like static)
+                  let n = 0;
+                  if (x > 1 && x < W - 2 && y > 1 && y < H - 2) for (const o of NEAR2) if (grid[i + o] === STEAM) n++;
+                  const lf = 0.35 + Math.min(life[i] / 140, 1) * 0.65;
+                  buf[i] = over(232, 236, 242, Math.min(0.55, (0.03 + n * 0.065) * lf), cr, cg, cb);
+                } else buf[i] = over(225, 230, 238, 0.12 + Math.min(life[i] / 140, 1) * 0.5, cr, cg, cb);
+                depth = 0; liq = 0; continue;
+              }
               case SMOKE: { buf[i] = over(40, 38, 42, Math.min(life[i] / 120, 1) * 0.75, cr, cg, cb); depth = 0; liq = 0; continue; }
               case FUME: { buf[i] = over(170, 235, 110, Math.min(life[i] / 90, 1) * 0.55, cr, cg, cb); depth = 0; liq = 0; continue; }
               case LAVA: {

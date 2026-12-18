@@ -27,11 +27,13 @@ const assert=require('node:assert/strict');
     await p.waitForSelector('#remove-post:enabled');
     // Capture the loaded scene as soon as the worker applies the drops.
     // The post timer follows wall time even when rendering is slow.
-    const loaded=await p.waitForFunction(async()=>{
-      const s=await __elements.stats_();
-      return s.bodies.length===3 && s;
-    });
-    const initial=await loaded.jsonValue();
+    // (polled from here: a result handed back through waitForFunction sometimes arrived empty)
+    let initial=null;
+    for(const end=Date.now()+20000;Date.now()<end;await p.waitForTimeout(16)){
+      const s=await p.evaluate(()=>__elements.stats_());
+      if(s?.bodies?.length===3){initial=s;break;}
+    }
+    assert.ok(initial,'the loaded scene appears');
     assert.deepEqual(initial.bodies.map(b=>b.material),['wood','metal','wood']);
     assert.ok(initial.counts[2]>10000 && initial.displaced===0);
     // Run takes the post away after two seconds, however many steps that is on this machine.
