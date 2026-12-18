@@ -3001,7 +3001,20 @@ function ENGINE(env) {
                 const sh = Math.sin(x * 0.22 + y * 0.13 + fc * 0.07) * 4 + ((shade[i] & 15) - 8) * 0.45;
                 r = (24 + sh * 0.4) * f; g = (125 + sh) * f; b = (188 + sh) * f + 10 * d;
                 if (rigid) {
-                  if (liq === 0) { r += 105; g += 100; b += 62; if (grid[i - W] === E) surf.push(i); } else if (liq === 1) { r += 22; g += 26; b += 14; }
+                  const below = y + 1 < H ? grid[i + W] : STONE, side = (x > 0 && grid[i - 1] === WATER) || (x + 1 < W && grid[i + 1] === WATER);
+                  const falling = fv && fv[i] > 1 && below !== WATER;
+                  if (liq === 0 && below !== WATER && !side && grid[i - W] !== WATER) { r = 175; g = 225; b = 250; }   // a drop on its own beads up, bright
+                  else if (falling || (fv && fv[i] > 1)) {
+                    // falling water: paler the faster, in streaks that run down with it
+                    const k = Math.min(0.45, fv[i] * 0.03) * (0.35 + (shade[i] & 15) / 18);   // each cell's own shade moves down with it
+                    r += (205 - r) * k; g += (235 - g) * k; b += (250 - b) * k;
+                  } else if (liq === 0) {
+                    r += 105; g += 100; b += 62; if (grid[i - W] === E) surf.push(i);
+                    if (below !== WATER || (y + 2 < H && grid[i + 2 * W] !== WATER)) {   // a thin film on a ledge: glossy, with a glint sliding along
+                      r += 20; g += 18; b += 10;
+                      if (((x * 5 + (fc >> 1)) % 37) === 0) { r = g = b = 255; }
+                    }
+                  } else if (liq === 1) { r += 22; g += 26; b += 14; }
                 } else if (liq === 0) { r += 70; g += 80; b += 40; } else if (liq === 1) { r += 25; g += 30; b += 15; }
                 liq++; depth++; break;
               }

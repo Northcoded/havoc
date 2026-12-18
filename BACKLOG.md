@@ -26,8 +26,8 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 - [x] Small chips under something a thousand times heavier are ground to crumbs, so a block can't roll on them forever.
 - [x] Desktop toolbar stands down the left edge (phones keep the bottom bar); the laboratory moves over to make room.
 - [x] Water: settled water keeps still; the surface is drawn at the average height of its neighbours with a bright line; ripples travel from drops, splashes and pieces landing; pools reflect what is above them (only things, not empty air), bent by the ripples; pieces under water are tinted by it, bluer the deeper.
-- [ ] Water next: a glossy sheen for thin films on ledges, streams and droplets that bead.
-- [ ] The left toolbar covers the leftmost ~210px of the page: maybe a tuck-away button.
+- [x] Water: thin films on ledges are glossy with a glint sliding along; falling water is paler the faster, in streaks that travel with it; lone drops bead up bright.
+- [x] The left toolbar tucks away into a slim tab (remembered for the session) and comes back with a click.
 - [ ] Next: sagging under their own weight.
 - [x] Phones: picking a physical tool tucks the tool sheet away and keeps the tool and a size slider on the bar; the sheet is shorter. Scrolled down the playground, an "Unleash here" button follows, so the world starts where you are. The laboratory puts its stage first.
 - [x] Shoot aims with a red reticle (cursor on computers, a brief mark where a finger taps). On paper and cards it burns a hole the size of the slider: its pixels drop out, the lip glows and creeps a little way before it goes out. Glass and stone still crack, metal dents.

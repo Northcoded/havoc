@@ -1121,6 +1121,12 @@
     .unified:not(.phone) .size{width:100%;box-sizing:border-box}
     .unified:not(.phone) .preferences select{max-width:100%}
     .unified:not(.phone) + .tip{left:222px;top:16px;bottom:auto;transform:none}
+    .hud.unified:not(.phone){transition:transform .28s cubic-bezier(.3,1.1,.4,1);padding-right:22px}
+    .hud.unified:not(.phone) .tuck{position:absolute;top:6px;right:2px;width:18px;height:28px;border-radius:6px}
+    .hud.unified:not(.phone) .tuck svg{width:14px;height:14px;transition:transform .28s}
+    .hud.unified.tucked:not(.phone){transform:translate(calc(-100% + 8px),-50%);cursor:pointer}
+    .hud.unified.tucked:not(.phone) .tuck svg{transform:rotate(180deg)}
+    .hud.unified.tucked:not(.phone) .full{visibility:hidden}
 
     @keyframes riseP{from{transform:translateY(40px);opacity:0}}
     .hud.phone{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:none;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:6px 8px 8px;border-radius:22px;animation:riseP .45s cubic-bezier(.2,1.2,.3,1)}
@@ -1160,6 +1166,7 @@
       lights: '<b>Lights</b> · ' + LIGHT_MODES[S.lightMode] + ' (click to change)', look: S.sharp ? '<b>Look</b> · switch to all pixels' : '<b>Look</b> · switch to sharp',
       sound: S.sound ? 'Sound on' : 'Sound off', pause: S.paused ? 'Play · Space' : 'Pause · Space', reset: 'Rebuild the page and start over', close: 'Exit and restore · Esc' });
     function act(id) {
+      if (id === 'tuck') { const t = hud.classList.toggle('tucked'); hud.querySelector('.tuck')?.setAttribute('aria-label', t ? 'Bring the toolbar back' : 'Tuck the toolbar away'); try { sessionStorage.setItem('havoc-bar-tucked', t ? '1' : '0'); } catch (_) {} return; }
       if (id === 'more') { hud.classList.toggle('open'); return; }
       if (id === 'tilt') { window.CadenceTilt.set(!window.CadenceTilt.wanted()).then(syncHud); return; }
       if (id[0] === 't') { S.worldTool=null; S.tool = +id.slice(1); recent = [S.tool, ...recent.filter(t => t !== S.tool)].slice(0, 4); if (PHONE) hud.classList.remove('open'); }
@@ -1224,6 +1231,12 @@
       }
       controls.append(settings);
       full.replaceChildren(categories,tools,controls);
+      if(!PHONE){   // the bar can be tucked away into a slim tab at the edge, to reach what lies under it
+        const tuck=document.createElement('button');tuck.className='tuck';tuck.dataset.id='tuck';tuck.setAttribute('aria-label','Tuck the toolbar away');
+        tuck.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>';
+        hud.append(tuck);
+        try{if(sessionStorage.getItem('havoc-bar-tucked')==='1')hud.classList.add('tucked');}catch(_){}
+      }
       S.worldTool=['shoot',1];
       selectGroup(0);
       if(api.settingsPanel)settings.append(api.settingsPanel);
@@ -1252,6 +1265,7 @@
       }
       tipEl = document.createElement('div'); tipEl.className = 'tip';
       hud.addEventListener('click', e => {
+        if (hud.classList.contains('tucked') && !e.target.closest('.tuck')) { act('tuck'); e.stopPropagation(); return; }   // tucked: a click anywhere on the tab brings it back
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
         if (b.dataset.mode) { if (b.dataset.mode === 'physics') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
         if(b.dataset.world){S.worldName=b.dataset.world;S.worldLabel=b.textContent.trim()||S.worldLabel;if(PHONE)hud.classList.remove('open');S.worldTool=({dent:['dent',1],fracture:['fracture',1],grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}

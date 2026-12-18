@@ -23,6 +23,11 @@ const assert=require('node:assert/strict');
         'steps/s',b.bodies.length,'bodies');
       return b;
     };
+    // the left toolbar tucks away to a tab and comes back
+    await page.click('.tuck');
+    await page.waitForFunction(()=>{const h=document.querySelector('#elements-host');const b=(h.shadowRoot||h).querySelector('.hud');return b.getBoundingClientRect().right<40;});
+    await page.click('.tuck');
+    await page.waitForFunction(()=>{const h=document.querySelector('#elements-host');const b=(h.shadowRoot||h).querySelector('.hud');return b.getBoundingClientRect().left>0;});
     await tool('shoot');
     await page.mouse.click(h.x+90,h.y+h.height/2);
     const shot=await benchmark('Make');
