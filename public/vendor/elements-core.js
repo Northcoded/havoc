@@ -2972,7 +2972,9 @@ function ENGINE(env) {
       let nt = t - o;
       if (o > 0) for (let k = 1; k <= o; k++) if (grid[(t - k) * W + x] !== E) { nt = t - k + 1; break; }
       if (o < 0 && grid[(t + 3) * W + x] !== WATER) nt = t;
-      if (grid[i + 5 * W] === WATER) mirror(x, nt, wave);
+      // only a still pool reflects: a falling column would mirror a different thing in every column, in stripes
+      if (grid[i + 5 * W] === WATER && grid[i - 1] === WATER && grid[i + 1] === WATER && !(fv && (fv[i] > 1 || fv[i + W] > 1 || fv[i + 3 * W] > 1))
+        && grid[i - 2] === WATER && grid[i + 2] === WATER) mirror(x, nt, wave);
       if (nt === y) continue;
       if (nt < y) for (let yy = nt; yy < y; yy++) if (grid[yy * W + x] !== E) { nt = yy + 1; }
       if (nt === y) continue;
@@ -3089,6 +3091,7 @@ function ENGINE(env) {
                       if (((x * 5 + (fc >> 1)) % 37) === 0) { r = g = b = 255; }
                     }
                   } else if (liq === 1) { r += 22; g += 26; b += 14; }
+                  if (!side && x > 0 && x + 1 < W) { buf[i] = over(r, g, b, 0.5, cr, cg, cb); liq++; depth++; continue; }   // a jet one cell wide is spray, not a solid line
                 } else if (liq === 0) { r += 70; g += 80; b += 40; } else if (liq === 1) { r += 25; g += 30; b += 15; }
                 liq++; depth++; break;
               }
