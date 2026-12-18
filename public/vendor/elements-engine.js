@@ -262,7 +262,7 @@
     const DPR = Math.min(2, devicePixelRatio || 1);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let CELL = cfg.cell || (innerWidth < 700 ? 3 : 2);
-    let W = 0, H = 0, HW = 0, HH = 0, gen = 0, ready = false, busy = false, bufs = null, pending = false, lastFrame = null, lastSent = 0;
+    let W = 0, H = 0, HW = 0, HH = 0, gen = 0, ready = false, busy = false, bufs = null, pending = false, lastFrame = null, lastSent = 0, simDebt = 0;
     let solidCopy = new Uint8Array(0), comp = null, inputQ = [], lightsBottom = 0, sleeping = false, idleFrames = 0, engineWind = 0.3, port = null;
     let textureUnder=null, textureStructuralIds=new Set(), textureBackdrop=[0,0,0];
     let textureAtlas=null, textureMask=null, textureCanvas=null, textureOwners=null;
@@ -1007,8 +1007,13 @@
           else q(['paint', px, py, px, py, S.tool, S.brush]);
         }
         const input = inputQ; inputQ = [];
+        // The world runs on real time: when frames come slower than 60 a second, a frame takes two steps, so water and fire
+        // don't move in slow motion. The laboratory's slow speeds keep one step a frame on purpose.
+        simDebt = Math.min(2.5, simDebt + (lastSent ? (now - lastSent) / 16.67 : 1));
+        const steps = cfg.rigid && !S.labFrameInterval ? Math.max(1, Math.min(2, Math.floor(simDebt))) : 1;
+        simDebt = Math.max(0, simDebt - steps);
         busy = true; lastSent = now;
-        port.post({ t: 'frame', cached:cfg.rigid?Array.from(fragmentCache,([id,v])=>[id,v.revision]):[], gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
+        port.post({ t: 'frame', steps, cached:cfg.rigid?Array.from(fragmentCache,([id,v])=>[id,v.revision]):[], gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
         bufs = null;
       }
       if (S.snowing || flakes.length || lastFrame?.sink || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
