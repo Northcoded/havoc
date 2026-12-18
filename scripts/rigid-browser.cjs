@@ -34,7 +34,10 @@ const assert=require('node:assert/strict');
     assert.ok((await stats()).bodies.some(b=>b.material==='metal'));
     await page.getByText('Experimental forces',{exact:true}).click();
     await tool('sink');
-    const target=(await stats()).bodies.find(b=>b.glyph && b.y>50 && b.y<300);
+    // the toolbar stands down the left edge on computers: aim at a letter that is not under it
+    const bar=await page.locator('.hud').first().boundingBox();
+    const clear=b=>!bar || b.x*2<bar.x-8 || b.x*2>bar.x+bar.width+8 || b.y*2<bar.y-8 || b.y*2>bar.y+bar.height+8;
+    const target=(await stats()).bodies.find(b=>b.glyph && b.y>50 && b.y<300 && clear(b));
     assert.ok(target);
     await page.mouse.click(target.x*2,target.y*2);
     const end=await benchmark('Black hole');

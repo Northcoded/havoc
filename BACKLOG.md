@@ -24,6 +24,10 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 - [x] Water soaks down through piles of crumbs and ash and puts out fire buried in them or under water. Wet crumbs don't catch again until they dry.
 - [x] Speed: a piece lying still is no longer worked out or redrawn cell by cell every frame, and only the parts of the page that changed are described to the renderer. Heavy scenes (loose pieces, water and snow) take about half the time they did.
 - [x] Small chips under something a thousand times heavier are ground to crumbs, so a block can't roll on them forever.
+- [x] Desktop toolbar stands down the left edge (phones keep the bottom bar); the laboratory moves over to make room.
+- [x] Water: settled water keeps still; the surface is drawn at the average height of its neighbours with a bright line; ripples travel from drops, splashes and pieces landing; pools reflect what is above them (only things, not empty air), bent by the ripples; pieces under water are tinted by it, bluer the deeper.
+- [ ] Water next: a glossy sheen for thin films on ledges, streams and droplets that bead.
+- [ ] The left toolbar covers the leftmost ~210px of the page: maybe a tuck-away button.
 - [ ] Next: sagging under their own weight.
 - [x] Phones: picking a physical tool tucks the tool sheet away and keeps the tool and a size slider on the bar; the sheet is shorter. Scrolled down the playground, an "Unleash here" button follows, so the world starts where you are. The laboratory puts its stage first.
 - [x] Shoot aims with a red reticle (cursor on computers, a brief mark where a finger taps). On paper and cards it burns a hole the size of the slider: its pixels drop out, the lip glows and creeps a little way before it goes out. Glass and stone still crack, metal dents.

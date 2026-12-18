@@ -803,6 +803,9 @@
         count+=drawn;g.restore();
       }
       for(const id of fragmentCache.keys())if(!active.has(id))fragmentCache.delete(id);
+      // pieces under water: seen through it, bluer the deeper they are
+      const under=frame.underWater;
+      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(18,96,150,${Math.min(.6,.12+under[k+1]*.03).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
       // flames and ash pass in front of the picture
       const flying=frame.flying||[];
       for(let k=0;k<flying.length;k+=2){
@@ -1106,6 +1109,18 @@
     .preferences [data-world-status]{max-width:290px;line-height:1.4}
     .unified .brand{display:none}
     .unified:not(.phone){max-height:54vh;overflow:auto}
+    /* desktop: the bar stands down the left edge, so the whole page is clear to aim at */
+    .hud.unified:not(.phone){left:12px;top:50%;bottom:auto;transform:translateY(-50%);width:196px;max-width:196px;max-height:calc(100vh - 24px);padding:8px;animation:riseL .4s cubic-bezier(.2,1.2,.3,1)}
+    @keyframes riseL{from{transform:translateY(-50%) translateX(-40px);opacity:0}}
+    .unified:not(.phone) .full{width:100%}
+    .unified:not(.phone) .categories{flex-direction:column;align-items:stretch;gap:2px}
+    .unified:not(.phone) .categories button{width:100%;box-sizing:border-box;place-items:center start;padding:0 10px}
+    .unified:not(.phone) .tooltray{justify-content:flex-start}
+    .unified:not(.phone) .actions,.unified:not(.phone) .preferences{justify-content:flex-start}
+    .unified:not(.phone) .size input{width:100%;flex:1}
+    .unified:not(.phone) .size{width:100%;box-sizing:border-box}
+    .unified:not(.phone) .preferences select{max-width:100%}
+    .unified:not(.phone) + .tip{left:222px;top:16px;bottom:auto;transform:none}
 
     @keyframes riseP{from{transform:translateY(40px);opacity:0}}
     .hud.phone{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:none;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:6px 8px 8px;border-radius:22px;animation:riseP .45s cubic-bezier(.2,1.2,.3,1)}

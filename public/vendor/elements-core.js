@@ -363,7 +363,24 @@ function ENGINE(env) {
   // hard, it and a little of the surface around it jump up as droplets (kind 6 sparks) that come down as water again.
   let fv = null;
   function drop(x, y, vx, vy) { return spark(x + 0.5, y + 0.5, vx, vy, [92, 150, 235], 240, 6); }
+  // Ripples: a height for every column of the screen, travelling sideways and dying away. Only drawn on water surfaces.
+  let waveH = null, waveV = null, waveOn = 0;
+  function ripple(x, amp) {
+    if (!rigid) return;
+    if (!waveH || waveH.length !== W) { waveH = new Float32Array(W); waveV = new Float32Array(W); }
+    for (let k = -4; k <= 4; k++) { const c = x + k; if (c > 0 && c < W - 1) waveV[c] -= amp * Math.exp(-k * k / 6); }
+    waveOn = 240;
+  }
+  function stepWaves() {
+    if (!waveOn || !waveH) return; waveOn--;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let x = 1; x < W - 1; x++) waveV[x] = (waveV[x] + (waveH[x - 1] + waveH[x + 1] - 2 * waveH[x]) * 0.22 - waveH[x] * 0.012) * 0.985;
+      for (let x = 1; x < W - 1; x++) waveH[x] += waveV[x];
+    }
+    if (!waveOn) { waveH.fill(0); waveV.fill(0); }
+  }
   function splashAt(i, x, y, v) {
+    if (rigid) ripple(x, Math.min(3, v * 0.08));
     if (R() > 0.4 || (opts.materialAware && R() > 0.25)) return;
     const k = Math.min(1, (v - 6) / 18), n = opts.materialAware ? 1 : 1 + ((k * 3) | 0);
     if(rigid?.sealed){
@@ -392,7 +409,7 @@ function ENGINE(env) {
   }
   function liquid(i, x, y, m, spread) {
     if (fall(i, m, x, y + 1)) { if (m === WATER && fv) { const j = i + W; if (grid[j] === WATER) { fv[j] = fv[i] < 250 ? fv[i] + 1 : 250; fv[i] = 0; } } return; }
-    if (m === WATER && fv && fv[i]) { const v = fv[i]; fv[i] = 0; if (v > (opts.materialAware ? 24 : 7)) { splashAt(i, x, y, v); if (grid[i] !== WATER) return; } }
+    if (m === WATER && fv && fv[i]) { const v = fv[i]; fv[i] = 0; if (rigid && v > 3 && grid[i - W] !== WATER) ripple(x, Math.min(1.6, v * 0.06)); if (v > (opts.materialAware ? 24 : 7)) { splashAt(i, x, y, v); if (grid[i] !== WATER) return; } }
     // tilted: water on top climbs toward the low side, so the surface leans and the pool piles up there
     const tl = opts.tilt || 0;
     if (Math.abs(tl) > 0.15 && y > 0 && grid[i - W] === E && R() < (Math.abs(tl) - 0.1) * 0.6) {
@@ -407,6 +424,15 @@ function ENGINE(env) {
     // Under tilt, do not undo the gravity bias by flowing uphill when blocked.
     if (Math.abs(tl) <= 0.15 && (x + dir < 0 || x + dir >= W || grid[i + dir] !== E)) dir = -dir;
     if (Math.abs(tl) > 0.15) dir = tl > 0 ? 1 : -1;
+    else if (rigid && m === WATER) {
+      // Settled water keeps still: it moves sideways only towards somewhere it can fall, and otherwise just now and then.
+      let open = false;
+      for (const dd of [dir, -dir]) {
+        for (let s = 0, nx = x; s < spread; s++) { nx += dd; if (nx < 0 || nx >= W) break; const j = y * W + nx; if (grid[j] !== E) break; if (y + 1 < H && grid[j + W] === E) { open = true; break; } }
+        if (open) { dir = dd; break; }
+      }
+      if (!open && R() > (grid[i - W] === E ? 0.18 : 0.04)) return;   // the top layer still levels out, slowly
+    }
     let ci = i, cx = x;
     for (let s = 0; s < spread; s++) {
       const nx = cx + dir;
@@ -2286,6 +2312,7 @@ function ENGINE(env) {
         // fraction from the waterline at both flanks instead of counting only
         // the single wet layer on the underside.
         s.wet=wet/s.n;
+        if(wet && !s.inWater && simulationSteps>30)ripple(Math.round(s.x),Math.min(3,.5+Math.hypot(s.vx,s.vy)*.5+Math.sqrt(s.n)*.01)); s.inWater=wet>0;
         const body=registry.get(s.bodyIdentity);
         if(wet && body){
           const {min,max}=body.bounds;
@@ -2798,7 +2825,105 @@ function ENGINE(env) {
   // a see-through colour over the page's cover colour (or over nothing, if nothing needs covering)
   function over(r, g, b, a, cr, cg, cb) { return cr >= 0 ? rgb(cr + (r - cr) * a, cg + (g - cg) * a, cb + (b - cb) * a) : rgba(r, g, b, a * 255); }
 
+  // The top of the water, drawn after the cells: a lone cell sticking up is smoothed away, a one-cell gap filled, and the
+  // surface lifted or lowered by the ripples. Thin films don't dip.
+  const surf = [], underWater = []; let underCol = null, underAt = null, underTop = null;
+  // What lies above a pool, upside down in it: page, pieces and air, tinted and fading with depth, bent by the ripples.
+  let bodyRGB = null; const mirrored = new Map();   // piece -> the cells it was last written to
+  function bodiesForMirror() {
+    if (!bodyRGB || bodyRGB.length !== N) { bodyRGB = new Uint32Array(N); mirrored.clear(); }
+    const alive = new Set(sprites);
+    for (const [s, m] of mirrored) if (!alive.has(s)) { for (const i of m.cells) bodyRGB[i] = 0; mirrored.delete(s); }
+    for (const s of sprites) {
+      if (!s.at || !s.cr) continue;
+      const old = mirrored.get(s), pose = s.pose;
+      if (old && pose && old.x === pose.x && old.y === pose.y && old.a === pose.a && old.n === (s.alive ?? s.n)) continue;   // lying still
+      if (old) for (const i of old.cells) bodyRGB[i] = 0;
+      const cells = [];
+      for (let k = 0; k < s.n; k++) { const i = s.at[k]; if (i >= 0) { bodyRGB[i] = rgb(s.cr[k], s.cg[k], s.cb[k]); cells.push(i); } }
+      mirrored.set(s, { cells, x: pose?.x, y: pose?.y, a: pose?.a, n: s.alive ?? s.n });
+    }
+    // where one piece moved off another, the one still there writes itself again next time
+    for (const [s, m] of mirrored) if (m.cells.length && !bodyRGB[m.cells[0]] ) m.x = NaN;
+  }
+  function mirror(x, top, wave) {
+    const reach = Math.min(30, top - 1), slope = wave ? (waveH[x + 1] - waveH[x - 1]) : 0;
+    for (let yy = top; yy <= Math.min(H - 1, top + reach + 1); yy += CSZ) awake[(yy >> CS) * CW + (x >> CS)] = 1;   // a reflecting pool is redrawn whole every frame
+    for (let k = 1; k <= reach; k++) {
+      const yy = top + k; if (yy >= H) break;
+      const j = yy * W + x; if (grid[j] !== WATER) break;
+      if (!rendered[(yy >> CS) * CW + (x >> CS)]) continue;   // only freshly drawn water, or it would keep darkening
+      const a = 0.4 * Math.pow(1 - k / (reach + 1), 1.4); if (a < 0.03) break;
+      const sx = Math.max(0, Math.min(W - 1, x + Math.round(Math.max(-6, Math.min(6, slope * k * 0.7)) + Math.sin(fc * 0.05 + k * 0.45 + x * 0.08) * k * 0.04)));
+      const sy = top - k; if (sy < 0) break;
+      const q = sy * W + sx, m = grid[q];
+      let c;
+      if (m === PAGE) c = rgb(colR[q], colG[q], colB[q]);
+      else if (bodyRGB[q]) c = bodyRGB[q];
+      else if (m === E || m === SURF || m === WATER || gas[m]) continue;   // empty air shows nothing; only things are reflected
+      else c = buf[q];
+      if (!c) continue;
+      const w = buf[j], wr = w & 255, wg = (w >> 8) & 255, wb = (w >> 16) & 255;
+      const cr = c & 255, cg = (c >> 8) & 255, cb = (c >> 16) & 255;
+      // the reflection is tinted by the water: blue stays, warm colours are dimmed
+      buf[j] = rgb(wr + (cr * 0.8 - wr) * a, wg + (cg * 0.9 - wg) * a, wb + (cb - wb) * a);
+    }
+  }
+  function waterSurface(markDrawn) {
+    bodiesForMirror();
+    // body cells beneath each surface, with how deep they lie; a column keeps its list for a few frames between redraws
+    if (!underCol || underCol.length !== W) { underCol = Array(W).fill(null); underAt = new Int32Array(W); underTop = new Int32Array(W); }
+    const seen = new Set();
+    for (const i of surf) {
+      const x = i % W; if (!seen.has(x)) { seen.add(x); underCol[x] = []; }
+      const list = underCol[x];
+      for (let yy = ((i / W) | 0) + 1, d = 1, wd = 1; yy < H && list.length < 400; yy++, d++) {
+        const j = yy * W + x, m = grid[j];
+        if (m === WATER) wd++;
+        if (bodyRGB[j] && wd < 3) break;   // a few drops lying on a piece don't put it under water
+        if (bodyRGB[j]) { list.push(j, wd); if (d === 1 || !(yy & (CSZ - 1))) { awake[(yy >> CS) * CW + (x >> CS)] = 1; awake[((i / W | 0) >> CS) * CW + (x >> CS)] = 1; } }
+        else if (m !== WATER) break;
+      }
+      underAt[x] = fc; underTop[x] = i;
+    }
+    underWater.length = 0;
+    for (let x = 0; x < W; x++) {
+      const list = underCol[x]; if (!list || !list.length) continue;
+      if (fc - underAt[x] > 6 || grid[underTop[x]] !== WATER || bodyRGB[underTop[x]]) { underCol[x] = null; continue; }   // its surface has gone
+      for (let k = 0; k < list.length; k += 2) if (bodyRGB[list[k]]) underWater.push(list[k], list[k + 1]);
+    }
+    const wave = waveOn && waveH;
+    for (const i of surf) {
+      const x = i % W, y = (i / W) | 0;
+      if (y < 3 || y >= H - 3 || x < 1 || x >= W - 2 || grid[i - W] !== E) continue;
+      const air = buf[i - W], top = buf[i], second = buf[i + W], body = grid[i + 2 * W] === WATER ? buf[i + 2 * W] : second;
+      // the surface drawn at the average height of its neighbours, so steps a cell or two high melt into a line
+      let sum = 0, n = 0;
+      for (let k = -3; k <= 3; k++) {
+        const c = x + k; if (c < 0 || c >= W) continue;
+        for (let d = -3; d <= 3; d++) { const yy = y + d; if (yy < 1 || yy >= H) continue; const j = yy * W + c; if (grid[j] === WATER && grid[j - W] === E) { sum += yy; n++; break; } }
+      }
+      let t = n >= 3 ? Math.round(sum / n) : y;
+      if (t < y && grid[(t) * W + x] !== E) t = y;
+      if (t > y && grid[(t + 2) * W + x] !== WATER) t = y;
+      const o = wave ? Math.max(-2, Math.min(2, Math.round(waveH[x]))) : 0;
+      let nt = t - o;
+      if (o > 0) for (let k = 1; k <= o; k++) if (grid[(t - k) * W + x] !== E) { nt = t - k + 1; break; }
+      if (o < 0 && grid[(t + 3) * W + x] !== WATER) nt = t;
+      if (grid[i + 5 * W] === WATER) mirror(x, nt, wave);
+      if (nt === y) continue;
+      if (nt < y) for (let yy = nt; yy < y; yy++) if (grid[yy * W + x] !== E) { nt = yy + 1; }
+      if (nt === y) continue;
+      for (let yy = Math.min(y, nt), end = Math.max(t, nt) + 1; yy <= end; yy++) {
+        buf[yy * W + x] = yy < nt ? air : yy === nt ? top : yy === nt + 1 ? second : body;
+      }
+      markDrawn(x, Math.min(y, nt) - 1); markDrawn(x, Math.max(t, nt) + 2);
+    }
+    if (wave) for (const i of surf) markDrawn(i % W, (i / W) | 0);
+    surf.length = 0;
+  }
   function render() {
+    if (rigid) stepWaves();
     const relight = (fc & 1) === 0;
     if (relight) { sweepLight(); spR.fill(0); spG.fill(0); spB.fill(0); }
     for (let c = 0; c < CW * CH; c++) rendered[c] = (opts.materialAware && !rigid && sprites.length>0) || awake[c] || ((c + fc) & 3) === 0 ? 1 : 0;
@@ -2875,7 +3000,9 @@ function ENGINE(env) {
                 const d = Math.min(liq, 50) / 50, f = 1 - d * 0.62;
                 const sh = Math.sin(x * 0.22 + y * 0.13 + fc * 0.07) * 4 + ((shade[i] & 15) - 8) * 0.45;
                 r = (24 + sh * 0.4) * f; g = (125 + sh) * f; b = (188 + sh) * f + 10 * d;
-                if (liq === 0) { r += 70; g += 80; b += 40; } else if (liq === 1) { r += 25; g += 30; b += 15; }
+                if (rigid) {
+                  if (liq === 0) { r += 105; g += 100; b += 62; if (grid[i - W] === E) surf.push(i); } else if (liq === 1) { r += 22; g += 26; b += 14; }
+                } else if (liq === 0) { r += 70; g += 80; b += 40; } else if (liq === 1) { r += 25; g += 30; b += 15; }
                 liq++; depth++; break;
               }
               case OIL: {
@@ -2981,6 +3108,7 @@ function ENGINE(env) {
       }
     }
     const markDrawn = (x, y) => { awake[(y >> CS) * CW + (x >> CS)] = 1; };   // so next frame redraws and erases it
+    if (rigid && surf.length) waterSurface(markDrawn);
     bodyGlow.length = 0;
     // falling pieces
     for (const s of sprites) {
@@ -3277,7 +3405,7 @@ function ENGINE(env) {
         }
       }
     }
-    const out = { t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [...(textureDamage?[textureDamage.buffer]:[]),b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }
