@@ -1477,6 +1477,33 @@ function ENGINE(env) {
   // Rigid worlds only: a deck carries its own weight and whatever rests on it. Too long a span for its depth
   // cracks from the stretched side until it parts, and a piece that no longer balances on its posts falls.
   let zone = null;
+  // Bend a part towards the sag it should have, one cell per column per check; columns spring back when unloaded.
+  // Each column's cells keep showing their own part of the picture as they move.
+  function sagPart(deck, part, sagTo) {
+    if (!deck.sagAt) deck.sagAt = new Map();
+    const cols = new Map();
+    for (const i of part) { const x = i % W; if (!cols.has(x)) cols.set(x, []); cols.get(x).push(i); }
+    const moved = new Map();
+    for (const [x, cells] of cols) {
+      const cur = deck.sagAt.get(x) || 0, want = sagTo.get(x) || 0;
+      if (want === cur) continue;
+      cells.sort((a, b) => b - a);   // bottom first
+      if (want > cur) {
+        const below = cells[0] + W;
+        if (below >= N || (grid[below] !== E && !gas[grid[below]])) continue;   // something under it: it rests there
+        for (const i of cells) { swap(i, i + W); moved.set(i, i + W); }
+        deck.sagAt.set(x, cur + 1);
+      } else {
+        const above = cells[cells.length - 1] - W;
+        if (above < 0 || (grid[above] !== E && !gas[grid[above]])) continue;
+        for (let k = cells.length - 1; k >= 0; k--) { swap(cells[k], cells[k] - W); moved.set(cells[k], cells[k] - W); }
+        deck.sagAt.set(x, cur - 1);
+      }
+    }
+    if (!moved.size) return;
+    const touched = new Set(); for (const [i] of moved) { const e = els[owner[i]] || els[owner[moved.get(i)]]; if (e) touched.add(e); }
+    for (const e of touched) e.cells = e.cells.map(i => moved.has(i) ? moved.get(i) : i);   // the element follows its cells
+  }
   function checkLoads() {
     if (simulationSteps % 4) return;
     const groups = new Map();
@@ -1522,6 +1549,7 @@ function ENGINE(env) {
         // [from, to, length factor, where it bends most]: spans between posts, then the overhang at each end
         const spans = [[left, feet[0], 1.5, 1], [feet[feet.length - 1], right, 1.5, 0]];
         for (let k = 1; k < feet.length; k++) if (feet[k] - feet[k - 1] > 2) spans.push([feet[k - 1], feet[k], 1, 0.5]);
+        const sagTo = new Map();   // how far each column of this part would bend down under what it carries
         for (const [a, b, factor, at] of spans) {
           if (b - a < 6) continue;
           let load = 0;
@@ -1530,12 +1558,17 @@ function ENGINE(env) {
             if (share > 0 && s.y < top && Math.abs(s.vy) < 1 && s.y + s.maxR > top - 4) load += share * s.n * materialOf(s.material).density;
           }
           const length = (b - a) * factor * Math.sqrt(1 + load / ((b - a) * thick * materialOf(deck.material).density));
+          for (let x = a; x <= b; x++) {   // sagging before it cracks: deeper the longer and more loaded the span, for its depth
+            const t = (x - a) / (b - a), bend = at === 0.5 ? 4 * t * (1 - t) : at ? t * t : (1 - t) * (1 - t);
+            if (!under.has(x)) sagTo.set(x, Math.max(sagTo.get(x) || 0, Math.min(7, Math.round(0.45 * Math.max(0, length - 3 * thick) * bend / thick))));
+          }
           for (let x = a + 2; x <= b - 2; x++) {
             const t = (x - a) / (b - a), bend = at === 0.5 ? 4 * t * (1 - t) : at ? t * t : (1 - t) * (1 - t);
             const strain = length * Math.sqrt(bend) / Math.max(1, depth.get(x) || 1);
             if (!worst || strain > worst.strain) worst = { strain, x, below: at === 0.5, part, depth, thick };
           }
         }
+        sagPart(deck, part, sagTo);
       }
       for (const i of loose) zone[i] = 0;
       if (!worst || worst.strain < 10) { deck.cracking = null; continue; }
@@ -3044,7 +3077,7 @@ function ENGINE(env) {
                   const below = y + 1 < H ? grid[i + W] : STONE, side = (x > 0 && grid[i - 1] === WATER) || (x + 1 < W && grid[i + 1] === WATER);
                   const thin = !(x > 0 && grid[i - 1] === WATER && x + 1 < W && grid[i + 1] === WATER);   // a stream, not the middle of a mass
                   const falling = fv && fv[i] > 1 && thin;
-                  if (liq === 0 && below !== WATER && !side && grid[i - W] !== WATER) { buf[i] = over(150, 205, 238, 0.5, cr, cg, cb); depth = 0; liq = 0; continue; }   // a drop on its own: a soft, see-through bead (bright ones looked like static in spray)
+                  if (liq === 0 && below !== WATER && !side && grid[i - W] !== WATER) { buf[i] = over(150, 205, 238, below === E || gas[below] ? 0.28 : 0.5, cr, cg, cb); depth = 0; liq = 0; continue; }   // a drop on its own: a soft, see-through bead (bright ones looked like static in spray)
                   else if (falling) {
                     // falling water: paler the faster, in streaks that run down with it
                     const k = Math.min(0.45, fv[i] * 0.03) * (0.35 + (shade[i] & 15) / 18);   // each cell's own shade moves down with it
@@ -3230,7 +3263,7 @@ function ENGINE(env) {
         for (const j of f > 0.45 && x + 1 < W ? [i, i + 1] : [i]) { buf[j] = (c & 0xffffff) | (Math.min(255, 110 + f * 220) << 24); lbuf[j] = LB(rgb((c & 255) * 0.5, ((c >> 8) & 255) * 0.36, ((c >> 16) & 255) * 0.15)); flying.push(j, buf[j]); }
         markDrawn(x, y); continue;
       }
-      if (p.kind === 6 && rigid) { const i = y * W + x; buf[i] = rgba(120, 180, 236, 140); lbuf[i] = 0; flying.push(i, buf[i]); markDrawn(x, y); continue; }   // spray: see-through, or a splash looks like static
+      if (p.kind === 6 && rigid) { const i = y * W + x; buf[i] = rgba(120, 180, 236, 105); lbuf[i] = 0; flying.push(i, buf[i]); markDrawn(x, y); continue; }   // spray: see-through, or a splash looks like static
       if (p.kind === 5 || p.kind === 6) { const i = y * W + x; buf[i] = rgb(p.col[0], p.col[1], p.col[2]); lbuf[i] = 0; markDrawn(x, y); continue; }   // a pixel in flight: its own colour, no glow
       const i = y * W + x, f = Math.max(0.15, p.life / p.max), tw = p.kind === 2 && R() < 0.15 ? 0.3 : 1;
       const c = rgb(p.col[0] * f * tw + 40 * f, p.col[1] * f * tw + 40 * f, p.col[2] * f * tw + 40 * f);

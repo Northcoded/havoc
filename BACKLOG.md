@@ -34,7 +34,8 @@ Transparent hairline dividers no longer support rigid bodies. Solid cards still 
 - [x] The left toolbar tucks away into a slim tab (remembered for the session) and comes back with a click.
 - [x] Fracture on the page cracks it where it is hit (size from the slider) and drops the shards cracked loose, instead of tearing the whole card off. Laser heat scorches smoothly (it used to char every other cell, a grid of dots). Cut is a knife: drag to cut a thin line; the cut pixels drop in their own colours and a piece cut free falls.
 - [x] A shot's creeping fire is held by a fireproof ring for a while (the damp ring dried out in the heat and one hole in three could spread across a picture). Splash spray and lone drops are see-through; streaks only on thin falling streams, not inside a mass of water.
-- [ ] Next: sagging under their own weight.
+- [x] Sagging: decks and beams on posts bend under their own weight and what they carry before they crack, a cell per column at a time, keeping their picture; unloaded columns spring back. Falling drizzle (cooled steam) and spray are fainter.
+- [x] Image build uses Docker login v4 / build-push v7 (Node 24).
 - [x] Phones: picking a physical tool tucks the tool sheet away and keeps the tool and a size slider on the bar; the sheet is shorter. Scrolled down the playground, an "Unleash here" button follows, so the world starts where you are. The laboratory puts its stage first.
 - [x] Shoot aims with a red reticle (cursor on computers, a brief mark where a finger taps). On paper and cards it burns a hole the size of the slider: its pixels drop out, the lip glows and creeps a little way before it goes out. Glass and stone still crack, metal dents.
 - [x] Blast bursts pictures into their own pixels out to a ragged edge; torn and shot pictures drop every removed cell as its own colour, nothing vanishes. Grains keep the picture's colour.
