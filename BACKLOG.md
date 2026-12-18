@@ -2,6 +2,10 @@
 
 Last updated 2026-12-17. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
 
+## Recording follow-up
+
+Transparent hairline dividers no longer support rigid bodies. Solid cards still carry loads. Repeated dents and pulls blend toward a bounded shape. The creeping burn spreads more slowly and small fragments emit fewer flames. The tuck-away toolbar has larger controls and visible keyboard focus.
+
 ## Laboratory on the shared solver (2026-12-17)
 
 - [x] All 13 laboratory experiments run on the shared Matter solver. Dominoes topple down the row, the load-bearing beam falls when its post is removed, and uneven heat breaks glass into shards.

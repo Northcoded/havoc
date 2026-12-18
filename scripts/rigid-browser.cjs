@@ -34,12 +34,16 @@ const assert=require('node:assert/strict');
     assert.equal(shot.bodies.filter(b=>b.glyph).length,4);
     assert.ok(shot.bodies.some(b=>Math.abs(b.angle)>.1));
     await tool('weight');
-    await page.mouse.click(160,120);
+    // A weight dropped above the masthead must pass the decorative rule.
+    await page.mouse.click(190,12);
+    await page.waitForFunction(()=>__elements.stats_().then(s=>s.bodies.some(b=>b.material==='metal' && b.y>30)));
     await page.waitForTimeout(500);
     assert.ok((await stats()).bodies.some(b=>b.material==='metal'));
     await page.getByText('Experimental forces',{exact:true}).click();
     await tool('sink');
-    // the toolbar stands down the left edge on computers: aim at a letter that is not under it
+    // Expose the landing area even when all four letters are behind the tools.
+    await page.click('.tuck');
+    await page.waitForFunction(()=>{const h=document.querySelector('#elements-host');return (h.shadowRoot||h).querySelector('.hud').getBoundingClientRect().right<40;});
     const bar=await page.locator('.hud').first().boundingBox();
     const clear=b=>!bar || b.x*2<bar.x-8 || b.x*2>bar.x+bar.width+8 || b.y*2<bar.y-8 || b.y*2>bar.y+bar.height+8;
     const target=(await stats()).bodies.find(b=>b.glyph && b.y>50 && b.y<300 && clear(b));

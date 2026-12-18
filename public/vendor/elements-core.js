@@ -925,7 +925,7 @@ function ENGINE(env) {
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, ASH); else grid[i] = E; break; }
               life[i]--;
               heatTo(x, y, 600, 0.03);
-              if (R() < 0.45) {
+              if (R() < (opts.materialAware ? .16 : .45)) {
                 const d = UP5[(R() * 5) | 0], nx = x + d[0], ny = y + d[1];
                 if (nx >= 0 && nx < W && ny >= 0 && grid[ny * W + nx] === E) {
                   if (R() < 0.05) set(nx, ny, SMOKE, rr(60, 150)); else set(nx, ny, FIRE, rr(10, 30));
@@ -1729,7 +1729,7 @@ function ENGINE(env) {
         else{
           const rise=-(si*dx+co*dy);   // which way is up once the piece has turned
           const grain=.55+.9*Math.abs(Math.sin(s.lx[q]*.31+Math.sin(s.ly[q]*.23)*2.1)*Math.cos(s.ly[q]*.27+s.lx[q]*.11));
-          if(R()<.1*(1+.65*rise)*grain*m.burn*heatUp)igniteBody(s,q);
+          if(R()<.075*(1+.65*rise)*grain*m.burn*heatUp)igniteBody(s,q);
         }
       }
       for(let n=0;n<4;n++){
@@ -1903,7 +1903,7 @@ function ENGINE(env) {
           const start=x;
           while (x<W) {
             const i=y*W+x, m=grid[i];
-            if (!(m===PAGE && (!els[owner[i]]?.glyph || (layer[i]===2 && !boxGone[boxOf[i]])) || m===STONE || m===ICE || m===GLASS || m===WOOD || m===SURF)) break;
+            if (!(m===PAGE && !els[owner[i]]?.divider && (!els[owner[i]]?.glyph || (layer[i]===2 && !boxGone[boxOf[i]])) || m===STONE || m===ICE || m===GLASS || m===WOOD || m===SURF)) break;
             x++;
           }
           if (start===x) { x++; continue; }
@@ -1977,7 +1977,9 @@ function ENGINE(env) {
       const u=(x-s.x)*co+(y-s.y)*sn,v=(y-s.y)*co-(x-s.x)*sn;
       if(!s.rest)s.rest={x:s.dx.slice(),y:s.dy.slice()};
       const radius=Math.max(3,s.maxR*.48);
-      const amount=Math.min(.3,energy*compliance*.45);
+      // Saturate successive loads smoothly instead of clipping individual cells.
+      const amount=Math.min(.16,energy*compliance*.32);
+      const blend=amount/.16;
       const load=Math.hypot(u,v)||1;
       const normalX=u/load,normalY=(v||(!u?1:0))/load;
       let mx=0,my=0;
@@ -1987,14 +1989,12 @@ function ENGINE(env) {
         const strain=influence*amount;
         const along=px*normalX+py*normalY;
         const across=py*normalX-px*normalY;
-        const stretch=tension ? amount*Math.max(0,along)*.32 : -strain*radius;
+        const stretch=tension ? amount*Math.max(0,along)*.28 : -strain*radius*.65;
         // Transverse buckling under compression, narrowing under tension.
         const buckle=tension ? -across*amount*.06 :
-          Math.sin(along*5/radius)*across*strain*.28;
-        s.dx[k]+=normalX*stretch-normalY*buckle;
-        s.dy[k]+=normalY*stretch+normalX*buckle;
-        s.dx[k]=Math.max(px-radius*.36,Math.min(px+radius*.36,s.dx[k]));
-        s.dy[k]=Math.max(py-radius*.36,Math.min(py+radius*.36,s.dy[k]));
+          Math.sin(along*3/radius)*across*strain*.12;
+        s.dx[k]+=normalX*stretch-normalY*buckle-blend*(s.dx[k]-px);
+        s.dy[k]+=normalY*stretch+normalX*buckle-blend*(s.dy[k]-py);
         mx+=s.dx[k];my+=s.dy[k];
       }
       mx/=s.n;my/=s.n;
@@ -2377,11 +2377,11 @@ function ENGINE(env) {
           s.damage=(s.damage||0)+2*materialOf(s.material).burn;
           for(let k=0;k<s.n;k++){
             s.cl[k]=Math.max(s.cl[k],Math.min(255,s.damage));
-            if(R()>.014 && s.damage<255)continue;
+            if(R()>Math.min(.008,5/s.n) && s.damage<255)continue;
             const x=Math.round(s.x+Math.cos(s.a)*s.dx[k]-Math.sin(s.a)*s.dy[k]);
             const y=Math.round(s.y+Math.sin(s.a)*s.dx[k]+Math.cos(s.a)*s.dy[k]);
             if(x>=0&&x<W&&y>=0&&y<H&&grid[y*W+x]===E)
-              set(x,y,s.damage>=255?(R()<.4?ASH:EMBER):FIRE,rr(18,48));
+              set(x,y,s.damage>=255?(R()<Math.min(.03,12/s.n)?EMBER:ASH):FIRE,rr(10,24));
           }
         }
         if(s.embers?.size || s.unshaped){
@@ -3248,7 +3248,7 @@ function ENGINE(env) {
     if (rigid) growFuel();
     initGrid = grid.slice();
     els = [null];
-    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, glyph:e.glyph, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, material: e.material || 'legacy' });
+    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, divider:e.divider, glyph:e.glyph, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, material: e.material || 'legacy' });
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
     for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);

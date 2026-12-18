@@ -25,7 +25,13 @@ const assert=require('node:assert/strict');
     await p.selectOption('#experiment','collapse');
     await p.click('#run');
     await p.waitForSelector('#remove-post:enabled');
-    const initial=await advance(5);
+    // Capture the loaded scene as soon as the worker applies the drops.
+    // The post timer follows wall time even when rendering is slow.
+    const loaded=await p.waitForFunction(async()=>{
+      const s=await __elements.stats_();
+      return s.bodies.length===3 && s;
+    });
+    const initial=await loaded.jsonValue();
     assert.deepEqual(initial.bodies.map(b=>b.material),['wood','metal','wood']);
     assert.ok(initial.counts[2]>10000 && initial.displaced===0);
     // Run takes the post away after two seconds, however many steps that is on this machine.

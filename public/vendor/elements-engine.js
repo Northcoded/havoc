@@ -403,6 +403,8 @@
         const b = cellBox(r, clipOf(el.parentElement)); if (b.x1 <= b.x0 || b.y1 <= b.y0) continue;
         const id = newEl(0.2, true, materialOf(el, /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? 'glass' : el.tagName === 'BUTTON' ? 'plastic' : 'panel')); idOf.set(el, id); if(cfg.materialAware && el.hasAttribute('data-havoc-structure')) {els[id-1].structure=el.dataset.havocStructure;els[id-1].anchor=el.hasAttribute('data-havoc-anchor');}
         if(cfg.materialAware){
+          // A hairline divider is visible ink, not a load-bearing shelf.
+          els[id-1].divider=bgc[3]<.02 && !els[id-1].structure && sides.every(side=>side.w<=1);
           const w=b.rx1-b.rx0,h=b.ry1-b.ry0;
           if(w>0&&h>0&&w*h<=W*H){
             const hi=document.createElement('canvas');hi.width=Math.ceil(w*CELL*DPR);hi.height=Math.ceil(h*CELL*DPR);
@@ -1094,15 +1096,19 @@
     .nm{display:none}
     .full{display:contents}
     .hud.unified{background:#1b201e;border:1px solid #4b504b;border-radius:13px;bottom:10px;box-shadow:0 8px 24px #0005}
-    .unified:not(.phone) .full,.unified.phone.open .full{display:grid;gap:6px;width:min(610px,calc(100vw - 42px))}
+    .unified:not(.phone) .full,.unified.phone.open .full{display:grid;gap:6px;width:min(740px,calc(100vw - 42px))}
     .unified [hidden]{display:none!important}
     .categories,.tooltray,.actions,.preferences{display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap}
-    .categories button,.tooltray button[data-world],.unified summary,.unified details button{width:auto;height:28px;padding:0 9px;font:500 12px system-ui;border-radius:6px;cursor:pointer;color:#d1d5ce;white-space:nowrap}
+    .categories button,.tooltray button[data-world],.unified summary,.unified details button{width:auto;height:36px;padding:0 10px;font:600 14px system-ui;border-radius:6px;cursor:pointer;color:#d1d5ce;white-space:nowrap}
     .categories button[aria-pressed=true],.tooltray button.on{background:#394639;color:#d6efb0;box-shadow:none}
     .tooltray{padding:4px;border-block:1px solid #ffffff18}
-    .actions button,.tooltray button[data-id]{height:34px;width:31px}
+    .actions button,.tooltray button[data-id]{height:42px;width:42px}
     .selection{color:#c6e58b;font:600 12px system-ui;min-width:76px}
-    .unified summary{line-height:28px}
+    .unified summary{line-height:36px}
+    .unified button:focus-visible,.unified summary:focus-visible{outline:2px solid #d9ee9d;outline-offset:-2px}
+    .unified .categories,.unified .actions,.unified .tooltray{gap:7px}
+    .unified .tooltray button{min-width:42px;min-height:42px}
+    .unified .selection{font-size:14px}
     .unified details[open]{display:flex;flex-wrap:wrap;justify-content:center;width:100%}
     .preferences{gap:9px;font:12px system-ui;padding:6px}
     .preferences select{background:#343b35;color:#eee;border:1px solid #545a52;border-radius:5px;padding:4px;max-width:145px}
@@ -1110,7 +1116,7 @@
     .unified .brand{display:none}
     .unified:not(.phone){max-height:54vh;overflow:auto}
     /* desktop: the bar stands down the left edge, so the whole page is clear to aim at */
-    .hud.unified:not(.phone){left:12px;top:50%;bottom:auto;transform:translateY(-50%);width:196px;max-width:196px;max-height:calc(100vh - 24px);padding:8px;animation:riseL .4s cubic-bezier(.2,1.2,.3,1)}
+    .hud.unified:not(.phone){left:12px;top:50%;bottom:auto;transform:translateY(-50%);width:224px;max-width:224px;max-height:calc(100vh - 24px);padding:8px;animation:riseL .4s cubic-bezier(.2,1.2,.3,1)}
     @keyframes riseL{from{transform:translateY(-50%) translateX(-40px);opacity:0}}
     .unified:not(.phone) .full{width:100%}
     .unified:not(.phone) .categories{flex-direction:column;align-items:stretch;gap:2px}
@@ -1120,7 +1126,7 @@
     .unified:not(.phone) .size input{width:100%;flex:1}
     .unified:not(.phone) .size{width:100%;box-sizing:border-box}
     .unified:not(.phone) .preferences select{max-width:100%}
-    .unified:not(.phone) + .tip{left:222px;top:16px;bottom:auto;transform:none}
+    .unified:not(.phone) + .tip{left:264px;top:16px;bottom:auto;transform:none}
     .hud.unified:not(.phone){transition:transform .28s cubic-bezier(.3,1.1,.4,1);padding-right:22px}
     .hud.unified:not(.phone) .tuck{position:absolute;top:6px;right:2px;width:18px;height:28px;border-radius:6px}
     .hud.unified:not(.phone) .tuck svg{width:14px;height:14px;transition:transform .28s}

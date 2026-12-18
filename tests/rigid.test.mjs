@@ -5,7 +5,7 @@ import Matter from '../public/vendor/matter.min.js';
 import '../public/vendor/glyph-physics.js';
 
 const source=readFileSync(new URL('../public/vendor/elements-core.js',import.meta.url),'utf8');
-function scene(material='ink') {
+function scene(material='ink',divider=false) {
   const W=100,H=72,N=W*H;
   const bytes=()=>new Uint8Array(N);
   const grid=bytes(),owner=bytes(),layer=bytes();
@@ -20,7 +20,7 @@ function scene(material='ink') {
   const engine=new Function('globalThis','Math',source+';return ENGINE')({Matter},math);
   engine({on:f=>receive=f,post:m=>{assert.notEqual(m.t,'error',JSON.stringify(m.error));result=m;}});
   receive({t:'init',gen:1,W,H,grid,owner,layer,boxOf:bytes(),colR:bytes(),colG:bytes(),colB:bytes(),
-    els:[{children:[],glyph:material==='ink'?1:0,material}],boxCol:[[0,0,0]],bodyBg:[0,0,0],materialAware:true,rigid:true});
+    els:[{children:[],divider,glyph:material==='ink'?1:0,material}],boxCol:[[0,0,0]],bodyBg:[0,0,0],materialAware:true,rigid:true});
   function frame(...input){
     const rgba=()=>new ArrayBuffer(N*4);
     receive({t:'frame',gen:1,view:{top:0,viewH:H},input,
@@ -109,4 +109,14 @@ test('sealed basin conserves water as a metal load enters the pool',()=>{
   run(140);
   assert.ok(stats().displaced>0);
   assert.equal(stats().counts[2],initial);
+});
+
+test('weights fall through decorative dividers but land on solid panels',()=>{
+  for(const divider of [true,false]){
+    const {frame,stats,run}=scene('panel',divider);
+    frame(['worldEffect','weight',46,4,10,1]);
+    run(55);
+    const weight=stats().bodies.find(b=>b.material==='metal');
+    assert.ok(divider ? weight.y>40 : weight.y<12);
+  }
 });
