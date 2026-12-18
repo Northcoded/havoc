@@ -167,6 +167,7 @@ function ENGINE(env) {
   function fling(x, y, cr, cg, cb, cx, cy, power, wait = 0) {
     const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1, v = power * (0.3 + R()) * Math.max(0.15, 1 - d / 60);
     const p = spark(x, y, dx / d * v + (R() - 0.5) * 0.5, dy / d * v - R() * 0.9, [cr, cg, cb], 900, 9);
+    if (p) p.y0 = y;
     if (p && wait) { p.wait = wait; p.vx *= 0.15; p.vy = Math.max(0, p.vy * 0.1); }   // hangs in its place, then drops
     return p;
   }
@@ -275,7 +276,7 @@ function ENGINE(env) {
       const lip = Math.max(1, rad * (rim[q] * (1 - t + q) + rim[(q + 1) % 11] * (t - q)));
       const burnable = materialOf(els[owner[i]]?.material).burn > 0.3;
       if (d <= lip) {
-        const sc = d > lip - 1.6 ? 0.55 : 1;   // the lip is scorched
+        const sc = d > lip - 1.6 ? 0.82 : 1;   // the lip is a little scorched
         if (d < lip * 0.5) fling(cx + 0.5, cy + 0.5, colR[i] * sc, colG[i] * sc, colB[i] * sc, x, y, 1.4);
         else fling(cx + 0.5, cy + 0.5, colR[i] * sc, colG[i] * sc, colB[i] * sc, x, y, 0.3, 1 + (R() * (3 + d * 1.5)) | 0);
         setI(i, PIXEL); setI(i, E); hole[i] = 1; pristine[i] = 0;
@@ -1139,6 +1140,11 @@ function ENGINE(env) {
         const x = p.x | 0, y = p.y | 0; if (x < 0 || x >= W) continue;
         if (y < 0) { out.push(p); continue; }
         const m = y < H ? grid[y * W + x] : SURF;
+        // once clear of where it came from, it settles on the first ledge below: an open cell with something under it
+        if (rigid && m === E && y > (p.y0 ?? -1) + 2 && y + 1 < H && !hole[y * W + x]) {
+          const u = grid[(y + 1) * W + x];
+          if (u !== E && !gas[u] && u !== FIRE && u !== EMBER && u !== WATER && u !== WIRE) { landPixel(p); continue; }
+        }
         if (y >= H - 1 || (m !== E && m !== PAGE && !gas[m] && m !== FIRE && m !== EMBER && m !== WIRE)) { p.y = Math.min(p.y, H - 1); landPixel(p); } else if (p.life > 0) out.push(p);
         continue;
       }
