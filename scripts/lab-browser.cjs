@@ -120,6 +120,27 @@ const assert=require('node:assert/strict');
     const widths=await phone.$$eval('.gallery article',a=>a.map(x=>Math.round(x.getBoundingClientRect().width)));
     assert.equal(new Set(widths).size,1,'phone cards differ in width: '+widths);
     assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth),390);
+    // Scrolled down, a copy of the launch button follows; picking a physical tool tucks the sheet away and keeps it and its size on the bar.
+    const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const thumb=await touch.newPage();
+    const thumbErrors=[];thumb.on('pageerror',e=>thumbErrors.push(e.message));
+    await thumb.goto('http://127.0.0.1:8797/');
+    await thumb.evaluate(()=>scrollTo(0,document.querySelector('.photo').getBoundingClientRect().top+scrollY-120));
+    await thumb.waitForSelector('.float-launch.show');
+    await thumb.tap('.float-launch');
+    await thumb.waitForSelector('#elements-host');
+    await thumb.waitForFunction(()=>window.__elements && __elements.stats_);
+    await thumb.getByText('More',{exact:true}).tap();
+    await thumb.locator('[data-world=shoot]').first().tap();
+    await thumb.waitForSelector('.mini .minisize input');
+    assert.equal(await thumb.locator('.hud.open').count(),0,'the sheet tucks away after picking Shoot');
+    const pic=await thumb.evaluate(()=>{const b=document.querySelector('.photo img').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2,b.top]});
+    assert.ok(pic[2]>0 && pic[2]<300,'the world starts where the page was scrolled');
+    const before=(await thumb.evaluate(()=>__elements.stats_())).counts[14];
+    await thumb.touchscreen.tap(pic[0],pic[1]);
+    await thumb.waitForFunction(n=>__elements.stats_().then(s=>s.counts[14]<n-20),before);
+    assert.deepEqual(thumbErrors,[]);
+    await touch.close();
     console.log('ok phone layout');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

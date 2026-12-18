@@ -647,7 +647,7 @@
     const drawFray=(ctx,i,x,y,size)=>{
       const kind=fray.get(i);if(!kind)return;
       const grain=((i*2654435761)>>>28)/15;
-      ctx.fillStyle=kind===1 ? `rgba(243,237,224,${(.55+.4*grain).toFixed(2)})` : `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`;
+      ctx.fillStyle=kind===1 ? `rgba(243,237,224,${(.3+.35*grain).toFixed(2)})` : `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`;
       ctx.fillRect(x,y,size,size);
     };
     function drawTextureFragments(frame){
@@ -1041,6 +1041,7 @@
 
     const ICONS = {
       more: '<path d="m6 15 6-6 6 6"/>',
+      aim: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
       tilt: '<rect x="7" y="3" width="10" height="18" rx="2" transform="rotate(-18 12 12)"/><path d="M3 20c2 1 5 1.5 8 1.5"/>',
       ignite: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
       storm: '<path d="M6 16.33A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.2M13 11l-4 6h6l-4 6"/>',
@@ -1061,6 +1062,9 @@
     :host{all:initial}
     *{box-sizing:border-box}
     canvas.sim{position:fixed;inset:0;cursor:crosshair;touch-action:none;pointer-events:auto}
+    canvas.sim.aim{cursor:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g fill='none' stroke='%23000' stroke-opacity='.55' stroke-width='3.5'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><g fill='none' stroke='%23ff2b2b' stroke-width='1.6'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><circle cx='20' cy='20' r='1.8' fill='%23ff2b2b'/></svg>") 20 20,crosshair}
+    .reticle{position:fixed;width:52px;height:52px;margin:-26px 0 0 -26px;pointer-events:none;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g fill='none' stroke='%23000' stroke-opacity='.55' stroke-width='3.5'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><g fill='none' stroke='%23ff2b2b' stroke-width='1.6'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><circle cx='20' cy='20' r='1.8' fill='%23ff2b2b'/></svg>") center/contain no-repeat;animation:reticle .45s ease-out forwards;filter:drop-shadow(0 0 4px rgba(255,40,40,.7))}
+    @keyframes reticle{from{transform:scale(1.5);opacity:0}25%{transform:scale(1);opacity:1}to{transform:scale(.85);opacity:0}}
     .hud{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:max-content;display:flex;align-items:center;gap:3px;padding:7px;border-radius:20px;max-width:calc(100vw - 20px);flex-wrap:wrap;justify-content:center;
          background:linear-gradient(180deg,rgba(28,28,36,.82),rgba(12,12,18,.9));backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
          border:1px solid rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);
@@ -1108,8 +1112,10 @@
     .hud.phone .grab{width:38px;height:4px;border-radius:2px;background:rgba(255,255,255,.28);align-self:center;margin:0 0 6px}
     .hud.phone .mini{display:flex;align-items:center;gap:4px}
     .hud.phone .mini .gap{flex:1}
+    .hud.phone .mini .minisize{flex:1;display:flex;align-items:center;min-width:70px;padding:0 6px}
+    .hud.phone .mini .minisize input{width:100%;accent-color:#ff5a3c}
     .hud.phone .full{display:none}
-    .hud.phone.open .full{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px;max-height:58vh;overflow:auto;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}
+    .hud.phone.open .full{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px;max-height:46vh;overflow:auto;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}
     .hud.phone.open .mini [data-id=more] svg{transform:rotate(180deg)}
     .hud.phone button{width:56px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:13px}
     .hud.phone button svg{width:21px;height:21px}
@@ -1226,18 +1232,19 @@
       if(cfg.rigid)organizeTools();
       if (PHONE) {   // swipe the bar up to open it, down to tuck it away
         let y0 = null;
-        hud.addEventListener('pointerdown', e => { y0 = e.clientY; });
+        hud.addEventListener('pointerdown', e => { y0 = e.target.closest('.minisize') ? null : e.clientY; });
         hud.addEventListener('pointerup', e => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; if (dy < -24) hud.classList.add('open'); else if (dy > 24) hud.classList.remove('open'); });
       }
       tipEl = document.createElement('div'); tipEl.className = 'tip';
       hud.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
         if (b.dataset.mode) { if (b.dataset.mode === 'physics') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
-        if(b.dataset.world){S.worldTool=({dent:['dent',1],fracture:['fracture',1],grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
+        if(b.dataset.world){S.worldName=b.dataset.world;S.worldLabel=b.textContent.trim()||S.worldLabel;if(PHONE)hud.classList.remove('open');S.worldTool=({dent:['dent',1],fracture:['fracture',1],grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
         if(/^t\d+$/.test(b.dataset.id)){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
         act(b.dataset.id);
       });
       hud.querySelector('.size input').addEventListener('input', e => { S.brush = +e.target.value; });
+      hud.addEventListener('input', e => { if (!e.target.closest('.minisize')) return; S.brush = +e.target.value; const big = hud.querySelector('.size input'); if (big) big.value = S.brush; });
       hud.querySelector('input.wind').addEventListener('input', e => setOpt('windBase', +e.target.value / 10));
       hud.addEventListener('pointerover', e => {
         const b = e.target.closest('button'); if (!b || !b.dataset.id || PHONE) return;
@@ -1254,9 +1261,12 @@
         const mini = hud.querySelector('.mini'), tt = id => TOOLS.find(t => t.id === id);
         if (!recent.includes(S.tool)) recent = [S.tool, ...recent].slice(0, 4);
         const cur = tt(S.tool), rec = recent.filter(id => id !== S.tool && tt(id)).slice(0, 3);
-        mini.innerHTML = (cur ? btn('t' + cur.id, cur.name, cur.color, '', cur.icon) : '') + rec.map(id => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
-          + '<span class="gap"></span>' + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
+        // a physical tool in hand: it, and its size, stay on the bar so the page can be seen while aiming
+        const held = S.worldTool && S.worldName ? `<button data-world="${S.worldName}" class="on" style="--c:${S.worldName==='shoot'?'#ff3b30':'#fff'}" aria-label="${S.worldLabel||S.worldName}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.aim}</svg><span class="nm">${S.worldLabel||S.worldName}</span></button><label class="minisize"><input type="range" min="1" max="16" value="${S.brush}" aria-label="Size"></label>` : '';
+        mini.innerHTML = held + (held ? rec.concat(cur ? [cur.id] : []).slice(0, 1) : [cur?.id, ...rec]).filter(id => tt(id)).map((id, k) => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
+          + (held ? '' : '<span class="gap"></span>') + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
+      cv?.classList.toggle('aim',S.worldTool?.[0]==='shoot');
       hud.querySelectorAll('[data-world]').forEach(b=>{const k=({dent:'dent',fracture:'fracture',grab:'grab',shoot:'shoot',weight:'weight',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
       hud.querySelectorAll('button[data-id]').forEach(b => {
         const id = b.dataset.id;
@@ -1335,7 +1345,7 @@
       addEventListener('pointermove', onMouse, { passive: true });
       addEventListener('resize', onResize);
       if (!AMBIENT) {
-        cv.addEventListener('pointerdown', e => { down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
+        cv.addEventListener('pointerdown', e => { down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
         cv.addEventListener('pointermove', e => { if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
           if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
         const up = () => { if(cfg.rigid)q(['worldEffect','letGo',0,0,1,1]); down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -1429,7 +1439,7 @@
       removeSupport(x,y){q(['removeSupport',...cell(x,y)]);},
       fillBasin(x,y,right,bottom){q(['fillBasin',...cell(x,y),...cell(right,bottom)]);},
       labBounds(left,top,right,bottom) { const [x0,y0]=cell(left,top),[x1,y1]=cell(right,bottom);q(['labBounds',x0,y0,x1,y1]); },
-      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='sink')r=Math.max(r,180); if(kind==='shoot')r=Math.max(r,70); if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power]); emitCinematic(kind,x,y,r,power); },
+      worldEffect(kind,x,y,r,power=1) { const [cx,cy]=cell(x,y); if(kind==='sink')r=Math.max(r,180); const size=r; if(kind==='shoot')r=70; /* the slider sizes the hole, not how far it looks for a word */ if(kind==='drop'){q(['dropAt',cx,cy,0,0]);return;} q(['worldEffect',kind,cx,cy,Math.ceil(r/CELL),power,kind==='shoot'?size/CELL:0]); emitCinematic(kind,x,y,r,power); },
       labSpeed(rate) { S.labFrameInterval=14/Math.max(.1,Math.min(1,rate)); },
       singleStep() { setOpt('paused',true); q(['singleStep']); },
       dropAt(x,y,vx=0,vy=0,spin=0) { const [cx,cy]=cell(x,y); q(['dropAt',cx,cy,vx,vy,spin]); },

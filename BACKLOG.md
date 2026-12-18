@@ -25,7 +25,9 @@ Last updated 2026-12-17. Read this before changing the engine. This is the conti
 - [x] Speed: a piece lying still is no longer worked out or redrawn cell by cell every frame, and only the parts of the page that changed are described to the renderer. Heavy scenes (loose pieces, water and snow) take about half the time they did.
 - [x] Small chips under something a thousand times heavier are ground to crumbs, so a block can't roll on them forever.
 - [ ] Next: sagging under their own weight.
-- [ ] On phones the toolbar covers most of the laboratory stage, and the world stops at the bottom of the screen.
+- [x] Phones: picking a physical tool tucks the tool sheet away and keeps the tool and a size slider on the bar; the sheet is shorter. Scrolled down the playground, an "Unleash here" button follows, so the world starts where you are. The laboratory puts its stage first.
+- [x] Shoot aims with a red reticle (cursor on computers, a brief mark where a finger taps). On paper and cards it burns a hole the size of the slider: its pixels drop out, the lip glows and creeps a little way before it goes out. Glass and stone still crack, metal dents.
+- [x] Blast bursts pictures into their own pixels out to a ragged edge; torn and shot pictures drop every removed cell as its own colour, nothing vanishes. Grains keep the picture's colour.
 
 ## Main playground update — persistent letters
 
