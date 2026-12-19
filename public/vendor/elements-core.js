@@ -115,7 +115,7 @@ function ENGINE(env) {
       if (opts.materialAware) {
         const x=j%W,y=(j/W)|0;
         let wet=0; for(const [dx,dy] of N8){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===WATER)wet++;}
-        if(wet) moisture[j]=Math.min(255,moisture[j]+wet*12);
+        if(wet && !rigid) moisture[j]=Math.min(255,moisture[j]+wet*12);
         if(moisture[j]){heatTo(x,y,100,0.04);k*=1/(1+moisture[j]/32);moisture[j]=Math.max(0,moisture[j]-1);if(k<0.5)return;}
         if(material==='metal'){
           const temp=tAt(x,y);
@@ -322,12 +322,18 @@ function ENGINE(env) {
     fireCount++;
     heatTo(x, y, 260, 0.02);
     let feeding = false;
-    // Water puts it out from a few cells away: it spits steam that would otherwise shield the edge. The paper around it is soaked.
+    // Water puts it out from a few cells away: it spits steam that would otherwise shield the edge. In rigid worlds only actual contact wets the paper.
     for (let k = 0; k < 2; k++) {
       const nx = x + rr(-6, 7), ny = y + rr(-6, 7);
       if (nx >= 0 && nx < W && ny >= 0 && ny < H && grid[ny * W + nx] === WATER) {
         if (R() < 0.3) setI(ny * W + nx, STEAM, rr(60, 140));
-        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const q = (y + dy) * W + x + dx; if (x + dx >= 0 && x + dx < W && q >= 0 && q < N && grid[q] === PAGE) moisture[q] = Math.min(255, moisture[q] + 90); }
+        // Cool the extinguished edge briefly without painting a wet square around it.
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const q = (y+dy)*W+x+dx;
+          if (x+dx < 0 || x+dx >= W || grid[q] !== PAGE) continue;
+          if (rigid) shieldCell(q,90);
+          else moisture[q] = Math.min(255,moisture[q]+90);
+        }
         setI(i, E); edge[i] = 0; hole[i] = 1; return;
       } }
     for (const [dx, dy] of N8) {
@@ -755,55 +761,67 @@ function ENGINE(env) {
   // Water sinks into the crumbs and ash under it, down to the page below, and puts out what glows in there.
   function soak() {
     if (simulationSteps % 4) return;
+    const contact = new Set();
     for (let i = W; i < N; i++) {
       if (grid[i - W] !== WATER) continue;
-      const t = grid[i]; if (t !== PIXEL && t !== ASH && t !== EMBER && t !== PAGE) continue;
-      for (let j = i, d = 0, page = 0; j < N && d < 60 && page < 4; j += W, d++) {
+      const t = grid[i]; if (t !== PIXEL && t !== ASH && t !== EMBER) continue;
+      for (let j = i, d = 0; j < N && d < 60; j += W, d++) {
         const m = grid[j];
         if (m === EMBER) { if (R() < 0.5) { edge[j] = 0; hole[j] = 1; setI(j, PIXEL, rr(170, 215)); colR[j] = 70; colG[j] = 62; colB[j] = 56; if (R() < 0.25) spark(j % W, i / W | 0, 0, -0.5, [190, 195, 200], rr(20, 50), 7); } }
-        else if (m === PAGE) page++;
-        else if (m !== PIXEL && m !== ASH && m !== WATER && m !== E && !gas[m]) break;
-        if (m !== E) moisture[j] = Math.min(255, moisture[j] + 70);
+        else if (m === PAGE) { contact.add(j); break; }
+        else if (m !== PIXEL && m !== ASH && m !== WATER) break;
+        if (m !== WATER) moisture[j] = Math.min(255, moisture[j] + 70);
       }
     }
-    // Paper drinks water: wherever water touches a card from any side it soaks there, and the damp spreads through
-    // the card a few cells a pass, quickly in paper, slowly in wood, not at all in glass, metal, stone or plastic.
-    waterSeen = grid.indexOf(WATER) >= 0;
+    // One dose per exposed cell, even at corners or under a deep pool.
     for (let i = grid.indexOf(WATER); i >= 0; i = grid.indexOf(WATER, i + 1)) {
       const x = i % W;
-      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
-        if (j < 0 || j >= N || grid[j] !== PAGE || moisture[j] >= 250) continue;
-        if (!WICK[els[owner[j]]?.material]) continue;
-        moisture[j] = 255; if (wick.length < 30000) wick.push(j);
+      if (x && grid[i-1] === PAGE) contact.add(i-1);
+      if (x < W-1 && grid[i+1] === PAGE) contact.add(i+1);
+      if (grid[i-W] === PAGE) contact.add(i-W);
+      if (grid[i+W] === PAGE) contact.add(i+W);
+    }
+    for (const i of contact) {
+      const rate = UPTAKE[els[owner[i]]?.material];
+      if (!rate) continue;
+      moisture[i] = Math.min(255, moisture[i] + rate);
+      damp.add(i);
+    }
+    // Loose crumbs and ash dry independently of the page.
+    for (let k = N >> 6; k > 0; k--) {
+      const j = (R()*N)|0;
+      if (grid[j] !== PAGE && moisture[j]) moisture[j] = Math.max(0,moisture[j]-12);
+    }
+    if (simulationSteps % 8) return;
+    // Transfer moisture down the gradient, debiting the donor. Apply together
+    // so a splash cannot travel multiple cells in a single pass.
+    const delta = new Map();
+    for (const i of damp) {
+      if (grid[i] !== PAGE || !moisture[i]) { damp.delete(i); continue; }
+      const x = i % W, m = moisture[i];
+      if (m < 16) continue;
+      for (const [dx,dy] of N8) {
+        if (x+dx < 0 || x+dx >= W) continue;
+        const j = i+dx+dy*W;
+        if (grid[j] !== PAGE || owner[j] !== owner[i]) continue;
+        const flux = Math.floor((m-moisture[j]) / (dx && dy ? 32 : 16));
+        if (flux <= 0) continue;
+        delta.set(i,(delta.get(i)||0)-flux);
+        delta.set(j,(delta.get(j)||0)+flux);
       }
     }
-    for (let ring = 0; ring < 3 && wick.length; ring++) {
-      const next = [];
-      for (const i of wick) {
-        const m = moisture[i]; if (m < 90 || grid[i] !== PAGE) continue;
-        const x = i % W;
-        for (let n = 0; n < 8; n++) {   // diagonals too, a little further: a round patch, not a diamond
-          const dx = DX8[n], dy = DY8[n]; if (x + dx < 0 || x + dx >= W) continue;
-          const j = i + dx + dy * W;
-          if (j < 0 || j >= N || grid[j] !== PAGE) continue;
-          const loss = WICK[els[owner[j]]?.material]; if (!loss) continue;
-          const v = m - (dx && dy ? loss * 1.41 : loss); if (moisture[j] >= v) continue;
-          moisture[j] = v; if (next.length < 30000) next.push(j);
-        }
-      }
-      wick = next;
+    for (const [i,change] of delta) { moisture[i] += change; damp.add(i); }
+    const list = [];
+    for (const i of damp) {
+      if (!contact.has(i)) moisture[i]--;
+      if (!moisture[i]) damp.delete(i);
+      else if (moisture[i] >= 32 && list.length < 120000) list.push(i*16+(moisture[i]>>4));
     }
-    for (let k = N >> 6; k > 0; k--) { const j = (R() * N) | 0; if (moisture[j]) moisture[j] = Math.max(0, moisture[j] - 12); }   // and it dries again
-    if (simulationSteps % 16 === 0 && (wetCells.length || wick.length || waterSeen)) {   // what is damp, and how damp, for drawing it darker
-      const list = [];
-      for (let i = 0; i < N; i++) if (moisture[i] > 50 && grid[i] === PAGE && list.length < 120000) list.push(i * 16 + (moisture[i] >> 4));
-      wetCells = list; wetFresh = true;
-    }
+    if (list.length || wetCells.length) { wetCells = list; wetFresh = true; }
   }
-  let wetCells = [], wetFresh = false, waterSeen = false;
-  const DX8 = [-1, 1, 0, 0, -1, 1, -1, 1], DY8 = [0, 0, -1, 1, -1, -1, 1, 1];
-  const WICK = { paper: 3, ink: 3, panel: 5, legacy: 4, wood: 14 };   // how much dampness is lost per cell it travels
-  let wick = [];
+  const UPTAKE = { paper: 8, ink: 6, panel: 4, legacy: 5, wood: 2 };
+  const damp = new Set();
+  let wetCells = [], wetFresh = false;
   function iceStep() {
     if (!iceFalling && simulationSteps % 12) return;
     if (!iceSeen || iceSeen.length !== N) iceSeen = new Uint8Array(N);
@@ -903,7 +921,7 @@ function ENGINE(env) {
               if(opts.materialAware){
                 for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const nx=x+dx,ny=y+dy;if(nx<0||nx>=W||ny<0||ny>=H)continue;const j=ny*W+nx;
                   if(grid[j]===EMBER||grid[j]===FIRE){setI(j,STEAM,rr(60,120));heatTo(nx,ny,100,.2);break;}
-                  if(grid[j]===PAGE)moisture[j]=Math.min(255,moisture[j]+8);
+                  if(!rigid && grid[j]===PAGE)moisture[j]=Math.min(255,moisture[j]+8);
                 }
               }
               liquid(i, x, y, m, 8); break;
@@ -3393,7 +3411,7 @@ function ENGINE(env) {
     awake = new Uint8Array(CW * CH).fill(1); awakeNext = new Uint8Array(CW * CH).fill(1);
     depthA = new Int16Array(W); liqA = new Int16Array(W); depthB = new Int16Array(CH * W); liqB = new Int16Array(CH * W); rendered = new Uint8Array(CW * CH);
     mark = new Uint8Array(N); hole = new Uint8Array(N);
-    parts = []; sprites = []; loose = []; shield = null; wick = []; wetCells = []; wetFresh = true; flash = 0; shake = 0;
+    parts = []; sprites = []; loose = []; shield = null; damp.clear(); wetCells = []; wetFresh = true; flash = 0; shake = 0;
     if (old) remap(old, msg.map);
     else if (msg.saved) applySave(msg.saved);
     for (let id = 1; id < els.length; id++) {   // count what each piece has already lost

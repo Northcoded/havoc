@@ -810,7 +810,7 @@
       if(frame.wet){
         if(!wetCv||wetCv.width!==W||wetCv.height!==H){wetCv=document.createElement('canvas');wetCv.width=W;wetCv.height=H;wetImg=wetCv.getContext('2d').createImageData(W,H);}
         const d=wetImg.data;d.fill(0);
-        for(const v of frame.wet){const o=(v>>4)*4;d[o]=6;d[o+1]=14;d[o+2]=24;d[o+3]=Math.max(0,Math.min(150,((v&15)-3)*15));}
+        for(const v of frame.wet){const o=(v>>4)*4;d[o]=6;d[o+1]=14;d[o+2]=24;d[o+3]=Math.max(0,((v&15)-1)*4);}
         wetCv.getContext("2d").putImageData(wetImg,0,0);wetShown=frame.wet.length>0;
       }
       if(wetShown){g.save();g.imageSmoothingEnabled=true;g.drawImage(wetCv,0,0,W*unit,H*unit);g.restore();}

@@ -280,3 +280,46 @@ test('water reaches fire buried under crumbs',()=>{
   run(150);
   assert.ok((stats().counts[EMBER]||0)<12,'embers '+stats().counts[EMBER]);
 });
+
+test('a splash stays local, a pool soaks in gradually and exposed paper dries',()=>{
+  const W=64,H=48;
+  const {frame,grid,stats,run}=scene(W,H,[{x:2,y:16,w:60,h:30,material:'paper'}]);
+  function pour(steps){
+    let wet;
+    for(let step=0;step<steps;step++){
+      grid.fill(0,0,16*W);
+      grid.fill(WATER,15*W+20,15*W+44);
+      wet=frame().wet;
+    }
+    return wet||[];
+  }
+  pour(8);
+  grid.fill(0,0,16*W);
+  run(24);
+  assert.equal(stats().damp,0);
+  const first=pour(40),later=pour(144);
+  const depth=list=>Math.max(...list.map(v=>Math.floor((v>>4)/W)-15));
+  assert.ok(first.length>0 && depth(first)===1);
+  assert.ok(depth(later)>1 && depth(later)<=4);
+  grid.fill(0,0,16*W);
+  run(800);
+  assert.equal(stats().damp,0);
+});
+
+test('water darkens paper sooner than timber and leaves glass dry',()=>{
+  const W=80,H=40;
+  const {frame,grid}=scene(W,H,['paper','wood','glass'].map((material,i)=>({x:4+24*i,y:12,w:24,h:26,material})));
+  let wet;
+  for(let i=0;i<56;i++){
+    grid.fill(WATER,11*W+4,11*W+76);
+    wet=frame().wet;
+  }
+  assert.ok(wet?.length);
+  assert.ok(wet.every(v=>(v>>4)%W<28));
+  for(let i=0;i<112;i++){
+    grid.fill(WATER,11*W+4,11*W+76);
+    wet=frame().wet;
+  }
+  assert.ok(wet.some(v=>(v>>4)%W>=28));
+  assert.ok(wet.every(v=>(v>>4)%W<52));
+});
