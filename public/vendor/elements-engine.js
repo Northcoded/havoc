@@ -147,7 +147,7 @@
       },
       draw(p) {
         gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.uniform2f(uni.size, W, H); gl.uniform1f(uni.glow, p.glow); gl.uniform1f(uni.flash, p.flash); gl.uniform1f(uni.heatOn, p.heatOn ? 1 : 0); gl.uniform1f(uni.lit, p.lit ? 1 : 0); gl.uniform1f(uni.style, p.style || 0);
+        gl.uniform2f(uni.size, W, H); gl.uniform1f(uni.glow, p.glow); gl.uniform1f(uni.flash, p.flash); gl.uniform1f(uni.heatOn, p.heatOn ? 1 : 0); gl.uniform1f(uni.lit, p.lit ? p.aura : 0); gl.uniform1f(uni.style, p.style || 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };
@@ -190,7 +190,7 @@
           const c4 = l4.getContext('2d'); c4.globalCompositeOperation = 'source-over'; c4.clearRect(0, 0, l4.width, l4.height); c4.drawImage(l3, 0, 0, l4.width, l4.height);
           c4.globalCompositeOperation = 'lighter'; for (let k = 0; k < 3; k++) c4.drawImage(l4, 0, 0); c4.globalCompositeOperation = 'source-over';   // spread thin, so brighten it
           c3.globalCompositeOperation = 'copy'; c3.drawImage(l4, 0, 0, l3.width, l3.height); c3.globalCompositeOperation = 'source-over';   // up in two steps: round, not blocky
-          ctx.globalAlpha = Math.min(0.9, 0.5 + p.glow); ctx.drawImage(l3, 0, 0, DW, DH);   // the wide light on the page
+          ctx.globalAlpha = Math.min(0.9, 0.5 + p.glow) * p.aura; ctx.drawImage(l3, 0, 0, DW, DH);   // the wide light on the page
           }
           ctx.globalAlpha = 1;
         }
@@ -251,6 +251,7 @@
         case 'launch': this.tone(500, 1700, 0.7, 0.035, 0, 'sine'); this.hit(0.6, 4000, 1, 0.05, 0, 'highpass', 0.05); break;
         case 'burst': this.hit(0.5, 900, 0.8, 0.45, 0, 'lowpass'); for (let k = 0; k < 10; k++) this.hit(0.04, 2500 + R() * 3000, 4, 0.08, 0.15 + R() * 0.9); break;
         case 'explode': this.hit(0.9, 220, 0.7, 0.7, 0, 'lowpass'); this.tone(90, 35, 0.6, 0.35, 0, 'sine'); break;
+        case 'hiss': this.hit(.19, 3700, .8, .065, 0, 'highpass', .012); break;
         case 'crack': this.hit(0.12, 1800, 2, 0.25); break;
         case 'land': if (ev[1] > 300) this.hit(0.25, 260, 1, 0.3, 0, 'lowpass'); break;
       }
@@ -844,7 +845,7 @@
       if(wetShown){g.save();g.imageSmoothingEnabled=true;g.drawImage(wetCv,0,0,W*unit,H*unit);g.restore();}
       // pieces under water: seen through it, bluer the deeper they are
       const under=frame.underWater;
-      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(42,104,122,${Math.min(.44,.07+under[k+1]*.016).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
+      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(42,104,122,${Math.min(.31,.045+under[k+1]*.011).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
       // flames and ash pass in front of the picture
       const flying=frame.flying||[];
       for(let k=0;k<flying.length;k+=2){
@@ -1031,7 +1032,7 @@
       // nothing happening: ask the engine for a frame only now and then
       const idle = AMBIENT && lastFrame && lastFrame.quiet && !flakes.length && !S.snowing && !S.rain && !inputQ.length;
       if (pending && lastFrame) {
-        comp.draw({ style: S.renderStyle || 0, glow: S.glow, flash: cfg.materialAware ? 0 : lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
+        comp.draw({ style: S.renderStyle || 0, glow: S.glow, aura: cfg.materialAware ? .55 : 1, flash: cfg.materialAware ? 0 : lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
         const sk = lastFrame.shake;
         cv.style.transform = !cfg.materialAware && sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
         drawTextureFragments(lastFrame);

@@ -2,6 +2,13 @@
 
 Last updated 2026-12-17. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
 
+## Runoff and impacts (2026-12-19)
+
+- Water searches up to 24 clear cells along a ledge for the nearest drop. A thin film travels up to three cells per step, or five under pressure. The renderer preserves ledges beneath shallow films and reduces the tint on submerged fragments.
+- Water cools the point of contact and up to three more connected burning fibres. A gap or stone wall stops it. The hiss is limited to one event per ten simulation steps. Wide firelight is reduced by 45% in both renderers for material-aware scenes.
+- Paper shots have one main tear axis. Hard impacts can split large fragments a second time. Metal bounces less and grounded chips crumble after sustained pressure. Weight dimensions and mass stay fixed.
+- Check the water tint, hiss volume and collapse speed on the target desktop after redeploying.
+
 ## Material behaviour (2026-12-19)
 
 - Firelight varies with the fuel and the life of the burning edge. Loose pieces exchange heat through actual contacts. Smoke uses the local flow field and fades with density.

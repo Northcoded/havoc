@@ -406,3 +406,42 @@ test('a narrow wet strip tears under the paper hanging below it',()=>{
     assert.equal(grid[35*W+35]===PAGE,!poured);
   }
 });
+
+test('runoff takes the closer slit without moving through the shelf',()=>{
+  const W=80,H=55;
+  for(let seed=1;seed<=20;seed++){
+    const {grid,frame,run}=scene(W,H,[{x:1,y:1,w:1,h:1,material:'metal'}],seed);
+    grid.fill(7,20*W,21*W);
+    grid[20*W+27]=grid[20*W+62]=0;
+    // Disable ambient evaporation so the test measures only drainage.
+    frame(['labBounds',0,0,W-1,H-1],['fillBasin',40,19,40,19]);
+    assert.ok(grid.indexOf(WATER)%W<40);
+    run(12);
+    const at=grid.indexOf(WATER);
+    assert.equal(at%W,27);
+    assert.ok(at>21*W);
+    assert.equal(grid.filter(m=>m===WATER).length,1);
+  }
+});
+
+test('a row of hot contacts gives a single hiss and a local steam plume',()=>{
+  const W=64,H=48;
+  const {grid,frame}=scene(W,H,[{x:1,y:1,w:1,h:1,material:'metal'}]);
+  grid.fill(7,21*W,22*W);
+  grid.fill(WATER,20*W+8,20*W+56);
+  const f=frame(['spawn',32,19,4,2,1,30,50]);
+  assert.equal(f.events.filter(e=>e[0]==='hiss').length,1);
+  assert.ok(grid.includes(6));
+});
+
+test('a solid shelf isolates a burning paper edge from nearby water',()=>{
+  const W=90,H=64;
+  const {grid,frame}=scene(W,H,[{x:3,y:21,w:84,h:40,material:'paper'}]);
+  grid.fill(7,20*W,21*W);
+  for(let y=15;y<20;y++) grid.fill(WATER,y*W,(y+1)*W);
+  const first=frame([...shot(45,25),17]);
+  assert.ok(grid.includes(EMBER));
+  for(const f of [first,...Array.from({length:8},()=>frame())])
+    assert.ok(!f.events.some(e=>e[0]==='hiss'));
+  assert.ok(!grid.slice(0,20*W).includes(6),'no steam through stone');
+});
