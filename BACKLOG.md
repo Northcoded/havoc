@@ -2,6 +2,11 @@
 
 Last updated 2026-12-17. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
 
+## Letter contacts and fracture (2026-12-19)
+
+- Detached letters use merged ink runs in Elements and standalone Physics. Very detailed outlines are coarsened to at most 24 rectangles. Standalone letters under 16 px tall or 4 px wide retain the cheap box. Whole words and general debris still use their previous collision shapes.
+- Rigid splits pass translation and spin to each piece and separate the pieces according to material and mass. The impulses balance at the split. Later convex hull contacts can still change the motion.
+
 ## Recording follow-up
 
 Transparent hairline dividers no longer support rigid bodies. Solid cards still carry loads. Repeated dents and pulls blend toward a bounded shape. The creeping burn spreads more slowly and small fragments emit fewer flames. The tuck-away toolbar has larger controls and visible keyboard focus.

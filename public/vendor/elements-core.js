@@ -2055,9 +2055,15 @@ function ENGINE(env) {
       // The square root keeps steel clearly heavier than timber without the extreme mass ratios
       // that make stacked bodies rock forever.
       const feel={density:Math.sqrt(m.density)*.3,restitution:0,friction:.8};
-      const b=s.glyph ? HavocGlyph.body(Bodies,s.x,s.y,w,h,s.a,feel)
+      let boxes;
+      if(s.glyph){
+        const cols=Math.round(w),rows=Math.round(h),mask=new Uint8Array(cols*rows);
+        for(let k=0;k<s.n;k++)mask[Math.round(s.dy[k]-top)*cols+Math.round(s.dx[k]-left)]=1;
+        boxes=HavocGlyph.outline(mask,cols,rows,left-.5,top-.5,cols,rows);
+      }
+      const b=s.glyph ? HavocGlyph.body(Matter,s.x,s.y,w,h,s.a,feel,boxes)
         : Bodies.rectangle(s.x,s.y,w,h,{...feel,angle:s.a});
-      if(s.parentIdentity && s.edge.length>=3){
+      if(!s.glyph && s.parentIdentity && s.edge.length>=3){
         const co=Math.cos(s.a),sn=Math.sin(s.a);
         const hull=Matter.Vertices.hull(Array.from(s.edge,k=>({x:s.x+s.dx[k]*co-s.dy[k]*sn,y:s.y+s.dx[k]*sn+s.dy[k]*co})));
         if(hull.length>=3 && Matter.Vertices.area(hull)>1)Body.setVertices(b,hull);
@@ -2129,11 +2135,6 @@ function ENGINE(env) {
       if(b)Composite.remove(world,b);
       if(grab?.hit===b)grab=null;
       registry.delete(s.bodyIdentity);
-      for(const p of pieces){
-        p.vy+=s.vy-s.va*(s.x-p.x);
-        p.vx-=s.va*(p.y-s.y);
-        p.va+=s.va;
-      }
       sprites.splice(sprites.indexOf(s),1,...pieces);
       return true;
     }
@@ -2141,7 +2142,8 @@ function ENGINE(env) {
     // Resolve fracture after Matter finishes traversing the contact pairs.
     const contacts=[];
     Matter.Events.on(engine,'collisionStart',({pairs})=>{
-      for(const {bodyA:a,bodyB:b,collision:c} of pairs){
+      for(const {collision:c} of pairs){
+        const {parentA:a,parentB:b}=c;
         const {x,y}=c.supports[0];
         // Speed where they touch: the end of a swinging beam hits far harder than its middle moves.
         const at=p=>{
@@ -2446,14 +2448,14 @@ function ENGINE(env) {
       if(!sprites.length)return;
       syncTerrain();
       const tears=[], disturbed=new Set(), grounded=new Set(), touching=new Map();
-      for(const {isActive,bodyA:a,bodyB:b} of engine.pairs.list){
+      for(const {isActive,collision:{parentA:a,parentB:b}} of engine.pairs.list){
         if(!isActive)continue;
         if(a.isStatic)grounded.add(b);
         else if(b.isStatic)grounded.add(a);
         else for(const [p,q] of [[a,b],[b,a]]){if(!touching.has(p))touching.set(p,[]);touching.get(p).push(q);}
       }
       for(const p of grounded)for(const q of touching.get(p)||[])grounded.add(q);
-      for(const {isActive,bodyA:a,bodyB:b} of engine.pairs.list)
+      for(const {isActive,collision:{parentA:a,parentB:b}} of engine.pairs.list)
         if(isActive && !a.isStatic && !b.isStatic && !(a.still && b.still)){
           // a splinter can't keep a steel block awake
           if(b.weight>.2*a.weight)disturbed.add(a);
@@ -2623,10 +2625,18 @@ function ENGINE(env) {
     if (A.length < 12 || B.length < 12) return false;
     // the break sheds crumbs of the piece itself
     for (let q = 0, n = Math.min(26, s.edge.length); q < n; q++) { const k = A[R() * A.length | 0]; if (Math.abs(s.dx[k] * nx + s.dy[k] * ny - at) < 8) { const [x, y] = worldOf(s, k); fling(x, y, s.cr[k], s.cg[k], s.cb[k], s.x, s.y, 0.5); } }
-    const wx = nx * Math.cos(s.a) - ny * Math.sin(s.a), wy = nx * Math.sin(s.a) + ny * Math.cos(s.a);
-    for (const [part, sign] of [[A, 1], [B, -1]]) {
-      const p = subBody(s, part), push = 0.4 + R() * 0.4;
-      p.vx = sign * wx * push; p.vy = sign * wy * push * 0.5 - impact * 0.2; p.va = sign * (0.01 + R() * 0.015); p.bounces = 0; p.hits = 0;
+    // Each split inherits the velocity at each new centre. Equal and opposite
+    // impulses along the line of centres separate the pieces without torque.
+    const a=subBody(s,A), b=subBody(s,B);
+    const dx=a.x-b.x,dy=a.y-b.y;
+    const rebound={glass:1.4,stone:.75,wood:.6,paper:.25,panel:.4,metal:.2};
+    const speed=(rebound[s.material]??.5)*Math.min(2,Math.sqrt(impact));
+    const scale=speed/((Math.hypot(dx,dy)||1)*(a.n+b.n));
+    for(const [p,otherMass] of [[a,b.n],[b,-a.n]]){
+      p.vx=s.vx-s.va*(p.y-s.y)+dx*scale*otherMass;
+      p.vy=s.vy+s.va*(p.x-s.x)+dy*scale*otherMass;
+      p.va=s.va;
+      p.bounces=0;p.hits=0;
       out.push(p);
     }
     events.push(['crack']);

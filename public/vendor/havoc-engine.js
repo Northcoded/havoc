@@ -264,13 +264,36 @@
   }
   const breakQ = [], supportQ = new Map();
   let worldEpoch = 0;
+  // Cache the raster geometry only. Every letter needs its own Matter parts.
+  const outlines = new Map();
+  const ink = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  function letterOutline(g) {
+    if (!ink || g.h < 16 || g.w < 4) return;
+    const key = JSON.stringify([g.cs.font, g.ch, g.w, g.h]);
+    if (outlines.has(key)) return outlines.get(key);
+    const scale = Math.min(1, 40 / Math.max(g.w, g.h));
+    const w = ink.canvas.width = Math.ceil(g.w * scale);
+    const h = ink.canvas.height = Math.ceil(g.h * scale);
+    ink.scale(w / g.w, h / g.h);
+    ink.font = g.cs.font;
+    ink.textAlign = 'center';
+    const metrics = ink.measureText(g.ch);
+    const baseline = (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
+    ink.fillText(g.ch, g.w / 2, g.h / 2 + (baseline || .3 * g.h));
+    const rgba = ink.getImageData(0, 0, w, h).data;
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < mask.length; i++) mask[i] = rgba[4 * i + 3] >= 64;
+    const boxes = HavocGlyph.outline(mask, w, h, -g.w / 2, -g.h / 2, g.w, g.h);
+    outlines.set(key, boxes);
+    return boxes;
+  }
   function makeLetter(g, frozen = true, angle = 0) {
     const el = document.createElement('div');
     el.className = 'l'; el.textContent = g.ch;
     el.style.cssText = `width:${g.w}px;height:${g.h}px;line-height:${g.h}px;font:${g.cs.font};color:${g.cs.color};${g.cs.shadow ? 'text-shadow:' + g.cs.shadow + ';' : ''}transform:translate(${g.x}px,${g.y}px)${angle ? ` rotate(${angle}rad)` : ''}`;
     if (g.cs.transform && g.cs.transform !== 'none') el.style.textTransform = 'none';
     stage.appendChild(el);
-    const body = window.HavocGlyph ? window.HavocGlyph.body(Bodies, g.x+g.w/2, g.y+g.h/2, g.w, g.h, angle, g.cs.feel) : Bodies.rectangle(g.x + g.w / 2, g.y + g.h / 2, Math.max(2, g.w), Math.max(2, g.h * 0.82), {
+    const body = window.HavocGlyph ? window.HavocGlyph.body(M, g.x+g.w/2, g.y+g.h/2, g.w, g.h, angle, g.cs.feel, letterOutline(g)) : Bodies.rectangle(g.x + g.w / 2, g.y + g.h / 2, Math.max(2, g.w), Math.max(2, g.h * 0.82), {
       friction: 0.4, slop: 0.02, label: 'L', angle, ...(g.cs.feel || {})
     });
     if (frozen) Body.setStatic(body, true);   // freeze; created-static bodies can't be properly unfrozen in Matter
@@ -1297,7 +1320,7 @@
     if (window.CadenceTilt) { unTilt && unTilt(); unTilt = window.CadenceTilt.listen(v => { if (engine) { const was = engine.gravity.x; engine.gravity.x = v * 0.9; if (Math.abs(was - engine.gravity.x) > 0.04) for (const b of Composite.allBodies(engine.world)) if (!b.isStatic && b.isSleeping) Sleeping.set(b, false); } if (fxw && fxw.tilt) fxw.tilt(v); }); }
     // a word that slams into something (the floor, a wall, another piece) hard enough breaks into its letters
     Events.on(engine, 'collisionStart', e => {
-      for (const pr of e.pairs) for (const [a, b] of [[pr.bodyA, pr.bodyB], [pr.bodyB, pr.bodyA]]) {
+      for (const pr of e.pairs) for (const [a, b] of [[pr.collision.parentA, pr.collision.parentB], [pr.collision.parentB, pr.collision.parentA]]) {
         // A heavy moving object can knock a real page shelf loose. Use normal speed,
         // not tangential sliding, and a mass-relative impulse threshold.
         if (a.label === 'shelf' && !b.isStatic && b.velocity && Number.isFinite(b.mass)) {
@@ -1414,6 +1437,7 @@
     }, 200);
   }
   function stop() {
+    outlines.clear();
     if (!H.active) return;
     if (unTilt) { const u = unTilt; unTilt = null; u(); }
     worldEpoch++; supportQ.clear();

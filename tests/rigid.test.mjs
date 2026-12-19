@@ -120,3 +120,51 @@ test('weights fall through decorative dividers but land on solid panels',()=>{
     assert.ok(divider ? weight.y>40 : weight.y<12);
   }
 });
+
+function letter(rows,x,y,size,angle=0){
+  const mask=Uint8Array.from(rows.join(''),v=>v==='#');
+  const boxes=HavocGlyph.outline(mask,rows[0].length,rows.length,-size/2,-size/2,size,size);
+  return HavocGlyph.body(Matter,x,y,size,size,angle,{},boxes);
+}
+
+function settle(base,falling){
+  const engine=Matter.Engine.create();
+  Matter.Body.setStatic(base,true);
+  Matter.Composite.add(engine.world,[base,falling]);
+  for(let i=0;i<240;i++)Matter.Engine.update(engine,1000/120);
+  assert.ok(falling.speed<.1);
+}
+
+test('a chip falls through the opening of a rotated O and rests on the inner rim',()=>{
+  const ring=letter(['#####','#...#','#...#','#...#','#####'],50,50,50,Math.PI/2);
+  const chip=Matter.Bodies.rectangle(50,44,6,6);
+  assert.equal(Matter.Query.point([ring],chip.position).length,0);
+  settle(ring,chip);
+  assert.ok(Math.abs(chip.position.y-62)<.2);
+});
+
+test('a smaller L nests on the foot of a larger L',()=>{
+  const L=['#....','#....','#....','#....','#####'];
+  const base=letter(L,50,50,50),inner=letter(L,54,10,20);
+  settle(base,inner);
+  assert.ok(Math.abs(inner.position.y-55)<.3);
+});
+
+test('detailed letter masks have a bounded part count',()=>{
+  const mask=Uint8Array.from({length:64*64},(_,i)=>(i+Math.floor(i/64))%2);
+  const parts=HavocGlyph.outline(mask,64,64,0,0,64,64);
+  assert.ok(parts.length>0 && parts.length<=24);
+});
+
+test('fracturing a moving panel preserves its centre of mass velocity',()=>{
+  const whole=scene('panel'),broken=scene('panel');
+  for(const sim of [whole,broken])sim.frame(['dropAt',44,14,3,1,.06]);
+  whole.frame();
+  broken.frame(['worldEffect','fracture',49,17,8,1]);
+  const [parent]=whole.stats().bodies,parts=broken.stats().bodies;
+  assert.ok(parts.length>1);
+  for(const axis of ['vx','vy']){
+    const mean=parts.reduce((sum,p)=>sum+p[axis]*p.mass,0)/parent.mass;
+    assert.ok(Math.abs(mean-parent[axis])<.01,axis+' '+mean+' vs '+parent[axis]);
+  }
+});
