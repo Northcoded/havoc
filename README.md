@@ -18,7 +18,7 @@ npm start        # http://127.0.0.1:8797
 Or run the published image, which listens on port 8797:
 
 ```sh
-docker run -p 8797:8797 ghcr.io/nickmackenzie1/havoc:latest
+docker run -p 8797:8797 ghcr.io/northcoded/havoc:latest
 ```
 
 - `/` is the playground. Press **Unleash world**, then pick a tool.

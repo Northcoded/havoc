@@ -23,5 +23,5 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/nickmackenzie1/havoc:latest,ghcr.io/nickmackenzie1/havoc:sha-${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/nickmackenzie1/havoc
+          tags: ghcr.io/northcoded/havoc:latest,ghcr.io/northcoded/havoc:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/Northcoded/havoc
