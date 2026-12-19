@@ -2,6 +2,13 @@
 
 Last updated 2026-12-17. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
 
+## Material behaviour (2026-12-19)
+
+- Firelight varies with the fuel and the life of the burning edge. Loose pieces exchange heat through actual contacts. Smoke uses the local flow field and fades with density.
+- Paper and wood lose strength when scorched or damp. A soaked strip of torn paper can part under a hanging load. Moisture moves with sagging material. Unbroken surfaces still need sustained water contact to darken.
+- Shoot follows the grain on timber. Glass edges catch light as the piece turns. Paper edges use highlights and shadows to suggest curling. Fixed metal has shaded impact marks, and loose metal retains physical deformation.
+- The water colour is less saturated. Shallow water transmits more of the background and reflections preserve transparency. Validate the visual balance on the target desktop.
+
 ## Letter contacts and fracture (2026-12-19)
 
 - Detached letters use merged ink runs in Elements and standalone Physics. Very detailed outlines are coarsened to at most 24 rectangles. Standalone letters under 16 px tall or 4 px wide retain the cheap box. Whole words and general debris still use their previous collision shapes.

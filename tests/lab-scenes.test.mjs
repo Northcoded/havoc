@@ -323,3 +323,86 @@ test('water darkens paper sooner than timber and leaves glass dry',()=>{
   assert.ok(wet.some(v=>(v>>4)%W>=28));
   assert.ok(wet.every(v=>(v>>4)%W<52));
 });
+
+test('the playground shot leaves a dent, grain splits or reflective glass edges',()=>{
+  const hit=material=>{
+    const sim=scene(140,90,[{x:8,y:8,w:124,h:74,material}]);
+    const result=sim.frame([...shot(70,45),18]);
+    const marks=result.fray.filter((v,k)=>k%2);
+    return {...sim,marks};
+  };
+  const steel=hit('metal');
+  assert.ok(steel.marks.includes(6) && steel.marks.includes(9));
+  assert.equal(steel.stats().counts[PAGE],124*74);
+  const wood=hit('wood');
+  assert.ok(wood.marks.includes(3));
+  let horizontal=0,vertical=0;
+  for(let y=8;y<82;y++)for(let x=8;x<132;x++)if(wood.grid[y*140+x]!==PAGE){
+    horizontal=Math.max(horizontal,Math.abs(x-70));
+    vertical=Math.max(vertical,Math.abs(y-45));
+  }
+  assert.ok(horizontal>vertical*2);
+  const glass=hit('glass');
+  assert.ok(glass.marks.includes(4));
+  glass.run(15);
+  assert.ok(glass.stats().bodies.some(p=>p.material==='glass'));
+});
+
+test('a soaked paper span fails under its own weight while a dry one holds',()=>{
+  const W=112,H=76;
+  const pieces=[{x:8,y:25,w:96,h:10,material:'paper',structure:'shelf'},
+    ...[16,86].map(x=>({x,y:35,w:10,h:41,material:'wood',anchor:true,structure:'shelf'}))];
+  const wet=scene(W,H,pieces),dry=scene(W,H,pieces);
+  for(let step=0;step<260;step++){
+    wet.grid.fill(WATER,24*W+36,24*W+76);
+    wet.frame();dry.frame();
+  }
+  assert.equal(dry.stats().structures[0].lost,0);
+  assert.ok(wet.stats().structures[0].lost>0);
+});
+
+test('shallow water is translucent and gets denser with depth',()=>{
+  const W=64,H=64;
+  const {grid,frame}=scene(W,H,[]);
+  grid.fill(WATER,12*W);
+  const rgba=new Uint8Array(frame().bufs.buf);
+  const alpha=y=>rgba[(W*y+32)*4+3];
+  assert.ok(alpha(16)>0 && alpha(16)<135);
+  assert.ok(alpha(52)>alpha(16) && alpha(52)<255);
+});
+
+test('a burning fragment passes heat through a sustained contact with loose paper',()=>{
+  const W=80,H=70;
+  const sim=scene(W,H,[{x:20,y:50,w:40,h:10,material:'paper'},
+    {x:20,y:60,w:40,h:10,material:'paper'}]);
+  // Prime only the lower surface of the upper piece, then clear the source.
+  sim.frame(['dropAt',30,65,0,0]);
+  sim.grid.fill(EMBER,60*W+28,60*W+52);
+  sim.frame(['dropAt',30,52,0,0],['clearAt',40,60,14]);
+  const target=sim.stats().bodies[0].id;
+  let charred=0;
+  for(let n=0;n<42;n++){
+    const piece=sim.frame().textureFragments.find(p=>p.id===target);
+    if(piece?.life)charred=Math.max(charred,...piece.life);
+    if(n===15){
+      assert.ok(charred>0 && charred<180,'the contact chars before it ignites');
+      assert.ok(piece.life.every((v,k)=>!v || piece.dy[k]<-3),'only the touching edge heats');
+    }
+  }
+  assert.ok(charred>=180,'heat on the lower sheet '+charred);
+});
+
+test('a narrow wet strip tears under the paper hanging below it',()=>{
+  const W=72,H=80;
+  const panel={x:12,y:8,w:48,h:60,material:'paper'};
+  for(const poured of [false,true]){
+    const {grid,frame}=scene(W,H,[panel]);
+    // Two cuts leave a single fibre holding the lower half.
+    frame(...Array.from({length:48},(_,i)=>i+12).filter(x=>x!==35).map(x=>['clearAt',x,35,0]));
+    for(let n=0;n<280;n++){
+      if(poured)grid.fill(WATER,35*W+12,35*W+35);
+      frame();
+    }
+    assert.equal(grid[35*W+35]===PAGE,!poured);
+  }
+});

@@ -624,6 +624,7 @@
     }
     function sendInit(L, remapFrom) {
       gen++;
+      fray.clear();
       textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
       const msg = { t: 'init', captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
@@ -641,20 +642,23 @@
 
     /* ---------------- frames back from the engine ---------------- */
     const SCORCH=Array.from({length:32},(_,k)=>{
-      const c=k/31,d=Math.max(0,c*1.7-.7),mix=(a,b)=>Math.round(a+(b-a)*d);
+      const c=k/31,d=Math.min(1,Math.max(0,c*2.3-.78)),mix=(a,b)=>Math.round(a+(b-a)*d);
       return `rgba(${mix(104,13)},${mix(56,9)},${mix(20,8)},${Math.min(.97,.1+c*1.25).toFixed(2)})`;
     });
     // Torn paper shows its pale inside; a crack catches the light. Kept per captured cell, so it travels with the piece.
     const fray=new Map();
+    const edgePaint=[null,null,null,'rgba(203,148,86,.56)','rgba(206,238,249,.48)',
+      'rgba(15,11,7,.44)','rgba(5,9,12,.48)','rgba(11,15,20,.32)',
+      'rgba(220,231,242,.19)','rgba(241,246,255,.45)'];
     const drawFray=(ctx,i,x,y,size)=>{
       const kind=fray.get(i);if(!kind)return;
       const grain=((i*2654435761)>>>28)/15;
-      ctx.fillStyle=kind===1 ? `rgba(243,237,224,${(.3+.35*grain).toFixed(2)})` : `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`;
+      ctx.fillStyle=edgePaint[kind] || (kind===1 ? `rgba(243,237,224,${(.3+.35*grain).toFixed(2)})` : `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`);
       ctx.fillRect(x,y,size,size);
     };
     let wetCv=null,wetImg=null,wetShown=false;
     function drawTextureFragments(frame){
-      for(let k=0;k<(frame.fray?.length||0);k+=2)if(!fray.has(frame.fray[k]))fray.set(frame.fray[k],frame.fray[k+1]);
+      for(let k=0;k<(frame.fray?.length||0);k+=2)if(!fray.has(frame.fray[k]) || frame.fray[k+1]>=6)fray.set(frame.fray[k],frame.fray[k+1]);
       if(!textureCanvas||!textureMask||!textureAtlas)return;
       const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
       g.clearRect(0,0,textureCanvas.width,textureCanvas.height);
@@ -695,7 +699,20 @@
           if(cfg.rigid){   // the picture itself browns, then blackens
             g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
             drawFray(g,scorch[k],dx,dy,unit);
-            g.fillStyle=SCORCH[scorch[k+1]>>3];g.fillRect(dx,dy,unit,unit);
+            const heat=scorch[k+1];
+            g.fillStyle=SCORCH[heat>>3];g.fillRect(dx,dy,unit,unit);
+            // A curled lip casts a narrow shadow and exposes the underside.
+            if(heat>105 && frame.textureDamage){
+              const mask=frame.textureDamage;
+              const nx=(mask[i+1]===1)-(mask[i-1]===1),ny=(mask[i+W]===1)-(mask[i-W]===1);
+              if(nx || ny){
+                const lift=unit*Math.min(.9,(heat-105)/120);
+                g.fillStyle='rgba(10,6,3,.44)';
+                g.fillRect(dx-nx*lift,dy-ny*lift,unit,unit);
+                g.fillStyle=heat>192?'rgba(65,46,33,.85)':'rgba(196,145,86,.52)';
+                g.fillRect(dx+nx*lift,dy+ny*lift,unit,unit);
+              }
+            }
             continue;
           }
           g.globalAlpha=Math.max(0,1-scorch[k+1]/255);
@@ -753,7 +770,17 @@
         active.add(s.id);
         let cached=fragmentCache.get(s.id);
         // A burning piece shifts as it gets lighter: keep the bitmap where its first cell is.
-        const place=c=>g.drawImage(c.canvas,c.x+((s.ox-c.ox)||0)*unit,c.y+((s.oy-c.oy)||0)*unit);
+        const place=c=>{
+          const x=c.x+((s.ox-c.ox)||0)*unit,y=c.y+((s.oy-c.oy)||0)*unit;
+          g.drawImage(c.canvas,x,y);
+          // Only the cut edges flash as the shard turns. Reuse their local coordinates.
+          if(c.facets?.length){
+            const light=Math.pow(Math.abs(Math.cos(s.a*2+s.id*.71)),12);
+            if(light<.04)return;
+            g.fillStyle='rgba(235,250,255,'+(.65*light)+')';
+            for(let k=0;k<c.facets.length;k+=2)g.fillRect(x+c.facets[k],y+c.facets[k+1],unit,.65*unit);
+          }
+        };
         if(cached && s.changes){
           const q=cached.canvas.getContext('2d');q.setTransform(1,0,0,1,-cached.x,-cached.y);
           for(let n=0;n<s.changes.length;n+=4){
@@ -786,7 +813,7 @@
           canvas.width=Math.ceil((r-l+1)*unit);canvas.height=Math.ceil((b-t+1)*unit);
           const x=(l-.5)*unit,y=(t-.5)*unit;
           ctx=canvas.getContext('2d');ctx.translate(-x,-y);
-          cached={canvas,x,y,ox:s.ox,oy:s.oy,revision:s.revision,damage:s.damage};
+          cached={canvas,x,y,facets:s.material==="glass"?[]:null,ox:s.ox,oy:s.oy,revision:s.revision,damage:s.damage};
           fragmentCache.set(s.id,cached);
         }
         // Bent or split pieces have cells between pixels: overlap them slightly instead.
@@ -800,9 +827,10 @@
           if(cfg.rigid)drawUnder(ctx,i,dx,dy,size);
           ctx.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,size,size);
           if(cfg.rigid)drawFray(ctx,i,dx,dy,size);
+          if(cached?.facets && fray.get(i)===4)cached.facets.push(dx-cached.x,dy-cached.y);
           if(s.life[k]){ctx.fillStyle=cfg.rigid ? SCORCH[s.life[k]>>3] : 'rgba(20,10,5,'+Math.min(.95,s.life[k]/255)+')';ctx.fillRect(dx,dy,size,size);}drawn++;
          }
-        if(cached){cached.drawn=drawn;g.drawImage(cached.canvas,cached.x,cached.y);}
+        if(cached){cached.drawn=drawn;place(cached);}
         count+=drawn;g.restore();
       }
       for(const id of fragmentCache.keys())if(!active.has(id))fragmentCache.delete(id);
@@ -816,7 +844,7 @@
       if(wetShown){g.save();g.imageSmoothingEnabled=true;g.drawImage(wetCv,0,0,W*unit,H*unit);g.restore();}
       // pieces under water: seen through it, bluer the deeper they are
       const under=frame.underWater;
-      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(18,96,150,${Math.min(.6,.12+under[k+1]*.03).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
+      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(42,104,122,${Math.min(.44,.07+under[k+1]*.016).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
       // flames and ash pass in front of the picture
       const flying=frame.flying||[];
       for(let k=0;k<flying.length;k+=2){
