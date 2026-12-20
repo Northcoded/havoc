@@ -37,13 +37,17 @@ nav{top:119px;gap:4px;padding:4px}
 .panel,#encounter{top:167px;font-size:12px}#log{top:160px;max-width:90%}
 body.active #log{display:none}
 }
+[aria-pressed=true]{background:#ffce88;color:#191624}
+@media(max-width:1140px){nav{max-width:62%}#log{top:185px}}
+@media(max-width:950px){nav{max-width:95%}#log,.panel,#encounter{top:210px}}
 </style>
 <main>
 <canvas id="world" width="1200" height="675" aria-label="Colony landscape. Click to place wood."></canvas>
 <header><strong>OTHERWORLD</strong><span id="hud"></span>
 <button id="summon">◉ Summon Giant</button><button id="camera">Use webcam</button>
 <button id="journal">Journal</button><button id="source">Desktop</button><button id="hide">Hide HUD</button></header>
-<nav><button id="spawn">+ Recruit</button><button id="build">Shelter · 8 wood</button><button id="pause">Pause</button><button id="reset">Reset</button></nav>
+<nav><button data-tool="Cache" aria-pressed="true">Wood</button>
+<button data-tool="Fire">Fire</button><button data-tool="Water">Water</button><button data-tool="Break">Break</button><button id="spawn">+ Recruit</button><button id="build">Shelter · 8 wood</button><button id="pause">Pause</button><button id="reset">Reset</button></nav>
 <p id="log" role="status"></p>
 <section class="panel" id="encounter" hidden>
 <h2 id="omen">THE GIANT</h2>
@@ -61,6 +65,7 @@ body.active #log{display:none}
 </section>
 <button id="stop" hidden>Stop sharing</button><button id="reveal">Show HUD</button>
 </main>
+<script src="vendor/elements-core.js"></script>
 <script type="module">
 
 const $=id=>document.getElementById(id),c=$('world'),g=c.getContext('2d');let img=null,scene=null,people=[],trees=[],houses=[],wood=0,paused=false,ground=635,home=45,left=10,right=1190,last=performance.now(),message='',next=0,load=0;
@@ -102,6 +107,8 @@ function dismiss(){
   document.body.classList.remove('active');
 }
 function summon(){
+  if(bridge)bridgeDone=true;
+  for(const p of people){p.trip=null;p.y=ground;p.vy=0;p.action="Watching"}
   closeDrawer();
   paused=false;
   $('pause').textContent='Pause';
@@ -215,14 +222,242 @@ function portal(e){
   }
   g.restore();
 }
-function geometry(){const p=scene?.p?.filter(b=>Array.isArray(b)&&b.length===4&&b.every(n=>Number.isFinite(n)&&n>=0&&n<=1000)&&b[0]<b[2]&&b[1]<b[3]).sort((a,b)=>b[1]-a[1])[0];ground=p?p[1]*c.height/1000:c.height*.94;left=p?p[0]*c.width/1000+5:10;right=p?p[2]*c.width/1000-5:c.width-10;const s=scene?.s?.[0];home=Math.max(left,Math.min(right,s&&Number.isFinite(s[0])?s[0]*c.width/1000+12:left+25))}
-function recruit(){if(people.length>=40)return;people.push({id:++next,x:home,dir:1,carry:false,phase:Math.random()*6,speed:22+Math.random()*12});say('A new settler emerged from the launcher.')}
-function reset(){dismiss();closeDrawer();shrine=false;day=1;elapsed=0;next=0;paused=false;$('pause').textContent="Pause";$("entries").replaceChildren();geometry();people=[];trees=[];houses=[];wood=0;for(let i=0;i<5;i++)recruit();for(let i=1;i<=5;i++)trees.push({x:left+(right-left)*i/6,n:12});say('The colony has arrived.')}
-function build(){if(wood<8){say('Collect 8 wood to build a shelter.');return}if(houses.length>=12){say('Settlement is full.');return}wood-=8;houses.push(Math.min(right-20,home+45+houses.length*37));say('A new shelter has been built.')}
+function geometry(){const p=scene?.p?.filter(b=>Array.isArray(b)&&b.length===4&&b.every(n=>Number.isFinite(n)&&n>=0&&n<=1000)&&b[2]-b[0]>180&&b[1]>300&&b[1]<b[3]).sort((a,b)=>b[1]-a[1])[0];ground=p?p[1]*c.height/1000:c.height*.94;left=p?p[0]*c.width/1000+5:10;right=p?p[2]*c.width/1000-5:c.width-10;const s=scene?.s?.[0];home=Math.max(left,Math.min(right,s&&Number.isFinite(s[0])?s[0]*c.width/1000+12:left+25))}
+// Elements owns the material cells. Actor coordinates stay in canvas pixels.
+const WATER=2,FIRE=4,WOOD=5,STONE=7;
+let W,H,grid,unit,send,input,stepWorld,sites,blueprints,pointer,tool='Cache',debt;
+const X=x=>Math.floor(x/unit), at=(x,y)=>grid[X(y)*W+X(x)];
+const valid=b=>Array.isArray(b)&&b.length===4&&b.every(n=>Number.isFinite(n)&&n>=0&&n<=1000)&&b[0]<b[2]&&b[1]<b[3];
+function initWorld(){
+  unit=Math.max(3,Math.ceil(Math.max(c.width/300,c.height/190)));
+  W=Math.ceil(c.width/unit);H=Math.ceil(c.height/unit);
+  const N=W*H,bytes=()=>new Uint8Array(N),buf=()=>new ArrayBuffer(N*4);
+  grid=bytes();input=[];debt=0;bridge=null;bridgeDone=false;blueprints=[];pointer=null;
+  ground=X(ground)*unit;
+  grid.fill(STONE,X(ground)*W);
+  const demo=!scene&&!img&&!video;
+  const boxes=demo?[[155,656,383,848],[457,495,683,704],[754,610,881,714]]:
+    [...(scene?.w||[]),...(scene?.i||[]),...(scene?.p||[])].filter(valid);
+  sites=[];
+  for(const b of boxes){
+    const l=X(b[0]*c.width/1000),r=X(b[2]*c.width/1000);
+    const y=X(b[1]*c.height/1000);
+    if(y<7||y*unit>ground-32||r-l<4||sites.length>=32)continue;
+    const x=Math.floor((l+r)/2)*unit+unit/2;
+    if(x<left||x>right)continue;
+    grid.fill(WOOD,y*W+l,y*W+r);
+    sites.push({x,y:y*unit,l:l*unit,w:(r-l)*unit,h:(b[3]-b[1])*c.height/1000,
+      icon:b[2]-b[0]<150,ladder:ground,loot:6,demo});
+  }
+  window.ElementsENGINE({on:f=>send=f,post:m=>{if(m.t==='error')throw Error(m.message)}});
+  send({t:'opt',key:'lights',value:false});
+  send({t:'init',gen:1,W,H,grid,colR:bytes(),colG:bytes(),colB:bytes(),owner:new Uint16Array(N),
+    layer:bytes(),boxOf:new Uint16Array(N),boxCol:[],bodyBg:[16,16,30],els:[]});
+  const bufs={buf:buf(),lbuf:buf(),ov:buf(),heat:buf(),solid:new ArrayBuffer(N)};
+  stepWorld=()=>{send({t:'frame',gen:1,bufs,view:{top:0,viewH:H},input});input.length=0};
+}
+const roles=['Scout','Builder','Believer','Rebel','Coward'];
+const names=['Pip','Ada','Moss','Gerald','Kit'];
+const coats=['#7ae1d1','#ffb65e','#ce94ff','#ff7764','#9dbeff'];
+function recruit(){
+  if(people.length>=40)return;
+  const role=next%5;
+  people.push({id:++next,role,x:home,y:ground,dir:1,carry:0,phase:0,speed:68+role*4,action:'Arriving',vy:0});
+  say(names[role]+' joined the colony.');
+}
+function build(){
+  if(wood<8)return say('Collect 8 wood for a shelter.');
+  const direction=home<(left+right)/2?1:-1;
+  const x=Array.from({length:12},(_,i)=>home+direction*(60+i*56))
+    .find(x=>x>left+24&&x<right-24&&![...houses,...blueprints].some(h=>Math.abs(h.x-x)<50));
+  if(x===undefined)return say('No open building plots.');
+  wood-=8;blueprints.push({x,rows:0});
+  say('Ada marked a plot for a new home.');
+}
+function walk(p,dest,dt,action,speed=p.speed){
+  const d=Math.max(left,Math.min(right,dest))-p.x;
+  p.action=action;p.dir=Math.sign(d)||p.dir;
+  p.x+=p.dir*Math.min(Math.abs(d),dt*speed);
+  if(Math.abs(d)>1)p.phase+=dt*13;
+  return Math.abs(d)<2;
+}
+function bridgeJob(p,dt){
+  if(houses.length<2||!sites[0]?.demo||bridgeDone)return false;
+  const a=sites[0],b=sites[1];
+  if(at(a.x,a.y)!==WOOD||at(b.x,b.y)!==WOOD){p.y=ground;bridgeDone=true;return false}
+  if(!bridge){
+    if(a.ladder>a.y||wood<4)return false;
+    if(!walk(p,a.x,dt,'To ladder'))return true;
+    bridge={x:a.l+a.w-unit};
+    wood-=4;
+  }
+  p.phase+=dt*12;
+  if(p.y>a.y){p.action='Climbing';p.y=Math.max(a.y,p.y-dt*90);return true}
+  if(p.x<bridge.x){walk(p,bridge.x,dt,'Laying planks');return true}
+  const x=X(bridge.x);
+  if(grid[X(a.y)*W+x]!==WOOD&&input.length===0){
+    p.vy=10;bridgeDone=true;say('Ada lost the bridge!');return true;
+  }
+  if(bridge.x>=b.l){
+    bridgeDone=true;p.vy=10;say('Ada connected the windows. The crew calls it the space bar.');return true;
+  }
+  bridge.x+=unit;
+  input.push(['spawn',x+1,X(a.y),WOOD,0,1,0,1]);
+  return true;
+}
+let bridge,bridgeDone;
+function work(p,dt){
+  const near=pointer&&Math.hypot(pointer.x-p.x,pointer.y-p.y+12)<90;
+  if(p.vy){
+    p.action='Falling';p.vy+=500*dt;p.y+=p.vy*dt;
+    if(p.y>=ground){p.y=ground;p.vy=0}
+    return;
+  }
+  if(p.role===1&&bridge&&!bridgeDone&&bridgeJob(p,dt))return;
+  if(p.trip){
+    const a=p.trip;
+    if(at(a.x,a.y)!==WOOD||at(a.x,p.y-6)===FIRE){
+      p.trip=null;p.vy=10;say(names[p.role]+' lost a foothold!');return;
+    }
+    p.phase+=dt*12;
+    if(a.ladder>a.y){
+      p.action='Building ladder';a.ladder=Math.max(a.y,a.ladder-115*dt);
+    }else if(!p.carry){
+      p.action='Climbing';p.y=Math.max(a.y,p.y-dt*110);
+      if(p.y===a.y){p.carry=Math.min(3,a.loot);a.loot-=p.carry;say('Pip salvaged '+p.carry+' wood from '+(a.icon?'a shortcut.':'a window.'))}
+    }else{
+      p.action='Descending';p.y=Math.min(ground,p.y+dt*130);
+      if(p.y===ground)p.trip=null;
+    }
+    return;
+  }
+  let fire;
+  for(let dx=-36;dx<=36;dx+=unit)for(let dy=unit;dy<32;dy+=unit){
+    if(p.x+dx<0||p.x+dx>=c.width)continue;
+    const m=at(p.x+dx,ground-dy);
+    if(m===FIRE||m===10)fire=p.x+dx;
+  }
+  if(fire!==undefined)return walk(p,p.x+(fire>=p.x?-64:64),dt,'Fleeing',160);
+  if(near){
+    if(p.role===4)return walk(p,p.x+(pointer.x>=p.x?-85:85),dt,'Fleeing',135);
+    if(p.role===2){p.action='Worship';p.phase+=dt*6;return}
+    if(p.role===3)return walk(p,pointer.x,dt,'Defying',120);
+    if(p.role===0)return walk(p,pointer.x,dt,'Following');
+  }
+  const wet=at(p.x,ground-unit)===WATER;
+  if(wet)dt*=.45;
+  if(p.carry){
+    if(walk(p,home,dt,wet?'Wading':'Hauling')){wood+=p.carry;p.carry=0}
+    return;
+  }
+  if(p.role===1&&blueprints.length){
+    const h=blueprints[0];
+    if(walk(p,h.x,dt,'Building')){
+      p.phase+=dt*15;
+      const old=Math.floor(h.rows);h.rows+=dt*4;
+      if(Math.floor(h.rows)>old){
+        const x=X(h.x),y=X(ground)-old-1,r=old<6?4:10-old;
+        for(let i=-r;i<=r;i++)if(old>=4||Math.abs(i)>1)input.push(['spawn',x+i,y,WOOD,0,1,0,1]);
+        if(old===9){houses.push(blueprints.shift());say('A shelter is ready. Someone has already claimed the good bed.')}
+      }
+    }
+    return;
+  }
+  if(p.role===1&&bridgeJob(p,dt))return;
+  if(!p.role){
+    const a=sites.find(a=>a.loot&&at(a.x,a.y)===WOOD);
+    if(a){if(walk(p,a.x,dt,'Exploring'))p.trip=a;return}
+  }
+  const available=trees.filter(t=>t.n);
+  const t=available[(p.role+Math.floor(p.id/5))%Math.min(available.length,3)];
+  if(!t){p.action='Resting';return}
+  if(walk(p,t.x,dt,wet?'Wading':'Gathering')){t.n--;p.carry=1}
+}
+function colony(dt){
+  debt+=dt;
+  while(debt>=1/30){stepWorld();debt-=1/30}
+  houses=houses.filter(h=>{
+    let count=0;
+    for(let i=-4;i<=4;i++)for(let j=1;j<=10;j++)if(at(h.x+i*unit,ground-j*unit)===WOOD)count++;
+    if(count<30){say('A home collapsed. The crew needs more wood.');return false}
+    return true;
+  });
+  for(const p of people)work(p,dt);
+  if(wood>=8&&!blueprints.length&&houses.length<Math.ceil(people.length/3))build();
+}
+function point(e){
+  const r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height);
+  const x=(e.clientX-r.left-r.width/2)/scale+c.width/2,y=(e.clientY-r.top-r.height/2)/scale+c.height/2;
+  return x>=0&&x<c.width&&y>=0&&y<ground?{x,y}:null;
+}
+for(const b of document.querySelectorAll('[data-tool]'))b.onclick=()=>{
+  tool=b.dataset.tool;
+  for(const t of document.querySelectorAll('[data-tool]'))t.setAttribute('aria-pressed',String(t===b));
+};
+function place(e){
+  const pos=point(e);
+  if(!pos||paused||encounter||input.length>=80)return;
+  const x=X(pos.x),y=X(pos.y);
+  if(tool==='Cache'){
+    trees=trees.filter(t=>t.n);
+    if(trees.length<80)trees.push({x:Math.max(left,Math.min(right,pos.x)),n:12});
+  }else if(tool==='Break'){
+    for(let i=-4;i<=4;i++)input.push(['clearAt',x+i,Math.min(y,X(ground)-5),4]);
+  }else input.push(['spawn',x,y,tool==='Fire'?FIRE:WATER,4,1,35,75]);
+}
+c.onpointermove=e=>{pointer=point(e);if(e.buttons===1&&tool!=='Cache')place(e)};
+c.onpointerleave=()=>pointer=null;
+c.onpointerdown=place;
+function scenery(){
+  for(const a of sites){
+    if(a.demo){
+      const x=a.l,y=a.y,w=a.w;
+      rect(x,y,w,a.h,'#161530cc');rect(x,y+4,w,21,'#635379');
+      g.font='bold 12px monospace';g.fillStyle='#ffe8c3';
+      g.fillText(a.icon?'◆  Archive':x<350?'▣  Field notes':'▤  Observatory',x+10,y+19);
+      for(let i=0;i<3;i++)rect(x+13,y+39+i*13,w*(.7-i*.15),4,'#9086b766');
+    }
+    if(at(a.x,a.y)!==WOOD)continue;
+    if(a.loot)rect(a.x-6,a.y-10,12,10,'#efb664');
+    if(a.ladder<ground){
+      for(const dx of [-6,6])rect(a.x+dx,a.ladder,2,ground-a.ladder,'#c28759');
+      for(let y=ground-5;y>a.ladder;y-=10)rect(a.x-6,y,13,2,'#ffda94');
+    }
+  }
+  for(let i=0;i<X(ground)*W;i++){
+    const m=grid[i];if(!m)continue;
+    const x=i%W*unit,y=Math.floor(i/W)*unit;
+    const color=m===WOOD?(i%3?'#bc7846':'#d89658'):m===FIRE?(i%2?'#ff7133':'#ffdb71'):
+      m===WATER?(grid[i-W]===WATER?'#398effa8':'#84e6ffdb'):m===10?'#fc4b23':'#b0b4d37a';
+    rect(x,y,unit,unit,color);
+  }
+  for(const h of houses){
+    rect(h.x-3,ground-unit*6,6,6,'#ffdf88');
+    rect(h.x-6,ground-unit*4,12,unit*4,'#221831');
+  }
+}
+function sprite(p,x,y){
+  const stride=Math.round(Math.sin(p.phase)*3),skin=['#f5c89e','#ba764e','#e9ae85','#ffce99','#ac6849'][p.role];
+  const coat=coats[p.role],ink='#241829';
+  if(p.action==='Worship')y+=4;
+  rect(x-8,y-2,16,3,'#150b2255');
+  for(const d of [-1,1])rect(x+d*4-2,y-8,5,7+Math.min(0,d*stride),ink);
+  rect(x-7,y-17,14,11,ink);rect(x-5,y-16,10,8,coat);
+  rect(x-6,y-26,12,10,ink);rect(x-5,y-24,10,7,skin);
+  rect(x+p.dir*3-1,y-22,2,3,ink);
+  rect(x-7,y-28,14,5,coat);rect(x-8,y-24,16,2,ink);
+  rect(x-5,y-30,3+p.role*2,3,coat);
+  rect(x-6*p.dir-2,y-14,4,4,skin);
+  rect(x+6*p.dir-2,y-(p.action==='Worship'?22:14)+stride,4,4,skin);
+  if(pointer&&Math.hypot(pointer.x-x,pointer.y-y)<65){
+    g.font='bold 12px monospace';g.fillStyle='#fff2c4';
+    g.fillText(names[p.role]+' / '+roles[p.role]+' • '+p.action,Math.max(2,Math.min(c.width-210,x-50)),y-38);
+  }
+}
+function reset(){dismiss();closeDrawer();shrine=false;day=1;elapsed=0;next=0;paused=false;$('pause').textContent="Pause";$("entries").replaceChildren();geometry();initWorld();people=[];trees=[];houses=[];wood=0;for(let i=0;i<5;i++)recruit();for(let i=1;i<=5;i++)trees.push({x:left+(right-left)*i/6,n:12});say('Pip builds ladders. Hover over a settler to meet the crew.')}
 $('spawn').onclick=recruit;$('build').onclick=build;$('reset').onclick=reset;$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};
 $('image').onchange=async e=>{const f=e.target.files[0];if(!f)return;stopCapture();const id=++load;try{const b=await createImageBitmap(f);if(id!==load){b.close();return}img?.close();img=b;const scale=Math.min(1,1600/b.width,1000/b.height);c.width=Math.round(b.width*scale);c.height=Math.round(b.height*scale);scene=null;reset()}catch(e){say(String(e))}};
-$('hsf').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());if(s.v!==1||!Array.isArray(s.p)||!Array.isArray(s.s))throw Error('Invalid HSF');scene=s;reset()}catch(e){say(String(e))}};
-c.onclick=e=>{const r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),x=(e.clientX-r.left-(r.width-c.width*scale)/2)/scale;trees.push({x:Math.max(left,Math.min(right,x)),n:12});say('Resource cache placed.')};
+$('hsf').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());if(s.v!==1||!Array.isArray(s.p)||!Array.isArray(s.s))throw Error('Invalid HSF');if(['i','w','p','s'].some(k=>s[k]!=null&&(!Array.isArray(s[k])||s[k].length>200||!s[k].every(valid))))throw Error('Invalid geometry');scene=s;reset()}catch(e){say(String(e))}};
 function update(dt){
   tick(dt);
   if(encounter){
@@ -236,7 +471,7 @@ function update(dt){
     }
     return;
   }
-for(const p of people){const available=trees.filter(t=>t.n>0);const target=p.carry?null:available.reduce((a,b)=>!a||Math.abs(b.x-p.x)<Math.abs(a.x-p.x)?b:a,null);const dest=p.carry?home:target?.x;if(dest===undefined)continue;const delta=dest-p.x;p.dir=Math.sign(delta)||p.dir;if(Math.abs(delta)<3){if(p.carry){wood++;p.carry=false}else if(target&&target.n>0){target.n--;p.carry=true}}else p.x+=Math.sign(delta)*Math.min(Math.abs(delta),p.speed*dt);p.phase+=dt*10}if(wood>=8&&houses.length<Math.ceil(people.length/3))build()}
+colony(dt);}
 function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),w,h)}
 function draw(){g.clearRect(0,0,c.width,c.height);if(video&&video.readyState>=2)g.drawImage(video,0,0,c.width,c.height);else if(img)g.drawImage(img,0,0,c.width,c.height);else{const grad=g.createLinearGradient(0,0,0,c.height);grad.addColorStop(0,'#192442');grad.addColorStop(1,'#52416b');g.fillStyle=grad;g.fillRect(0,0,c.width,c.height);for(let i=0;i<126;i++)rect(i*137%1200,i*i*13%365,2,2,'#ffddbd88');
 for(let i=-61;i<=61;i+=2){
@@ -248,7 +483,7 @@ for(let layer=0;layer<4;layer++)for(let x=0;x<1200;x+=4){
  rect(x,ground-h,4,Math.ceil(h)+1,['#624363','#453557','#302947','#1f2039'][layer]);
 }
 rect(0,ground,c.width,c.height-ground,'#242a35');for(let i=0;i<9;i++)rect(15+i*34,ground+8,22,22,['#b38ce0','#e5a34f','#6ca9db'][i%3]);g.fillStyle='#c4c9d6';g.font='14px monospace';g.fillText('21:01',c.width-65,ground+24)}
-if(encounter)portal(encounter);
+scenery();if(encounter)portal(encounter);
 if(shrine){
  const x=home+21;
  rect(x-8,ground-6,16,6,'#955943');rect(x-4,ground-27,8,21,'#d98e52');
@@ -256,8 +491,10 @@ if(shrine){
 }
 rect(home-12,ground-24,24,24,'#222b36');rect(home-8,ground-20,16,20,'#9877c7');rect(home-5,ground-17,10,17,'#302342');
 for(const t of trees){if(t.n<=0)continue;rect(t.x-8,ground-8,16,8,'#71503a');rect(t.x-6,ground-12,12,4,'#bc925b');if(t.n>6)rect(t.x-3,ground-16,6,4,'#d3b27c')}
-for(const x of houses){rect(x-13,ground-22,26,22,'#a17a4f');rect(x-16,ground-25,32,5,'#704b3e');rect(x-10,ground-29,20,4,'#936451');rect(x-4,ground-13,8,13,'#362c2b');rect(x+5,ground-18,5,5,'#f4ce83')}
-for(const p of people){const x=p.x,y=ground-(encounter?.panic?Math.abs(Math.sin(p.phase))*7:0),b=Math.sin(p.phase)>0?2:0;rect(x-3,y-16,6,6,'#efc39b');rect(x-4,y-17,8,3,'#65483d');rect(x-4,y-10,8,6,['#8ab6a0','#d7a65f','#8ca5d4'][p.id%3]);rect(x-3,y-4,2,4-b,'#34313a');rect(x+1,y-4,2,2+b,'#34313a');if(encounter){
+for(const p of people){
+ const x=p.x,y=(encounter?ground:p.y)-(encounter?.panic?Math.abs(Math.sin(p.phase))*7:0);
+ sprite(p,x,y);
+if(encounter){
   const reach=Math.sin(p.phase)*3;
   rect(x-6,y-12+reach,2,7,'#efc39b');rect(x+4,y-13-reach,2,8,'#efc39b');
   if(encounter.panic){rect(x-1,y-28,2,5,'#ffb960');rect(x-1,y-21,2,2,'#ffb960')}
