@@ -654,7 +654,13 @@
     const drawFray=(ctx,i,x,y,size)=>{
       const kind=fray.get(i);if(!kind)return;
       const grain=((i*2654435761)>>>28)/15;
-      ctx.fillStyle=edgePaint[kind] || (kind===1 ? `rgba(243,237,224,${(.3+.35*grain).toFixed(2)})` : `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`);
+      if(kind===1){
+        // Short, staggered fibres leave some of the original image visible.
+        ctx.fillStyle='rgba(225,201,161,.62)';
+        ctx.fillRect(x,y+grain*size*.55,size*(.45+.55*grain),size*.45);
+        return;
+      }
+      ctx.fillStyle=edgePaint[kind] || `rgba(226,232,236,${(.16+.3*grain).toFixed(2)})`;
       ctx.fillRect(x,y,size,size);
     };
     let wetCv=null,wetImg=null,wetShown=false;
@@ -707,10 +713,12 @@
               const mask=frame.textureDamage;
               const nx=(mask[i+1]===1)-(mask[i-1]===1),ny=(mask[i+W]===1)-(mask[i-W]===1);
               if(nx || ny){
-                const lift=unit*Math.min(.9,(heat-105)/120);
+                // Neighbouring fibres lift together, then darken at peak heat.
+                const crease=.76+.24*Math.sin((i%W)*.34+Math.floor(i/W)*.18);
+                const lift=unit*crease*Math.min(1.15,(heat-105)/92);
                 g.fillStyle='rgba(10,6,3,.44)';
                 g.fillRect(dx-nx*lift,dy-ny*lift,unit,unit);
-                g.fillStyle=heat>192?'rgba(65,46,33,.85)':'rgba(196,145,86,.52)';
+                g.fillStyle=heat>192?'rgba(40,29,21,.88)':'rgba(196,145,86,.48)';
                 g.fillRect(dx+nx*lift,dy+ny*lift,unit,unit);
               }
             }
@@ -845,7 +853,7 @@
       if(wetShown){g.save();g.imageSmoothingEnabled=true;g.drawImage(wetCv,0,0,W*unit,H*unit);g.restore();}
       // pieces under water: seen through it, bluer the deeper they are
       const under=frame.underWater;
-      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(42,104,122,${Math.min(.31,.045+under[k+1]*.011).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
+      if(under&&under.length){for(let k=0;k<under.length;k+=2){const i=under[k];g.fillStyle=`rgba(54,115,135,${Math.min(.31,.045+under[k+1]*.011).toFixed(2)})`;g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}}
       // flames and ash pass in front of the picture
       const flying=frame.flying||[];
       for(let k=0;k<flying.length;k+=2){

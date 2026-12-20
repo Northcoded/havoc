@@ -1,6 +1,13 @@
 # Havoc — backlog and engineering handoff
 
-Last updated 2026-12-17. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
+Last updated 2026-12-19. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
+
+## Streams and burning paper (2026-12-19)
+
+- Moving the water brush deposits a continuous stream. A held brush concentrates water near the centre. A vertical jet stays light along its length. The pool tint is slightly lighter with the same opacity curve.
+- Smouldering areas emit fewer sparks and heat nearby fibres over a smaller area. Contact with water extinguishes individual embers on a loose sheet. Curling is visual shading. The paper tear, fall and collision shape changes are physical.
+- Unframed paper can release after 46% loss. A thin scorched section carrying a load can tear sooner. Shot damage uses a narrow irregular edge with exposed fibres.
+- The engine skips movement checks inside full pools, combines wet contact scans and only rebuilds burnt collision geometry after material loss. Recheck collapse speed and water colour on the target desktop.
 
 ## Runoff and impacts (2026-12-19)
 

@@ -20,7 +20,7 @@ function scene(W,H,pieces,seed=17) {
   engine({on:f=>receive=f,post:m=>{assert.notEqual(m.t,'error',JSON.stringify(m));result=m;}});
   receive({t:'opt',key:'lights',value:false});
   receive({t:'init',gen:1,W,H,grid,owner,layer,boxOf:owner.slice(),colR:bytes(),colG:bytes(),colB:bytes(),
-    els:pieces.map(p=>({children:[],isBox:true,material:p.material,structure:p.structure,anchor:p.anchor})),
+    els:pieces.map(p=>({children:[],isBox:p.isBox??true,material:p.material,structure:p.structure,anchor:p.anchor})),
     boxCol:Array(pieces.length+1).fill([0,0,0]),bodyBg:[0,0,0],materialAware:true,rigid:true});
   const frame=(...input)=>{
     const rgba=()=>new ArrayBuffer(N*4);
@@ -444,4 +444,60 @@ test('a solid shelf isolates a burning paper edge from nearby water',()=>{
   for(const f of [first,...Array.from({length:8},()=>frame())])
     assert.ok(!f.events.some(e=>e[0]==='hiss'));
   assert.ok(!grid.slice(0,20*W).includes(6),'no steam through stone');
+});
+
+test('a moving water brush leaves a connected stream and respects obstacles',()=>{
+  const W=96,H=60;
+  const {frame,grid}=scene(W,H,[]);
+  grid[10*W+42]=7;
+  frame(['paint',14,10,78,10,WATER,6]);
+  assert.equal(grid[10*W+42],7);
+  for(let x=14;x<=78;x++){
+    assert.ok([9,10,11,12].some(y=>grid[y*W+x]===WATER),'gap at '+x);
+  }
+});
+
+test('a long falling stream stays translucent down its centre',()=>{
+  const W=64,H=112;
+  const {frame,grid,run}=scene(W,H,[]);
+  for(let y=3;y<65;y++)grid.fill(WATER,y*W+28,y*W+36);
+  run(19);
+  const rgba=new Uint8Array(frame().bufs.buf);
+  const middle=(70*W+32)*4;
+  assert.equal(grid[middle/4],WATER);
+  assert.ok(rgba[middle+3]>35 && rgba[middle+3]<75,'jet opacity');
+  assert.ok(rgba[middle+2]>170,'jet stays light');
+});
+
+test('a paper shot exposes fibres and leaves most of the rim unscorched',()=>{
+  const {frame}=scene(128,88,[{x:4,y:4,w:120,h:80,material:'paper'}]);
+  const f=frame([...shot(64,44),22]);
+  assert.ok(f.fray.some((v,k)=>k%2 && v===1));
+  assert.ok(f.textureScorch.length/2<50,'no broad ring of soot');
+});
+
+test('a scorched neck parts under load while a cool one holds',()=>{
+  const W=72,H=104;
+  for(const hot of [false,true]){
+    const {frame,grid,run,stats}=scene(W,H,[{x:12,y:8,w:48,h:60,material:'paper'}]);
+    const cuts=[];
+    for(let y=32;y<39;y++)for(let x=12;x<60;x++)
+      if(x<34 || x>37)cuts.push(['clearAt',x,y,0]);
+    frame(...cuts);
+    if(hot)for(let n=0;n<22;n++)frame(['paint',34,35,37,35,4,0]);
+    run(14);
+    assert.equal(grid[35*W+36]!==PAGE,hot);
+    assert.equal(stats().bodies.some(b=>b.mass>600),hot);
+  }
+});
+
+test('an unframed photo falls with more than half of its texture intact',()=>{
+  for(const isBox of [true,false]){
+    const {frame,stats}=scene(96,100,[{x:12,y:8,w:60,h:40,material:'paper',isBox}]);
+    const cuts=[];
+    for(let y=8;y<48;y++)for(let x=12;x<41;x++)cuts.push(['clearAt',x,y,0]);
+    const f=frame(...cuts);
+    assert.equal(stats().bodies.length,isBox?0:1);
+    if(!isBox)assert.equal(f.textureFragments[0].uv.length,31*40);
+  }
 });

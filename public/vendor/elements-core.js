@@ -17,6 +17,7 @@ function ENGINE(env) {
   // holospot rendered (msg 'holo'), at a spot that drifts with time and with tilt, so the pile shimmers
   dens[HOLO]=4; let holoSheet = null, holoSize = 0, holoShift = 0;
   const R = Math.random, rr = (a, b) => a + ((R() * (b - a)) | 0);
+  const CARDINAL = [[0,-1],[-1,0],[1,0],[0,1]];
   const N8 = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
   const UP5 = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0]];
   // Cadence adds: lights (hang them or not), palette, compact (a slim string for the ambient layer), rain (drops per frame), floor (false: things fall out of the window)
@@ -90,7 +91,14 @@ function ENGINE(env) {
     if (nx < 0 || nx >= W || ny < 0 || ny >= H) return -1;
     return ny * W + nx;
   }
-  const char = (j, amt) => { life[j] = Math.min(255, life[j] + amt); };
+  const char = (j, amt) => {
+    const before=life[j];
+    life[j]=Math.min(255,before+amt);
+    if (rigid && before<110 && life[j]>=110 && grid[j]===PAGE) {
+      const e=els[owner[j]];
+      if(e?.material==='paper' && e.lost)e.checked=-1;
+    }
+  };
   // temperature read smoothly between the 4×4 heat squares
   function tAt(x, y) {
     const fx = x / HB - 0.5, fy = y / HB - 0.5;
@@ -328,8 +336,15 @@ function ENGINE(env) {
         if (d < lip * 0.5) fling(cx + 0.5, cy + 0.5, colR[i] * sc, colG[i] * sc, colB[i] * sc, x, y, 1.4);
         else fling(cx + 0.5, cy + 0.5, colR[i] * sc, colG[i] * sc, colB[i] * sc, x, y, 0.3, 1 + (R() * (3 + d * 1.5)) | 0);
         setI(i, PIXEL); setI(i, E); hole[i] = 1; pristine[i] = 0;
-      } else if (d <= lip + 1.3 && burnable && rim[q]>.88) { setI(i, EMBER, 24); edge[i] = 1; pristine[i] = 0; wakeAt(i); }
-      else if (d <= lip + 4) { char(i, 40 + 150 * (1 - (d - lip) / 4)); pristine[i] = 0; wakeAt(i); }
+      } else if (d <= lip + 1.1 && burnable && rim[q]>1.02) {
+        setI(i, EMBER, 24); edge[i] = 1; pristine[i] = 0; wakeAt(i);
+      } else if (d <= lip + 1.4 && ((i*31+x*7)%11)<7) {
+        // Expose broken fibres on just the surviving rim. Only the
+        // sectors struck by hot ejecta start to char.
+        frayAt(textureSource[i],dy+dx*.45<0 ? 5 : lipKind(material));
+        if (burnable && rim[q]>.97) char(i,55+Math.floor(42*(1-(d-lip)/1.4)));
+        pristine[i] = 0; wakeAt(i);
+      }
       if (burnable && d > lip + stop && d <= lip + stop + 4) shieldCell(i, 1500);
     }
     for (let k = 0; k < 6 + rad; k++) spark(x, y, (R() - 0.5) * 2, -R() * 1.4, [255, 150 + R() * 80, 60], rr(10, 30));
@@ -406,9 +421,11 @@ function ENGINE(env) {
       }
       pristine[j] = 0; wakeAt(j);
     }
+    // Smouldering pockets radiate less heat into distant fibres.
+    const flare=coal(x,y,life[i],fuel[i]);
     // browning ahead of the edge
-    for (let k = 0; k < 5; k++) {
-      const a = R() * 6.283, d = 1 + 9 * R() * R(), nx = Math.round(x + Math.cos(a) * d), ny = Math.round(y + Math.sin(a) * d);
+    for (let k = 0; k < 2+3*flare; k++) {
+      const a = R() * 6.283, d = 1 + (3+6*flare) * R() * R(), nx = Math.round(x + Math.cos(a) * d), ny = Math.round(y + Math.sin(a) * d);
       if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
       const q = ny * W + nx; if (!burns(q)) continue;
       const most = 215 * Math.pow(Math.max(0, 1 - d / 10.5), 1.2) * (0.75 + fuel[q] * 0.3);
@@ -416,8 +433,8 @@ function ENGINE(env) {
     }
     if (feeding && y > 0 && !opts.reduced) {
       const open = grid[i - W] === E;
-      if (R() < 0.05) spark(x + R(), y, (R() - 0.5) * 0.3 + wind * 0.2, -0.35 - R() * 0.75, [255, 170, 60], rr(8, 20), 8);
-      if (open && R() < .035 * coal(x,y,life[i],fuel[i])) set(x, y - 1, FIRE, rr(9, 26));
+      if (R() < .095*flare) spark(x + R(), y, (R() - 0.5) * 0.3 + wind * 0.2, -0.35 - R() * 0.75, [255, 170, 60], rr(8, 20), 8);
+      if (open && R() < .045 * flare) set(x, y - 1, FIRE, rr(9, 26));
       if (R() < 0.0012) spark(x, y - 1, (R() - 0.5) * 1.4, -0.8 - R(), [255, 160, 70], rr(25, 55), 8);
       if (R() < .014) { const q = i - W; if (grid[q] === E) set(x, y - 1, SMOKE, rr(40, 100)); }
     }
@@ -811,8 +828,12 @@ function ENGINE(env) {
   function soak() {
     if (simulationSteps % 4) return;
     const contact = new Set();
-    for (let i = W; i < N; i++) {
-      if (grid[i - W] !== WATER) continue;
+    for (let w=grid.indexOf(WATER); w>=0; w=grid.indexOf(WATER,w+1)) {
+      const x=w%W, i=w+W;
+      if (x && grid[w-1]===PAGE) contact.add(w-1);
+      if (x<W-1 && grid[w+1]===PAGE) contact.add(w+1);
+      if (grid[w-W]===PAGE) contact.add(w-W);
+      if (grid[i]===PAGE) contact.add(i);
       const t = grid[i]; if (t !== PIXEL && t !== ASH && t !== EMBER) continue;
       for (let j = i, d = 0; j < N && d < 60; j += W, d++) {
         const m = grid[j];
@@ -822,14 +843,7 @@ function ENGINE(env) {
         if (m !== WATER) moisture[j] = Math.min(255, moisture[j] + 70);
       }
     }
-    // One dose per exposed cell, even at corners or under a deep pool.
-    for (let i = grid.indexOf(WATER); i >= 0; i = grid.indexOf(WATER, i + 1)) {
-      const x = i % W;
-      if (x && grid[i-1] === PAGE) contact.add(i-1);
-      if (x < W-1 && grid[i+1] === PAGE) contact.add(i+1);
-      if (grid[i-W] === PAGE) contact.add(i-W);
-      if (grid[i+W] === PAGE) contact.add(i+W);
-    }
+    // One dose per exposed cell, including corners.
     for (const i of contact) {
       const rate = UPTAKE[els[owner[i]]?.material];
       if (!rate) continue;
@@ -967,8 +981,14 @@ function ENGINE(env) {
               if (t < -3 && R() < 0.01) { const j = randN(x, y); if (j >= 0 && (grid[j] === ICE || grid[j] === SNOW)) { set(x, y, ICE); break; } }
               if (!rigid?.sealed && y > 0 && grid[i - W] === E && R() < 0.0004) { grid[i] = E; break; }
               if (opts.snowing && y > 0 && y < H - 1 && grid[i + W] === E && R() < 0.15 && hangsFromLights(x, y)) { set(x, y, ICE); break; }
+              // Interior cells still exchange heat and change phase. No
+              // contact, splash or movement is possible inside a full pool.
+              if (rigid && !fv[i] && x>0 && x+1<W &&
+                  grid[i-W]===WATER && grid[i+W]===WATER &&
+                  grid[i-1]===WATER && grid[i+1]===WATER &&
+                  grid[i+W-1]===WATER && grid[i+W+1]===WATER) break;
               if(opts.materialAware){
-                for(const [dx,dy] of [[0,-1],[-1,0],[1,0],[0,1]]){const nx=x+dx,ny=y+dy;if(nx<0||nx>=W||ny<0||ny>=H)continue;const j=ny*W+nx;
+                for(const [dx,dy] of CARDINAL){const nx=x+dx,ny=y+dy;if(nx<0||nx>=W||ny<0||ny>=H)continue;const j=ny*W+nx;
                   if(grid[j]===EMBER||grid[j]===FIRE){quench(j);break;}
                   if(!rigid && grid[j]===PAGE)moisture[j]=Math.min(255,moisture[j]+8);
                 }
@@ -1784,14 +1804,43 @@ function ENGINE(env) {
         continue;
       }
       const e = els[id]; if (!e || e.total === 0 || e.structure || (opts.materialAware&&e.dynamicBody)) continue;
-      if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh, e.isBox ? 0.72 : 0.62) : e.thresh)) { release(id); continue; }
+      // Photos have no stiff frame. Let a partially burnt sheet fall
+      // while enough of the original image remains to recognise it.
+      const limit=rigid && e.material==='paper' && !e.isBox ? .46 : e.isBox ? .72 : .62;
+      if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh??0,limit) : e.thresh)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
       if ((!opts.materialAware || e.isBox || e.material!=='ink') && e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
     }
   }
+  // A narrow, charred ligament can no longer carry a heavy sheet.
+  // Check only damaged sheets already scheduled for a connectivity scan.
+  function tearScorchedPaper(cells) {
+    let top=H, bottom=-1;
+    const width=new Uint32Array(H), hot=new Uint32Array(H);
+    for(const i of cells){
+      const y=(i/W)|0;
+      top=Math.min(top,y);bottom=Math.max(bottom,y);
+      width[y]++;
+      if(life[i]>=110)hot[y]++;
+    }
+    let above=0;
+    for(let y=top;y<bottom;y++){
+      const n=width[y], below=cells.length-above-n;
+      if(n && n<=6 && hot[y]*2>=n && above>=60 && below>=120*n){
+        for(const i of cells)if(((i/W)|0)===y)grain(i);
+        events.push(['crack']);
+        return true;
+      }
+      above+=n;
+    }
+    return false;
+  }
   function splitOff(id) {
     const e = els[id];
-    const cells = e.cells.filter(c => owner[c] === id); e.cells = cells;
+    let cells = e.cells.filter(c => owner[c] === id);
+    if(rigid && e.material==='paper' && e.lost>=e.total*.08 && tearScorchedPaper(cells))
+      cells=cells.filter(c=>owner[c]===id);
+    e.cells = cells;
     if (cells.length < 2) return;
     for (const c of cells) mark[c] = 1;
     const comps = [];
@@ -1939,7 +1988,7 @@ function ENGINE(env) {
       let feeding=false;
       for(const [dx,dy] of N8){const q=at(lx+dx,ly+dy);if(q>=0 && !s.embers.has(q)){feeding=true;break;}}
       if(!feeding && left<=1){
-        s.embers.delete(k);s.dead[k]=1;s.alive--;s.changed.add(k);if(s.uv)s.uv[k]=-1;
+        s.embers.delete(k);s.dead[k]=1;s.alive--;s.unshaped=true;s.changed.add(k);if(s.uv)s.uv[k]=-1;
         if(R()<.12)crumbAt(s,k,Math.round(wx),Math.round(wy));
         else if(R()<.25)spark(wx,wy,(R()-.5)*.4+s.vx,-.2-R()*.5,R()<.5?[74,70,68]:[38,35,34],rr(50,130),7);
         continue;
@@ -1978,7 +2027,7 @@ function ENGINE(env) {
       const part=[k0];seen[k0]=1;
       for(let q=0;q<part.length;q++){
         const x=s.lx[part[q]],y=s.ly[part[q]];
-        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=s.cells.get(key(x+dx,y+dy));if(k!==undefined&&!seen[k]&&!s.dead[k]){seen[k]=1;part.push(k);}}
+        for(const [dx,dy] of CARDINAL){const k=s.cells.get(key(x+dx,y+dy));if(k!==undefined&&!seen[k]&&!s.dead[k]){seen[k]=1;part.push(k);}}
       }
       parts.push(part);
     }
@@ -2351,6 +2400,7 @@ function ENGINE(env) {
 
     // Give a partly burnt piece its new outline, weight and balance, and part it where the fire has gone through.
     function reshape(s,b){
+      s.unshaped=false;
       const parts=bodyParts(s);
       for(const part of parts.slice(1)){
         if(part.length>=40 || part.length>=10 && sprites.length<90){const p=subBody(s,part);sprites.push(p);register(p);}
@@ -2543,7 +2593,8 @@ function ENGINE(env) {
           const i=s.at[k];
           if(i<0)continue;
           const t=grid[i];
-          if(t===WATER || grid[i+W]===WATER || grid[i-1]===WATER || grid[i+1]===WATER)wet++;
+          if(t===WATER || grid[i+W]===WATER || grid[i-W]===WATER ||
+             (grid[i-1]===WATER && i%W!==0) || (grid[i+1]===WATER && i%W!==W-1))wet++;
           if(t===FIRE||t===EMBER||t===LAVA||grid[i+W]===FIRE||grid[i-W]===FIRE){if(!creeps)hot=true;else if(R()<(t===LAVA?.2:.02))igniteBody(s,k);}
           if(t===E){grid[i]=SURF;occupied[i]=1;covered[coveredCount++]=i;}
           else if(t===WATER&&!occupied[i]){occupied[i]=1;submerged.push(i);}
@@ -2569,7 +2620,19 @@ function ENGINE(env) {
           if(samples)s.wet=Math.max(s.wet,immersion/samples);
         }
         if(hot && materialOf(s.material).burn>.3)s.burning=true;
-        if(s.wet>.1){s.burning=false;if(s.embers?.size){for(const k of s.embers.keys())s.changed.add(k);s.embers.clear();}}
+        if(s.wet>.1)s.burning=false;
+        // Record direct contact before volume exclusion moves the water.
+        if(wet && s.embers?.size){
+          for(const k of s.embers.keys()){
+            const i=s.at[k];
+            if(i<0)continue;
+            const x=i%W;
+            if(grid[i]===WATER || grid[i+W]===WATER || grid[i-W]===WATER ||
+               (x && grid[i-1]===WATER) || (x+1<W && grid[i+1]===WATER)){
+              s.embers.delete(k);s.changed.add(k);hiss();
+            }
+          }
+        }
       }
       excludeWater();
     }
@@ -2660,11 +2723,10 @@ function ENGINE(env) {
               set(x,y,s.damage>=255?(R()<Math.min(.03,12/s.n)?EMBER:ASH):FIRE,rr(10,24));
           }
         }
-        if(s.embers?.size || s.unshaped){
-          s.unshaped=s.embers.size>0;
-          burnBody(s);
-          if(simulationSteps%12===0 && !reshape(s,b))s.damage=255;
-        }
+        if(s.embers?.size)burnBody(s);
+        // Rebuild only after actual material loss, even if the last
+        // ember went out between scheduled geometry updates.
+        if(s.unshaped && simulationSteps%12===0 && !reshape(s,b))s.damage=255;
         // A chip under something many times its weight is ground to crumbs, or a block rolls on it forever.
         const trapped=!s.glyph && s.n<=32 && grounded.has(b) &&
           (touching.get(b)||[]).some(o=>o.weight>(SOFT[s.material] ? 32 : 100)*b.weight && o.position.y<s.y);
@@ -2914,12 +2976,37 @@ function ENGINE(env) {
         continue;
       }
       if (cur !== E) continue;
+      if (rigid && tool===WATER) {
+        // Concentrate a held pour around its centre instead of spraying
+        // independent pixels across the entire brush footprint.
+        const distance=dx*dx+dy*dy;
+        if(distance<=r*r*.46 || (distance<=r*r*.72 && R()<.22))set(x,y,WATER);
+        continue;
+      }
       const solidT = tool === WOOD || tool === STONE || tool === ICE;
       if (solidT || R() < (tool === SNOW || tool === PLANT ? 0.5 : 0.35)) set(x, y, tool, tool === STEAM ? rr(150, 250) : tool === PLANT ? 24 : 0);
     }
   }
   function line(x0, y0, x1, y1, tool, brush) {
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    // A moving pour lays down a narrow connected ribbon. Keep fast
+    // gestures directional with occasional spray outside the stream.
+    if (rigid && tool===WATER) {
+      const dx=x1-x0, dy=y1-y0, length=Math.hypot(dx,dy);
+      if (length<3) { paint(x1,y1,WATER,brush); return; }
+      const radius=Math.max(0,Math.floor(brush*.19));
+      const speed=Math.min(2.5,length*.14);
+      for(let n=0;n<=steps;n++){
+        const x=Math.round(x0+dx*n/steps), y=Math.round(y0+dy*n/steps);
+        for(let k=-radius;k<=radius;k++){
+          const u=x+Math.round(k*dy/length), v=y-Math.round(k*dx/length);
+          if(u>=0 && u<W && v>=0 && v<H && grid[v*W+u]===E)set(u,v,WATER);
+        }
+        if(n%5===0 && !rigid.sealed && x>=0 && y>=0 && x<W && y<H && grid[y*W+x]===WATER)
+          drop(x,y,speed*dx/length,speed*dy/length-.35);
+      }
+      return;
+    }
     // flinging water: some of it flies off along the stroke and arcs down (2026-11-24)
     if (tool === WATER && steps >= 3) {
       const vx = Math.max(-3.5, Math.min(3.5, (x1 - x0) * 0.22)), vy = Math.max(-3, Math.min(2, (y1 - y0) * 0.22)) - 0.6;
@@ -3221,7 +3308,8 @@ function ENGINE(env) {
   function coal(x,y,left,grain) {
     const wave = .5 + .5*Math.sin(x*.32 + y*.17 + Math.sin(y*.21-fc*.06)*2 + fc*.09);
     const heat = Math.min(1,left/24) * Math.min(1,.28+.42*grain);
-    return heat * (.12 + .45*wave**2 + .41*wave**6);
+    const pocket=.5+.5*Math.sin(x*.095-y*.13+Math.sin(y*.075)+fc*.046);
+    return heat * (.07 + (.49*wave**2 + .42*wave**6)*(.22+.78*pocket));
   }
   function render() {
     if (!NEAR2 || NEAR2.w !== W) { NEAR2 = [-1, 1, -W, W, -2, 2, -2 * W, 2 * W, -W - 1, -W + 1, W - 1, W + 1]; NEAR2.w = W; }
@@ -3325,14 +3413,19 @@ function ENGINE(env) {
                 r = (24 + sh * 0.4) * f; g = (125 + sh) * f; b = (188 + sh) * f + 10 * d;
                 if (rigid) {
                   // A shallow layer transmits the backing colour. Depth absorbs red first.
-                  r=(69+sh*.35)*f; g=(135+sh)*f; b=(156+sh)*f+15*d;
+                  const transmission=1-d*.56;
+                  r=(80+sh*.35)*transmission; g=(147+sh)*transmission; b=(169+sh)*transmission+15*d;
                   const below = y + 1 < H ? grid[i + W] : STONE, side = (x > 0 && grid[i - 1] === WATER) || (x + 1 < W && grid[i + 1] === WATER);
                   const thin = !(x > 0 && grid[i - 1] === WATER && x + 1 < W && grid[i + 1] === WATER);   // a stream, not the middle of a mass
-                  const falling = fv && fv[i] > 1 && thin;
+                  // A vertical jet is optically shallow even after falling 50 rows.
+                  const falling = fv[i]>1;
+                  if(falling){
+                    r=103+sh; g=164+sh; b=187+sh;
+                  }
                   if (liq === 0 && below !== WATER && !side && grid[i - W] !== WATER) { buf[i] = over(150, 205, 238, below === E || gas[below] ? 0.28 : 0.5, cr, cg, cb); depth = 0; liq = 0; continue; }   // a drop on its own: a soft, see-through bead (bright ones looked like static in spray)
                   else if (falling) {
                     // falling water: paler the faster, in streaks that run down with it
-                    const k = Math.min(0.45, fv[i] * 0.03) * (0.35 + (shade[i] & 15) / 18);   // each cell's own shade moves down with it
+                    const k=(thin ? .24 : .08)+.06*Math.sin(x*.71+y*.22-fc*.22);
                     r += (205 - r) * k; g += (235 - g) * k; b += (250 - b) * k;
                   } else if (liq === 0) {
                     r += 85; g += 62; b += 52; if (grid[i - W] === E) surf.push(i);
@@ -3341,7 +3434,7 @@ function ENGINE(env) {
                       if (((x * 5 + (fc >> 1)) % 37) === 0) { r = g = b = 255; }
                     }
                   } else if (liq === 1) { r += 22; g += 26; b += 14; }
-                  const alpha=falling || !side ? .21 : liq===0 ? (below===WATER ? .39 : .24) : .19+.32*d;
+                  const alpha=falling ? (thin ? .26 : .22) : !side ? .21 : liq===0 ? (below===WATER ? .39 : .24) : .19+.32*d;
                   const light=inR[(y>>2)*HW+(x>>2)];
                   buf[i]=over(r+70*light,g+30*light,b+12*light,alpha,cr,cg,cb);
                   liq++; depth++; continue;
@@ -3520,7 +3613,7 @@ function ENGINE(env) {
         for (const j of f > 0.45 && x + 1 < W ? [i, i + 1] : [i]) { buf[j] = (c & 0xffffff) | (Math.min(255, 110 + f * 220) << 24); lbuf[j] = LB(rgb((c & 255) * 0.5, ((c >> 8) & 255) * 0.36, ((c >> 16) & 255) * 0.15)); flying.push(j, buf[j]); }
         markDrawn(x, y); continue;
       }
-      if (p.kind === 6 && rigid) { const i = y * W + x; buf[i] = rgba(120, 180, 236, 105); lbuf[i] = 0; flying.push(i, buf[i]); markDrawn(x, y); continue; }   // spray: see-through, or a splash looks like static
+      if (p.kind === 6 && rigid) { const i = y * W + x; buf[i] = rgba(148, 201, 222, 82); lbuf[i] = 0; flying.push(i, buf[i]); markDrawn(x, y); continue; }   // spray: see-through, or a splash looks like static
       if (p.kind === 5 || p.kind === 6) { const i = y * W + x; buf[i] = rgb(p.col[0], p.col[1], p.col[2]); lbuf[i] = 0; markDrawn(x, y); continue; }   // a pixel in flight: its own colour, no glow
       const i = y * W + x, f = Math.max(0.15, p.life / p.max), tw = p.kind === 2 && R() < 0.15 ? 0.3 : 1;
       const c = rgb(p.col[0] * f * tw + 40 * f, p.col[1] * f * tw + 40 * f, p.col[2] * f * tw + 40 * f);
