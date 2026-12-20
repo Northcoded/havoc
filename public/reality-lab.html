@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Havoc Reality Lab</title><style>
+*{box-sizing:border-box}body{margin:0;background:#17191d;color:#e7e5df;font:15px system-ui}header,section{padding:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:20px;margin:0}button,input{font:inherit}button{background:#343840;color:inherit;border:1px solid #555;padding:8px 14px;border-radius:5px}canvas{display:block;width:100%;height:auto;background:#263647;touch-action:none}main{max-width:1200px;margin:auto}p{margin:12px 16px;color:#b8bec6}a{color:#ddd}
+</style></head><body><main><header><h1>HAVOC / REALITY LAB</h1><a href="/">Playground</a></header><section><label>Local image <input id="file" type="file" accept="image/*"></label><button id="spawn">Spawn five</button><button id="reset">Reset</button><button id="mode">Tool: platform</button></section><canvas id="stage" width="960" height="540" aria-label="Experimental physical scene"></canvas><p>Drag to create a platform. Switch tools to remove a platform. Actors walk and fall onto surfaces. This is an independent interaction prototype, not yet connected to the Havoc solver or AI.</p><p id="status" role="status">Sample desktop loaded. Images remain in this browser.</p></main><script type="module">
+const c=document.querySelector('#stage'),ctx=c.getContext('2d'),status=document.querySelector('#status');
+let image=null,actors=[],platforms=[],drag=null,mode='platform',generation=0;
+const sample=()=>[{x:0,y:500,w:960,h:40},{x:160,y:120,w:480,h:12},{x:160,y:340,w:480,h:12},{x:680,y:250,w:200,h:12}];
+function reset(){actors=[];platforms=image?[{x:0,y:520,w:960,h:20}]:sample();drag=null}
+function spawn(){for(let i=0;i<5&&actors.length<100;i++)actors.push({x:24+i*16,y:470,v:0,d:1,s:28+i*7})}
+reset();spawn();
+document.querySelector('#spawn').onclick=spawn;
+document.querySelector('#reset').onclick=()=>{reset();spawn()};
+document.querySelector('#mode').onclick=e=>{mode=mode==='platform'?'remove':'platform';e.target.textContent='Tool: '+mode};
+document.querySelector('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const id=++generation;try{const next=await createImageBitmap(f);if(id!==generation){next.close();return}image?.close();image=next;reset();spawn();status.textContent='Image loaded locally. Draw platforms to match its geometry.'}catch{if(id===generation)status.textContent='Could not decode image.'}};
+function point(e){const r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*960/r.width,y:(e.clientY-r.top)*540/r.height}}
+c.onpointerdown=e=>{const p=point(e);if(mode==='remove'){platforms=platforms.filter(b=>!(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y-6&&p.y<=b.y+b.h+6));return}drag=p;c.setPointerCapture(e.pointerId)};
+c.onpointerup=e=>{if(!drag)return;const p=point(e);if(Math.abs(p.x-drag.x)>5)platforms.push({x:Math.min(p.x,drag.x),y:Math.min(p.y,drag.y),w:Math.abs(p.x-drag.x),h:Math.max(6,Math.abs(p.y-drag.y))});drag=null};c.onpointercancel=()=>drag=null;
+let last=performance.now(),acc=0;
+function step(dt){for(const a of actors){a.x+=a.d*a.s*dt;if(a.x<8||a.x>952){a.x=Math.max(8,Math.min(952,a.x));a.d*=-1}const old=a.y;a.v+=420*dt;a.y+=a.v*dt;for(const b of platforms){if(a.x>=b.x&&a.x<=b.x+b.w&&old<=b.y&&a.y>=b.y){a.y=b.y;a.v=0;break}}if(a.y>560){a.y=20;a.v=0}}}
+function draw(){ctx.fillStyle='#263647';ctx.fillRect(0,0,960,540);if(image){const s=Math.min(960/image.width,540/image.height),w=image.width*s,h=image.height*s;ctx.drawImage(image,(960-w)/2,(540-h)/2,w,h)}else{ctx.fillStyle='#d5d9de';ctx.fillRect(160,120,480,232);ctx.fillRect(680,250,200,160);ctx.fillStyle='#405066';ctx.fillRect(160,120,480,24);ctx.fillRect(680,250,200,24);ctx.fillStyle='#151a24';ctx.fillRect(0,500,960,40);ctx.fillStyle='#75b8e8';ctx.fillRect(12,510,20,20);ctx.fillStyle='#fff';ctx.font='14px system-ui';ctx.fillText('Start',40,525);ctx.fillText('Reality Lab',175,137);ctx.fillText(new Date().toLocaleTimeString(),860,525)}
+ctx.fillStyle='#78d8b988';for(const b of platforms)ctx.fillRect(b.x,b.y,b.w,b.h);
+for(const a of actors){const x=Math.round(a.x),y=Math.round(a.y);ctx.fillStyle='#f2c49b';ctx.fillRect(x-3,y-17,6,6);ctx.fillStyle='#e9ae45';ctx.fillRect(x-5,y-19,10,3);ctx.fillRect(x-4,y-11,8,6);ctx.fillStyle='#26313e';const gait=Math.floor(a.x/4)%2;ctx.fillRect(x-4,y-5,3,5-gait);ctx.fillRect(x+1,y-5,3,4+gait)}}
+function frame(now){acc+=Math.min(.1,(now-last)/1000);last=now;while(acc>=1/60){step(1/60);acc-=1/60}draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
