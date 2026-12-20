@@ -1,26 +1,275 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OTHERWORLD — Havoc prototype</title><style>
-*{box-sizing:border-box}body{margin:0;background:#15191e;color:#e8e7df;font:14px system-ui}main{max-width:1500px;margin:auto;padding:16px}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{letter-spacing:.18em;font-size:22px;margin:0}small{color:#a4b3b7}button,input{font:inherit}button{background:#29343b;border:1px solid #53616a;color:#fff;padding:8px 13px;border-radius:4px;cursor:pointer}canvas{width:100%;height:auto;display:block;background:#202b40;image-rendering:pixelated;touch-action:none}#hud{padding:12px 0;display:flex;gap:24px;flex-wrap:wrap}#log{color:#b9c8b9;min-height:2em}a{color:#b6c8d7}
-body{overflow:hidden;background:#101419}main{padding:0;max-width:none;height:100dvh;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#101419}header,#hud,nav,#log,main>small{position:absolute;z-index:2}header{top:20px;left:24px;padding:12px 16px;background:#111820dd;border:1px solid #ffffff20;border-radius:12px;backdrop-filter:blur(16px)}header h1{font-size:18px;color:#f5e9d1}header small{font-size:10px;letter-spacing:.12em}header a{font-size:11px}#hud{right:24px;top:20px;background:#111820dd;border:1px solid #ffffff20;border-radius:12px;padding:14px 18px;font:13px monospace;white-space:pre-wrap;backdrop-filter:blur(16px)}nav{bottom:20px;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;justify-content:center;padding:10px;background:#111820e8;border:1px solid #ffffff25;border-radius:14px;backdrop-filter:blur(18px)}nav label{font-size:11px;cursor:pointer;padding:8px;border:1px solid #53616a;border-radius:6px}nav input{display:none}button{border-radius:7px;background:#26353b}button:hover{background:#43594f}#capture{background:#c5d8ae;color:#18231a;border-color:#c5d8ae}#log{bottom:85px;left:24px;background:#111820bb;padding:8px 12px;border-radius:8px;max-width:65%;pointer-events:none}main>small{display:none}body.clean header,body.clean #hud,body.clean nav,body.clean #log{display:none}#reveal{position:absolute;z-index:4;right:12px;bottom:12px;display:none}body.clean #reveal{display:block}@media(max-width:800px){#hud{top:100px;right:10px}header{left:10px;top:10px}nav{width:96%}}</style><main><header><h1>OTHERWORLD</h1><small>HAVOC / COLONY EXPERIMENT 01</small><a href="/intelligence-lab.html">Intelligence Lab</a></header><div id="hud"></div><canvas id="world" width="1200" height="675"></canvas><nav><button id="capture">Capture desktop</button><button id="live">Live capture</button><button id="hide">Hide HUD</button><label>Desktop <input id="image" type="file" accept="image/*"></label><label>HSF <input id="hsf" type="file" accept=".json"></label><button id="spawn">Recruit settler</button><button id="build">Build shelter (8 wood)</button><button id="pause">Pause</button><button id="reset">Reset colony</button></nav><p id="log" role="status"></p><small>Click the ground to place a resource cache. Settlers collect wood and return to camp. Import matching HSF for taskbar and launcher geometry. All interactions are simulated.</small><button id="reveal">Show HUD</button></main><script type="module">
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OTHERWORLD • The Giant</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10101e;color:#fff3da;font:14px system-ui;overflow:hidden}
+main{height:100dvh;position:relative}
+canvas{position:absolute;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;cursor:crosshair}
+header,nav,.panel,#log,#reveal,#stop{position:absolute;z-index:1}
+header,nav,.panel,#log{background:#131426eb;border:1px solid #ffcfa735;border-radius:13px;box-shadow:0 8px 32px #09081f44;backdrop-filter:blur(14px)}
+header,nav{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:8px}
+header{top:16px;left:2%;right:2%}
+strong{letter-spacing:.18em;padding:0 10px;font-size:16px}
+#hud{flex:1;font:13px monospace;color:#ffdc9a;white-space:pre-wrap}
+button,summary,a{font:600 13px system-ui;color:inherit;background:#ffffff0c;border:1px solid #ffffff22;border-radius:8px;padding:9px 12px;cursor:pointer;text-decoration:none}
+button:hover,summary:hover,a:hover{background:#484461}
+button:disabled{opacity:.45;cursor:default}
+#summon,#pulse{background:#ffbf73;color:#281832}
+nav{left:2%;top:86px}
+.panel{top:145px;left:2%;max-height:50vh;max-width:96%;overflow:auto;padding:12px;width:320px;line-height:1.5}
+#encounter{right:2%;left:auto;top:86px;width:264px}
+h2{font: bold 15px monospace;letter-spacing:.1em;margin:0 0 10px;color:#ffc184}
+p{margin:8px 0}
+meter{width:100%;height:14px}
+label,input{display:block;margin:10px 0;max-width:100%}
+#log{top:135px;left:2%;padding:10px 14px;max-width:38%;pointer-events:none}
+#reveal,#stop{bottom:8px;right:12px;background:#282444}
+#stop{right:auto;left:12px;background:#9f3547}
+.clean header,.clean nav,.clean .panel,.clean #log,[hidden]{display:none!important}
+body:not(.clean) #reveal{display:none}
+@media(max-width:950px){
+header{top:4px;gap:4px}strong{font-size:13px}#hud{flex-basis:100%;font-size:11px}
+button,a{font-size:11px;padding:6px}
+nav{top:119px;gap:4px;padding:4px}
+.panel,#encounter{top:167px;font-size:12px}#log{top:160px;max-width:90%}
+body.active #log{display:none}
+}
+</style>
+<main>
+<canvas id="world" width="1200" height="675" aria-label="Colony landscape. Click to place wood."></canvas>
+<header><strong>OTHERWORLD</strong><span id="hud"></span>
+<button id="summon">◉ Summon Giant</button><button id="camera">Use webcam</button>
+<button id="journal">Journal</button><button id="source">Desktop</button><button id="hide">Hide HUD</button></header>
+<nav><button id="spawn">+ Recruit</button><button id="build">Shelter · 8 wood</button><button id="pause">Pause</button><button id="reset">Reset</button></nav>
+<p id="log" role="status"></p>
+<section class="panel" id="encounter" hidden>
+<h2 id="omen">THE GIANT</h2>
+<div id="progress"></div><meter id="fear" min="0" max="100" low="30" high="65" optimum="0"></meter>
+<p id="hint"></p><button id="pulse">Shake the sky</button> <button id="dismiss">Dismiss</button>
+</section>
+<section class="panel" id="drawer" hidden>
+<div id="media" hidden><h2>DESKTOP</h2>
+<button id="capture">Snapshot</button> <button id="live">Share live</button>
+<label>Screenshot<input id="image" type="file" accept="image/*"></label>
+<label>Matching HSF geometry<input id="hsf" type="file" accept=".json"></label>
+<p>Changing the scene starts a new colony. Click anywhere on the landscape to add wood.</p>
+<a href="/intelligence-lab.html">Intelligence Lab</a></div>
+<div id="chronicle" hidden><h2>COLONY JOURNAL</h2><div id="entries"></div></div>
+</section>
+<button id="stop" hidden>Stop sharing</button><button id="reveal">Show HUD</button>
+</main>
+<script type="module">
+
 const $=id=>document.getElementById(id),c=$('world'),g=c.getContext('2d');let img=null,scene=null,people=[],trees=[],houses=[],wood=0,paused=false,ground=635,home=45,left=10,right=1190,last=performance.now(),message='',next=0,load=0;
-let stream=null,video=null;function stopCapture(){if(stream)for(const t of stream.getTracks())t.stop();stream=null;video=null}
-async function capture(live){if(!navigator.mediaDevices?.getDisplayMedia){say('Screen capture requires HTTPS or localhost. Import a screenshot instead.');return}try{stopCapture();stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15},audio:false});const v=document.createElement('video');v.srcObject=stream;v.muted=true;await v.play();const scale=Math.min(1,1600/v.videoWidth,1000/v.videoHeight);c.width=Math.max(1,Math.round(v.videoWidth*scale));c.height=Math.max(1,Math.round(v.videoHeight*scale));img?.close();img=null;scene=null;if(live){video=v;stream.getVideoTracks()[0].addEventListener('ended',()=>{video=null;stream=null;say('Screen sharing ended.')},{once:true})}else{img=await createImageBitmap(v);stopCapture()}reset();say(live?'Live desktop backdrop active. Share a different screen or window to avoid recursive capture.':'Desktop captured. Colony initialized.')}catch(e){stopCapture();say('Capture unavailable: '+e.message)}}
+let stream=null,video=null;function stopCapture(){$('stop').hidden=true;if(stream)for(const t of stream.getTracks())t.stop();stream=null;video=null}
+async function capture(live){if(!navigator.mediaDevices?.getDisplayMedia){say('Screen capture requires HTTPS or localhost. Import a screenshot instead.');return}if(stream)return;try{stopCapture();stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15},audio:false});const v=document.createElement('video');v.srcObject=stream;v.muted=true;await v.play();const scale=Math.min(1,1600/v.videoWidth,1000/v.videoHeight);c.width=Math.max(1,Math.round(v.videoWidth*scale));c.height=Math.max(1,Math.round(v.videoHeight*scale));img?.close();img=null;scene=null;if(live){video=v;$('stop').hidden=false;stream.getVideoTracks()[0].addEventListener('ended',()=>{stopCapture();say('Screen sharing ended.')},{once:true})}else{img=await createImageBitmap(v);stopCapture()}reset();say(live?'Live desktop backdrop active. Share a different screen or window to avoid recursive capture.':'Desktop captured. Colony initialized.')}catch(e){stopCapture();say('Capture unavailable: '+e.message)}}
 $('capture').onclick=()=>capture(false);$('live').onclick=()=>capture(true);$('hide').onclick=()=>document.body.classList.add('clean');$('reveal').onclick=()=>document.body.classList.remove('clean');document.addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remove('clean')});
-function say(s){message=s;$('log').textContent=s}
+let day=1, elapsed=0, encounter=null, request=0, camera=null, pending=false;
+const sample=document.createElement('canvas'), eye=sample.getContext('2d',{willReadFrequently:true});
+sample.width=64; sample.height=48;
+function say(text){
+  $('log').textContent=text;
+  const row=document.createElement('p');
+  row.textContent='Day '+day+' · '+text;
+  const list=$('entries');
+  list.prepend(row);
+  if(list.children.length>60) list.lastChild.remove();
+}
+function drawer(name){
+  const close=!$('drawer').hidden&&!$(name).hidden;
+  $('drawer').hidden=close;
+  $('media').hidden=name!=='media';
+  $('chronicle').hidden=name!=='chronicle';
+  $('log').hidden=!close;
+}
+$('source').onclick=()=>drawer('media');
+$('journal').onclick=()=>drawer('chronicle');
+function closeDrawer(){ $('drawer').hidden=true; $('log').hidden=false }
+function dismiss(){
+  request++;
+  pending=false;
+  camera?.srcObject?.getTracks().forEach(t=>t.stop());
+  camera=null;
+  eye.clearRect(0,0,64,48);
+  encounter=null;
+  $('encounter').hidden=true;
+  $('camera').disabled=false;
+  $('camera').textContent='Use webcam';
+  $('summon').disabled=false;
+  document.body.classList.remove('active');
+}
+function summon(){
+  closeDrawer();
+  paused=false;
+  $('pause').textContent='Pause';
+  encounter={time:0,panic:0,strikes:0,calm:0,flash:0,previous:null,sampleAt:0};
+  $('encounter').hidden=false;
+  $('summon').disabled=true;
+  $('camera').disabled=true;
+  document.body.classList.add('active');
+  $('hint').textContent=(camera?'Move quickly in view or tap Shake. ':'Tap Shake. ')+'Three shocks start a rebellion. Stay calm for 12 seconds to earn a shrine.';
+  say('The sky blinked. Gerald has called a meeting.');
+}
+$('summon').onclick=summon;
+$('dismiss').onclick=()=>{ dismiss(); say('The sky closed. Work resumed under protest.') };
+$('camera').title='Video only, processed here. No recording or uploads.';
+$('camera').onclick=async()=>{
+  if(pending){ dismiss(); return }
+  if(!navigator.mediaDevices?.getUserMedia){
+    closeDrawer();say('Webcam needs HTTPS or localhost. Summon Giant works here.');return;
+  }
+  if(!confirm('Show your webcam in the portal and react to movement? Video stays in this tab. No microphone or recording. Dismiss to stop.'))return;
+  const id=++request;
+  pending=true;
+  $('summon').disabled=true;
+  $('camera').textContent='Cancel camera';
+  let feed;
+  try{
+    feed=await navigator.mediaDevices.getUserMedia({video:{width:320,height:240},audio:false});
+    if(id!==request)return;
+    const v=document.createElement('video');
+    camera=v;
+    v.muted=true;v.playsInline=true;v.srcObject=feed;
+    feed.getVideoTracks()[0].onended=()=>{if(id===request){ dismiss(); say('The camera went dark.') }};
+    await v.play();
+    if(id!==request)return;
+    pending=false;
+    $('camera').textContent='Camera on';
+    summon();
+  }catch{
+    if(id===request){dismiss();closeDrawer();say('Camera unavailable. Try Summon Giant instead.')}
+  }finally{if(id!==request)feed?.getTracks().forEach(t=>t.stop())}
+};
+function shock(){
+  const e=encounter;
+  if(!e||paused||e.flash>0||e.result)return;
+  e.strikes++;e.flash=1.2;e.panic=100;e.calm=0;
+  say(['The Giant sneezed. Five new religions appeared.','Gerald has outlawed the sky.','The villagers have declared war on up.'][e.strikes-1]);
+}
+$('pulse').onclick=shock;
+function tick(dt){
+  elapsed+=dt;
+  if(elapsed>=60*day){day++;say('The watch reports '+houses.length+' shelters and one suspicious cursor.')}
+  const e=encounter;
+  if(!e)return;
+  e.time+=dt;
+  if(e.result){if(e.time>e.until)dismiss();return}
+  e.flash=Math.max(0,e.flash-dt);
+  e.panic=Math.max(0,e.panic-dt*32);
+  if(camera?.readyState>=2&&e.time>=e.sampleAt){
+    e.sampleAt=e.time+.125;
+    eye.drawImage(camera,0,0,64,48);
+    const frame=eye.getImageData(0,0,64,48).data;
+    let changed=0;
+    if(e.previous)for(let i=1;i<frame.length;i+=4)if(Math.abs(frame[i]-e.previous[i])>38)changed++;
+    if(changed>600)shock();
+    e.previous=frame;
+  }
+  if(e.panic===0)e.calm+=dt;
+  $('pulse').disabled=e.flash>0;
+  $('fear').value=e.panic;
+  $('omen').textContent=e.panic?'THE PANIC':'THE GIANT';
+  $('progress').textContent='Shocks '+e.strikes+'/3   ·   Calm '+Math.floor(e.calm)+'/12s';
+  if(e.strikes===3||e.calm>=12){
+    shrine=e.strikes!==3;
+    e.result=shrine?'THE BELIEVERS':'THE REBELLION';
+    e.until=e.time+4;
+    $('omen').textContent=e.result;
+    $('pulse').disabled=true;
+    $('hint').textContent=shrine?'A shrine now stands beside the launcher.':'The villagers drove the Giant away.';
+    say($('hint').textContent);
+  }
+}
+let shrine=false;
+function portal(e){
+  g.save();
+  g.translate(c.width*.5,c.height*.41);
+  const scale=Math.min(c.width/950,c.height/560);
+  g.scale(scale,scale);
+  g.fillStyle='#130f31aa';g.fillRect(-1000,-1000,2000,2000);
+  const color=e.panic?'#ff7055':'#ffc681';
+  g.shadowColor=color;g.shadowBlur=20;
+  for(let j=0;j<3;j++){
+    g.beginPath();g.arc(0,0,105+10*j,0,Math.PI*2);
+    g.strokeStyle=color;g.lineWidth=j===0?4:1;
+    g.setLineDash(j===1?[2,8]:j===2?[60,20]:[]);
+    g.lineDashOffset=e.time*(j===1?15:-20);g.stroke();
+  }
+  g.shadowBlur=0;
+  g.beginPath();g.arc(0,0,102,0,Math.PI*2);g.clip();
+  rect(-103,-103,206,206,'#1e1235');
+  if(camera){
+    g.scale(-1,1);g.imageSmoothingEnabled=false;
+    g.drawImage(sample,-136,-102,272,204);
+  }else{
+    const x=Math.sin(e.time*1.5)*24;
+    g.scale(1,e.flash>.8?1.35:Math.max(.08,Math.min(1,Math.abs(Math.sin(e.time*.8))*10)));
+    for(let i=-20;i<=20;i++){
+      const h=4+36*(1-i*i/400);
+      rect(i*4,-h,4,h*2,color);
+    }
+    rect(x-23,-30,46,60,'#ab483c');rect(x-10,-29,20,58,'#190e30');rect(x-8,-21,8,9,'#fff8cc');
+  }
+  g.restore();
+}
 function geometry(){const p=scene?.p?.filter(b=>Array.isArray(b)&&b.length===4&&b.every(n=>Number.isFinite(n)&&n>=0&&n<=1000)&&b[0]<b[2]&&b[1]<b[3]).sort((a,b)=>b[1]-a[1])[0];ground=p?p[1]*c.height/1000:c.height*.94;left=p?p[0]*c.width/1000+5:10;right=p?p[2]*c.width/1000-5:c.width-10;const s=scene?.s?.[0];home=Math.max(left,Math.min(right,s&&Number.isFinite(s[0])?s[0]*c.width/1000+12:left+25))}
 function recruit(){if(people.length>=40)return;people.push({id:++next,x:home,dir:1,carry:false,phase:Math.random()*6,speed:22+Math.random()*12});say('A new settler emerged from the launcher.')}
-function reset(){geometry();people=[];trees=[];houses=[];wood=0;for(let i=0;i<5;i++)recruit();for(let i=1;i<=5;i++)trees.push({x:left+(right-left)*i/6,n:12});say('The colony has arrived.')}
+function reset(){dismiss();closeDrawer();shrine=false;day=1;elapsed=0;next=0;paused=false;$('pause').textContent="Pause";$("entries").replaceChildren();geometry();people=[];trees=[];houses=[];wood=0;for(let i=0;i<5;i++)recruit();for(let i=1;i<=5;i++)trees.push({x:left+(right-left)*i/6,n:12});say('The colony has arrived.')}
 function build(){if(wood<8){say('Collect 8 wood to build a shelter.');return}if(houses.length>=12){say('Settlement is full.');return}wood-=8;houses.push(Math.min(right-20,home+45+houses.length*37));say('A new shelter has been built.')}
 $('spawn').onclick=recruit;$('build').onclick=build;$('reset').onclick=reset;$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause'};
 $('image').onchange=async e=>{const f=e.target.files[0];if(!f)return;stopCapture();const id=++load;try{const b=await createImageBitmap(f);if(id!==load){b.close();return}img?.close();img=b;const scale=Math.min(1,1600/b.width,1000/b.height);c.width=Math.round(b.width*scale);c.height=Math.round(b.height*scale);scene=null;reset()}catch(e){say(String(e))}};
 $('hsf').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());if(s.v!==1||!Array.isArray(s.p)||!Array.isArray(s.s))throw Error('Invalid HSF');scene=s;reset()}catch(e){say(String(e))}};
 c.onclick=e=>{const r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height),x=(e.clientX-r.left-(r.width-c.width*scale)/2)/scale;trees.push({x:Math.max(left,Math.min(right,x)),n:12});say('Resource cache placed.')};
-function update(dt){for(const p of people){const available=trees.filter(t=>t.n>0);const target=p.carry?null:available.reduce((a,b)=>!a||Math.abs(b.x-p.x)<Math.abs(a.x-p.x)?b:a,null);const dest=p.carry?home:target?.x;if(dest===undefined)continue;const delta=dest-p.x;p.dir=Math.sign(delta)||p.dir;if(Math.abs(delta)<3){if(p.carry){wood++;p.carry=false}else if(target&&target.n>0){target.n--;p.carry=true}}else p.x+=Math.sign(delta)*Math.min(Math.abs(delta),p.speed*dt);p.phase+=dt*10}if(wood>=8&&houses.length<Math.ceil(people.length/3))build()}
+function update(dt){
+  tick(dt);
+  if(encounter){
+    for(const p of people){
+      const rebel=encounter.result==='THE REBELLION';
+      const dest=rebel?c.width*.5+(p.id%9-4)*16:encounter.panic?home+(p.id%7)*13:left+(right-left)*p.id/(people.length+1);
+      const delta=Math.max(left,Math.min(right,dest))-p.x;
+      p.dir=Math.sign(delta)||p.dir;
+      p.x+=p.dir*Math.min(Math.abs(delta),dt*(rebel?240:160));
+      p.phase+=dt*12;
+    }
+    return;
+  }
+for(const p of people){const available=trees.filter(t=>t.n>0);const target=p.carry?null:available.reduce((a,b)=>!a||Math.abs(b.x-p.x)<Math.abs(a.x-p.x)?b:a,null);const dest=p.carry?home:target?.x;if(dest===undefined)continue;const delta=dest-p.x;p.dir=Math.sign(delta)||p.dir;if(Math.abs(delta)<3){if(p.carry){wood++;p.carry=false}else if(target&&target.n>0){target.n--;p.carry=true}}else p.x+=Math.sign(delta)*Math.min(Math.abs(delta),p.speed*dt);p.phase+=dt*10}if(wood>=8&&houses.length<Math.ceil(people.length/3))build()}
 function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),w,h)}
-function draw(){if(video&&video.readyState>=2)g.drawImage(video,0,0,c.width,c.height);else if(img)g.drawImage(img,0,0,c.width,c.height);else{const grad=g.createLinearGradient(0,0,0,c.height);grad.addColorStop(0,'#192442');grad.addColorStop(1,'#52416b');g.fillStyle=grad;g.fillRect(0,0,c.width,c.height);rect(0,ground,c.width,c.height-ground,'#242a35');for(let i=0;i<9;i++)rect(15+i*34,ground+8,22,22,['#b38ce0','#e5a34f','#6ca9db'][i%3]);g.fillStyle='#c4c9d6';g.font='14px monospace';g.fillText('21:01',c.width-65,ground+24)}
+function draw(){g.clearRect(0,0,c.width,c.height);if(video&&video.readyState>=2)g.drawImage(video,0,0,c.width,c.height);else if(img)g.drawImage(img,0,0,c.width,c.height);else{const grad=g.createLinearGradient(0,0,0,c.height);grad.addColorStop(0,'#192442');grad.addColorStop(1,'#52416b');g.fillStyle=grad;g.fillRect(0,0,c.width,c.height);for(let i=0;i<126;i++)rect(i*137%1200,i*i*13%365,2,2,'#ffddbd88');
+for(let i=-61;i<=61;i+=2){
+ const w=Math.floor(Math.sqrt(61*61-i*i));
+ rect(903-w,225+i,w*2,2,'#ffc989');
+}
+for(let layer=0;layer<4;layer++)for(let x=0;x<1200;x+=4){
+ const h=255-layer*56+Math.sin(x*.013+layer)*37+Math.sin(x*.041+layer*3)*11;
+ rect(x,ground-h,4,Math.ceil(h)+1,['#624363','#453557','#302947','#1f2039'][layer]);
+}
+rect(0,ground,c.width,c.height-ground,'#242a35');for(let i=0;i<9;i++)rect(15+i*34,ground+8,22,22,['#b38ce0','#e5a34f','#6ca9db'][i%3]);g.fillStyle='#c4c9d6';g.font='14px monospace';g.fillText('21:01',c.width-65,ground+24)}
+if(encounter)portal(encounter);
+if(shrine){
+ const x=home+21;
+ rect(x-8,ground-6,16,6,'#955943');rect(x-4,ground-27,8,21,'#d98e52');
+ rect(x-9,ground-30,18,8,'#ffe382');rect(x-2,ground-30,4,8,'#522442');
+}
 rect(home-12,ground-24,24,24,'#222b36');rect(home-8,ground-20,16,20,'#9877c7');rect(home-5,ground-17,10,17,'#302342');
 for(const t of trees){if(t.n<=0)continue;rect(t.x-8,ground-8,16,8,'#71503a');rect(t.x-6,ground-12,12,4,'#bc925b');if(t.n>6)rect(t.x-3,ground-16,6,4,'#d3b27c')}
 for(const x of houses){rect(x-13,ground-22,26,22,'#a17a4f');rect(x-16,ground-25,32,5,'#704b3e');rect(x-10,ground-29,20,4,'#936451');rect(x-4,ground-13,8,13,'#362c2b');rect(x+5,ground-18,5,5,'#f4ce83')}
-for(const p of people){const x=p.x,y=ground,b=Math.sin(p.phase)>0?2:0;rect(x-3,y-16,6,6,'#efc39b');rect(x-4,y-17,8,3,'#65483d');rect(x-4,y-10,8,6,['#8ab6a0','#d7a65f','#8ca5d4'][p.id%3]);rect(x-3,y-4,2,4-b,'#34313a');rect(x+1,y-4,2,2+b,'#34313a');if(p.carry)rect(x-p.dir*6-2,y-10,5,7,'#b98b54')}
-$('hud').textContent='Population: '+people.length+'     Wood: '+wood+'     Shelters: '+houses.length+'     Capacity: '+houses.length*3}
+for(const p of people){const x=p.x,y=ground-(encounter?.panic?Math.abs(Math.sin(p.phase))*7:0),b=Math.sin(p.phase)>0?2:0;rect(x-3,y-16,6,6,'#efc39b');rect(x-4,y-17,8,3,'#65483d');rect(x-4,y-10,8,6,['#8ab6a0','#d7a65f','#8ca5d4'][p.id%3]);rect(x-3,y-4,2,4-b,'#34313a');rect(x+1,y-4,2,2+b,'#34313a');if(encounter){
+  const reach=Math.sin(p.phase)*3;
+  rect(x-6,y-12+reach,2,7,'#efc39b');rect(x+4,y-13-reach,2,8,'#efc39b');
+  if(encounter.panic){rect(x-1,y-28,2,5,'#ffb960');rect(x-1,y-21,2,2,'#ffb960')}
+  if(encounter.result==='THE REBELLION'){
+    const u=(encounter.time*1.4+p.id*.23)%1;
+    rect(x+(c.width*.5-x)*u,y+(c.height*.41-y)*u-60*Math.sin(u*Math.PI),4,5,'#ffcb59');
+  }
+}
+if(p.carry)rect(x-p.dir*6-2,y-10,5,7,'#b98b54')}
+$('hud').textContent='Day '+day+'    People '+people.length+'    Wood '+wood+'    Homes '+houses.length+'    Beds '+houses.length*3}
+$('stop').onclick=()=>{stopCapture();say('Sharing stopped.')};
+addEventListener('pagehide',()=>{dismiss();stopCapture()});
+addEventListener('visibilitychange',()=>{if(document.hidden&&(camera||pending))dismiss()});
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!paused)update(dt);draw();requestAnimationFrame(frame)}reset();requestAnimationFrame(frame);
 </script></html>
