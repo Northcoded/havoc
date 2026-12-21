@@ -7,6 +7,10 @@ Two simulations share one world:
 - **Elements** (Ember & Frost) runs the loose matter in cells: water, fire, snow, lava, sand, smoke and heat.
 - **Matter.js** moves everything solid that has come off the page: letters, beams, panes and shards.
 
+## Embed the simulation
+
+[Headless worlds](docs/STANDALONE-CORE.md) let Node, browser and module worker clients run seeded, fixed-step side-view simulations. The experimental API includes TypeScript declarations and shares the Elements tick with the playground.
+
 ## Run it
 
 Needs Node 22. The site has no build step and no runtime dependencies.

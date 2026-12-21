@@ -16,7 +16,8 @@ function ENGINE(env) {
   // Cadence (2026-11-25): holo glitter. Grains that pile like sand; each frame their colour is read from a foil sheet that
   // holospot rendered (msg 'holo'), at a spot that drifts with time and with tilt, so the pile shimmers
   dens[HOLO]=4; let holoSheet = null, holoSize = 0, holoShift = 0;
-  const R = Math.random, rr = (a, b) => a + ((R() * (b - a)) | 0);
+  const headless = !!env.headless;
+  const R = env.random ?? Math.random, rr = (a, b) => a + ((R() * (b - a)) | 0);
   const CARDINAL = [[0,-1],[-1,0],[1,0],[0,1]];
   const N8 = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
   const UP5 = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0]];
@@ -50,6 +51,11 @@ function ENGINE(env) {
   let buriedLayers=new Map(), exposedLayers=new Map();
   function set(x, y, m, l) {
     const i = y * W + x;
+    if (headless) {
+      grid[i] = m; life[i] = l || 0; stamp[i] = tick; fv[i] = 0;
+      wakeAt(i);
+      return;
+    }
     const o = owner[i];
     if (moisture) moisture[i]=0;
     if(textureSource) textureSource[i]=-1;
@@ -68,6 +74,11 @@ function ENGINE(env) {
   function swap(i, j) {
     let t = grid[i]; grid[i] = grid[j]; grid[j] = t;
     t = life[i]; life[i] = life[j]; life[j] = t;
+    if (headless) {
+      stamp[i] = stamp[j] = tick;
+      wakeAt(i); wakeAt(j);
+      return;
+    }
     t = shade[i]; shade[i] = shade[j]; shade[j] = t;
     t = owner[i]; owner[i] = owner[j]; owner[j] = t;
     t = colR[i]; colR[i] = colR[j]; colR[j] = t;
@@ -950,7 +961,8 @@ function ENGINE(env) {
     fireCount = 0;
     if (sinks.length) sinkStep();
     if (gusts.length) gustStep();
-    ecoStep(); fishStep(); frogStep(); if (rigid) { levelPool(); iceStep(); soak(); shed(); } else levelStep();
+    if (!headless) { ecoStep(); fishStep(); frogStep(); }
+    if (rigid) { levelPool(); iceStep(); soak(); shed(); } else levelStep();
     for (let y = H - 1; y >= 0; y--) {
       const rowC = (y >> CS) * CW;
       for (let kc = 0; kc < CW; kc++) {
@@ -3172,6 +3184,63 @@ function ENGINE(env) {
     }
   }
 
+  function initFields() {
+    HW = Math.ceil(W / HB); HH = Math.ceil(H / HB); const HN = HW * HH;
+    T = new Float32Array(HN).fill(-3); T2 = new Float32Array(HN);
+    CW = Math.ceil(W / CSZ); CH = Math.ceil(H / CSZ);
+    awake = new Uint8Array(CW * CH).fill(1); awakeNext = new Uint8Array(CW * CH).fill(1);
+  }
+
+  // Exactly one simulation tick. The page adapter owns frame timing,
+  // presentation, and the legacy cap on catch-up steps.
+  function advanceTick() {
+    opts.singleStep=false;simulationSteps++;
+    if (opts.storm && view.top < H) {
+      for (let n = 0; n < 2; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E && R() < 0.5) set(x, view.top, WATER); }
+      if (R() < 0.006) strike((R() * W) | 0, Math.min(H - 1, view.top + rr(60, Math.max(61, view.viewH))));
+    }
+    if (opts.rain > 0 && view.top < H) for (let n = 0; n < opts.rain; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E) set(x, view.top, WATER); }
+    windStep();
+    rigid?.cover();
+    step();
+    heatStep();
+    heatEffects();
+    updateParts();
+    if (headless) return;
+    if (rigid) rigid.solve(); else updateSprites();
+    checkReleases();
+    lightsReact();
+    if (!opts.floor) for (let x = 0, i = (H - 1) * W; x < W; x++, i++) { const m = grid[i]; if (m !== E && m !== SURF && m !== GLASS && m !== WIRE && m !== BULB && m !== PAGE) { grid[i] = E; wakeAt(i); } }   // falls out of the window
+  }
+
+  // Return before palette generation, rendering allocations and the
+  // legacy message listener. Only the public module receives this handle.
+  if (headless) {
+    W = env.width; H = env.height; N = W * H;
+    opts.lights = false;
+    grid = new Uint8Array(N);
+    life = new Uint8Array(N);
+    stamp = new Uint8Array(N);
+    fv = new Uint8Array(N);
+    shade = new Uint8Array(N);
+    pristine = new Uint8Array(N);
+    initFields();
+    return {
+      grid, life, temperature: tAt,
+      get tick() { return simulationSteps; },
+      get heat() { return T; },
+      get activeChunks() { return awake.reduce((sum, flag) => sum + flag, 0); },
+      advance(commands) {
+        events.length = 0;
+        for (const {x,y,id} of commands) {
+          const i = y * W + x;
+          if (id === E || grid[i] === E) set(x, y, id, id === FIRE ? 45 : 0);
+        }
+        advanceTick();
+      }
+    };
+  }
+
   // ---------- rendering into the shared buffers ----------
   const cl = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
   const rgba = (r, g, b, a) => (cl(a) << 24) | (cl(b) << 16) | (cl(g) << 8) | cl(r);
@@ -3677,14 +3746,12 @@ function ENGINE(env) {
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
     for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);
-    HW = Math.ceil(W / HB); HH = Math.ceil(H / HB); const HN = HW * HH;
-    T = new Float32Array(HN).fill(-3); T2 = new Float32Array(HN);
+    initFields();
+    const HN = HW * HH;
     spR = new Float32Array(HN); spG = new Float32Array(HN); spB = new Float32Array(HN);
     emR = new Float32Array(HN); emG = new Float32Array(HN); emB = new Float32Array(HN); opq = new Float32Array(HN); trn = new Float32Array(HN);
     inR = new Float32Array(HN); inG = new Float32Array(HN); inB = new Float32Array(HN);
     outR = new Float32Array(HN); outG = new Float32Array(HN); outB = new Float32Array(HN);
-    CW = Math.ceil(W / CSZ); CH = Math.ceil(H / CSZ);
-    awake = new Uint8Array(CW * CH).fill(1); awakeNext = new Uint8Array(CW * CH).fill(1);
     depthA = new Int16Array(W); liqA = new Int16Array(W); depthB = new Int16Array(CH * W); liqB = new Int16Array(CH * W); rendered = new Uint8Array(CW * CH);
     mark = new Uint8Array(N); hole = new Uint8Array(N);
     parts = []; sprites = []; loose = []; shield = null; damp.clear(); wetCells = []; wetFresh = true; flash = 0; shake = 0;
@@ -3771,16 +3838,7 @@ function ENGINE(env) {
     view = msg.view; events = [];
     if (msg.input) for (const ev of msg.input) handleInput(ev);
     let t0 = performance.now();
-    for (let stepsDue = opts.paused ? (opts.singleStep ? 1 : 0) : Math.max(1, Math.min(2, msg.steps | 0 || 1)); stepsDue > 0; stepsDue--) {
-      opts.singleStep=false;simulationSteps++;
-      if (opts.storm && view.top < H) {
-        for (let n = 0; n < 2; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E && R() < 0.5) set(x, view.top, WATER); }
-        if (R() < 0.006) strike((R() * W) | 0, Math.min(H - 1, view.top + rr(60, Math.max(61, view.viewH))));
-      }
-      if (opts.rain > 0 && view.top < H) for (let n = 0; n < opts.rain; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E) set(x, view.top, WATER); }
-      windStep(); rigid?.cover(); step(); heatStep(); heatEffects(); updateParts(); if(rigid)rigid.solve();else updateSprites(); checkReleases(); lightsReact();
-      if (!opts.floor) for (let x = 0, i = (H - 1) * W; x < W; x++, i++) { const m = grid[i]; if (m !== E && m !== SURF && m !== GLASS && m !== WIRE && m !== BULB && m !== PAGE) { grid[i] = E; wakeAt(i); } }   // falls out of the window
-    }
+    for (let stepsDue = opts.paused ? (opts.singleStep ? 1 : 0) : Math.max(1, Math.min(2, msg.steps | 0 || 1)); stepsDue > 0; stepsDue--) advanceTick();
     const t1 = performance.now();
     fc++;
     updateBulbs(); render();
@@ -3874,7 +3932,13 @@ function ENGINE(env) {
   });
 }
 
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
+// One source supports the original classic script/worker and native
+// modules. Module workers must never install the page message handler.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = ENGINE;
+} else if (typeof this === 'undefined') {
+  globalThis[Symbol.for('havoc.elements.factory.v1')] = ENGINE;
+} else if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
   ENGINE({ post: (m, t) => self.postMessage(m, t || []), on: fn => { self.onmessage = e => fn(e.data); } });
 } else if (typeof window !== 'undefined') {
   window.ElementsENGINE = ENGINE;
