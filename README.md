@@ -59,3 +59,27 @@ A page opts in with attributes on `<html>`: `data-havoc-material-lab` gives its 
 ## Status
 
 The playground and lab work on their own. Havoc isn't a published library yet: there is no stable API, and Desk keeps its own pinned copy of the engine files. Plans and open work are in [BACKLOG.md](BACKLOG.md) and [docs/HAVOC-ROADMAP.md](docs/HAVOC-ROADMAP.md).
+
+### Living DOM
+
+Choose **Living DOM** on the playground to tilt the Signal control card.
+Open **Internet Playground** from its controls or Reality Lab for a second
+panel with ARIA controls and a vertical scrollbar. Drag a panel edge vertically,
+change Tilt or Friction, tap a track, or hit Jolt. Escape restores the page.
+Reset rebuilds the rig from the current controls.
+
+The scanner in `public/simulation/living-dom.mjs` reports visible light DOM
+elements, ancestor IDs, viewport boxes and positioning hints. It uses native
+tags, roles and layout heuristics. The adapter in `public/living.mjs` limits
+motion to opted-in `data-machine` panels and the demo's top-level header and
+footer. Start with untransformed panels. Their descendants move with them.
+New controls and window resizes rebuild the rig and reset simulated motion.
+Use an explicit ARIA scrollbar for the simulated scroll thumb. Browser chrome,
+cross-origin frames, shadow trees and pre-rotated host geometry are outside
+this pass.
+
+Matter.js drives pinned panels. Controls use temporary overlays and inert
+content so hits leave host values and handlers alone. The mode runs separately
+from Unleash world. It does not yet simulate collisions between panels,
+breakable joints, or material damage. Run `npm test` and `npm run test:browser`
+to exercise the rail solver and the two pages.
