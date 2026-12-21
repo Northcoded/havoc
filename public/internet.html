@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Internet Playground · Havoc</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1080px;padding:24px;background:#141815;color:#f2f1e7;font:15px system-ui}
+header,footer,.row,nav{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,footer{justify-content:space-between;border-block:1px solid #41473f;padding:16px 0}
+a,small,output{color:#cee994}small,footer{font:12px monospace;letter-spacing:.1em}
+h1{font-size:clamp(36px,6vw,74px);letter-spacing:-.065em;margin:26px 0}
+button{font:inherit;font-weight:600;background:#3b453b;color:inherit;border:0;border-radius:7px;padding:10px 16px;cursor:pointer}
+button:hover{background:#55654a}[data-jolt]{background:#d7f39f;color:#202a16}
+input{accent-color:#caec88;vertical-align:middle}p{color:#bcc7b9;margin:10px 0 0}
+section{display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:100px;padding:88px 0}
+article{width:min(330px,89%);padding:24px;border:1px solid #606c62;border-radius:20px;background:linear-gradient(150deg,#384139,#222923);box-shadow:0 24px 36px #0006}
+article+article{background:linear-gradient(150deg,#3e4b54,#222d36)}
+h2{margin:8px 0 22px;font-size:27px;letter-spacing:-.04em}
+article input[type=range]{display:block;width:100%;margin:9px 0 19px}
+article button{background:#19201e}
+[role=switch]{width:38px;height:18px;padding:0}
+[role=scrollbar]{height:124px;width:18px;background:#1b272d;border-radius:10px}
+[role=slider]{height:16px;margin:12px 0 22px;background:#253435;border-radius:10px}
+</style>
+<header><small>HAVOC / FIELD STATION 02</small><nav><a href="/">Playground</a><a href="reality-lab.html">Reality Lab</a><button data-living-toggle data-havoc-ignore>Living DOM</button></nav></header>
+<main data-living data-demo>
+<h1>Internet Playground</h1>
+<div data-rig data-havoc-ignore hidden style="grid-column:span 12;scroll-margin-top:16px;padding:14px 16px;background:#272e27;border-radius:10px">
+<div class="row">
+<label>Tilt <input data-tilt type="range" min="-35" max="35" value="13" style="width:110px"><output data-angle></output></label>
+<label>Friction <input data-friction type="range" min="0" max="80" value="0" style="width:95px"></label>
+<button data-jolt>Jolt</button><button data-rock="header">Rock header</button><button data-rock="footer">Rock footer</button><button data-reset>Reset</button>
+</div><p>Drag either edge of a panel up or down. Tap a rail to kick the thumb. Escape restores the page.</p></div>
+<section>
+<article data-machine data-havoc-material="metal">
+<small>01 / NATIVE CONTROLS</small><h2>Signal control</h2>
+<label>Volume<input type="range" value="65"></label>
+<label>Balance<input type="range" min="-10" max="10" step="2" value="0"></label>
+<div class="row"><button>Play</button><label><input type="checkbox" checked> Stereo</label></div>
+</article>
+<article data-machine data-havoc-material="wood">
+<small>02 / CUSTOM CONTROLS</small><h2>Transport</h2>
+<div class="row"><div style="flex:1">Scrub
+<div role="slider" aria-label="Scrub" aria-valuenow="25"></div>
+<div class="row"><button role="switch" aria-checked="false" aria-label="Loop"></button> Loop</div>
+</div><div role="scrollbar" aria-label="Position" aria-controls="queue" aria-valuenow="15"></div></div>
+</article>
+</section></main>
+<footer id="queue">HAVOC / LIVING DOM <span>MATTER.JS · LOCAL SIMULATION</span></footer>
+<script src="vendor/matter.min.js"></script><script type="module" src="living.mjs"></script></html>
