@@ -628,7 +628,7 @@
       fray.clear();
       textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
+      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);
@@ -1240,6 +1240,7 @@
       else if (id === 'close') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); return; }
       syncHud();
     }
+    let closeLab,profiles;
     function organizeTools(){
       hud.classList.add('unified');
       hud.setAttribute('aria-label','Havoc');
@@ -1286,7 +1287,21 @@
         const b=full.querySelector('[data-id="'+id+'"]');
         if(b)controls.append(b);
       }
-      controls.append(settings);
+      const lab=document.createElement('button');
+      lab.textContent='Engine lab';
+      lab.style.cssText='width:auto;padding:0 10px;font:600 14px system-ui';
+      lab.onclick=async e=>{
+        e.stopPropagation();
+        if(closeLab){closeLab();return;}
+        const mount=root;
+        lab.disabled=true;
+        try{
+          const module=await import(new URL('../simulation/panel.mjs',here).href);
+          if(api.active && root===mount) closeLab=module.openPanel(root,api.stats_,()=>{closeLab=null;lab.focus();});
+        }catch(error){console.error(error);lab.textContent='Retry engine lab';}
+        finally{lab.disabled=false;}
+      };
+      controls.append(lab,settings);
       full.replaceChildren(categories,tools,controls);
       if(!PHONE){   // the bar can be tucked away into a slim tab at the edge, to reach what lies under it
         const tuck=document.createElement('button');tuck.className='tuck';tuck.dataset.id='tuck';tuck.setAttribute('aria-label','Tuck the toolbar away');
@@ -1368,6 +1383,7 @@
       }
     }
     function onKey(e) {
+      if(closeLab && e.composedPath().some(n=>n.dataset?.enginePanel!==undefined)){if(e.key==='Escape'){e.preventDefault();closeLab();}return;}
       if (!api.active || e.metaKey || e.ctrlKey || e.altKey) return;
       e.stopPropagation();   // the app underneath shouldn't react while the page is matter
       if (e.key === 'Escape' || (e.key === 'H' && e.shiftKey)) { e.preventDefault(); stop(); return; }
@@ -1418,6 +1434,11 @@
       (document.fullscreenElement || document.documentElement).appendChild(host);
       if (!AMBIENT) addEventListener('keydown', onKey, true);   // Esc works even while the page is still being read
       sizeAir();
+      if(cfg.rigid&&!profiles) {
+        try { profiles=(await import(new URL('../simulation/materials.mjs',here).href)).pageProfiles(); }
+        catch { profiles={}; } // Older embedded distributions retain classic presets.
+        if(my!==run || !api.active) return;
+      }
       if (!port) await startEngine();
       if (my !== run || !api.active) return;
       if (!port) { console.warn('Elements engine could not start'); stop(); return; }
@@ -1447,6 +1468,7 @@
     }
     function stop() {
       if (!api.active) return;
+      closeLab?.();
       api.active = false; run++; cancelAnimationFrame(raf); down = false; ready = false;
       if (!AMBIENT) document.documentElement.classList.remove('havoc-open');
       if (unTilt) { const u = unTilt; unTilt = null; u(); }

@@ -1,5 +1,15 @@
 # Havoc — backlog and engineering handoff
 
+## Release requirement · Original Havoc
+
+Every feature delivered in the destruction overlay or shared engine must have a working representation in original Havoc. This applies to new APIs, simulation rules, experiments, diagnostics and performance improvements. Keep game-specific decisions outside the engine.
+
+- Use the feature directly on the destructible page where applicable. For capabilities that need a separate world, provide an interactive example inside the original overlay and label its scope. A separate game, link, standalone lab or API alone is insufficient.
+- Reuse the same code path as the feature being demonstrated. Keep advanced controls optional, preserve existing tools and restore the page on exit.
+- For each change, document how to reach it from the original toolbar, what the user can observe and which automated check verifies it. Verify launch, interaction and cleanup before release.
+- See [the integration matrix](docs/STANDALONE-CORE.md#original-havoc) for the current controls.
+
+
 Last updated 2026-12-19. Read this before changing the engine. This is the continuity document for a dedicated Havoc development chat.
 
 ## Streams and burning paper (2026-12-19)
