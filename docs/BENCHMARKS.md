@@ -1,6 +1,6 @@
 # Havoc simulation benchmarks
 
-Run `npm run benchmark` from the repository root. The original Havoc toolbar also offers **Engine lab → Benchmark** with the same seeded workloads. Each run discards 30 warm-up ticks and times 240 ticks, including scheduled inputs. Default size is 128 × 64, inactive is 1024 × 512 and four regions advances four independent 128 × 64 worlds in sequence. Seeds begin at 12345.
+Run `npm run benchmark` from the repository root. The original Havoc toolbar also offers **Settings → Engine lab → Benchmark** with the same seeded workloads. Each run discards 30 warm-up ticks and times 240 ticks, including scheduled inputs. Default size is 128 × 64, inactive is 1024 × 512 and four regions advances four independent 128 × 64 worlds in sequence. Seeds begin at 12345.
 
 ## Measured on the development runner
 

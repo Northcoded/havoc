@@ -9,7 +9,7 @@ Two simulations share one world:
 
 ## Embed the simulation
 
-Open **Engine lab** in the original toolbar for live page metrics, material checks, checkpoints and [benchmarks](docs/BENCHMARKS.md).
+Open **Settings → Engine lab** in the original toolbar for live page metrics, material checks, checkpoints and [benchmarks](docs/BENCHMARKS.md).
 
 [Headless worlds](docs/STANDALONE-CORE.md) let Node, browser and module worker clients run seeded, fixed-step side-view simulations. The experimental API includes TypeScript declarations and shares the Elements tick with the playground.
 

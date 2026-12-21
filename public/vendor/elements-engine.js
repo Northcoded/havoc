@@ -1292,16 +1292,18 @@
       lab.style.cssText='width:auto;padding:0 10px;font:600 14px system-ui';
       lab.onclick=async e=>{
         e.stopPropagation();
+        settings.open=false;
         if(closeLab){closeLab();return;}
         const mount=root;
         lab.disabled=true;
         try{
           const module=await import(new URL('../simulation/panel.mjs',here).href);
-          if(api.active && root===mount) closeLab=module.openPanel(root,api.stats_,()=>{closeLab=null;lab.focus();});
+          if(api.active && root===mount) closeLab=module.openPanel(root,api.stats_,()=>{closeLab=null;settings.querySelector('summary').focus();});
         }catch(error){console.error(error);lab.textContent='Retry engine lab';}
         finally{lab.disabled=false;}
       };
-      controls.append(lab,settings);
+      settings.append(lab);
+      controls.append(settings);
       full.replaceChildren(categories,tools,controls);
       if(!PHONE){   // the bar can be tucked away into a slim tab at the edge, to reach what lies under it
         const tuck=document.createElement('button');tuck.className='tuck';tuck.dataset.id='tuck';tuck.setAttribute('aria-label','Tuck the toolbar away');

@@ -39,7 +39,7 @@ Run `npm run test:browser` with Playwright Chromium installed to compare the pag
 
 ## Original Havoc
 
-Launch the original Elements overlay on the home page. Open **Engine lab** in the toolbar. Close the panel to return to the tools. Escape from a focused panel closes it first.
+Launch the original Elements overlay on the home page. Open **Settings → Engine lab** in the toolbar. Close the panel to return to the tools. Escape from a focused panel closes it first.
 
 | Feature | What to try | Automated check |
 | --- | --- | --- |

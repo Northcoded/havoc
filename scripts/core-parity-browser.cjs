@@ -50,6 +50,7 @@ async function trace(url) {
       assert.deepEqual(item.events,expected.events);
     }
     await page.click('#launch');
+    await page.locator('#elements-host summary').click();
     await page.getByRole('button',{name:'Engine lab',exact:true}).click();
     const lab=page.locator('[data-engine-panel]');
     await lab.getByText(/chunks awake/).waitFor();
