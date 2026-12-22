@@ -1248,12 +1248,13 @@
     const RADIAL_CSS=`
     .rad-back{position:fixed;inset:0;pointer-events:auto;z-index:20}
     .rad{position:fixed;width:0;height:0;z-index:21;font:600 12px/1.1 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#eae9df}
-    .rad button{position:absolute;transform:translate(-50%,-50%) scale(.6);opacity:0;transition:transform .14s ease-out,opacity .12s ease-out,background .1s;pointer-events:auto;cursor:pointer;border:1px solid #ffffff1f;background:#1b1e1ccc;color:inherit;box-shadow:0 6px 18px #0007;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+    .rad button{position:absolute;transform:translate(-50%,-50%) scale(.6);opacity:0;transition:transform .14s ease-out,opacity .12s ease-out,background .1s;pointer-events:auto;cursor:pointer;border:1px solid #ffffff1f;background:#191c1af5;color:inherit;box-shadow:0 4px 14px #000a}
     .rad.in button{transform:translate(-50%,-50%) scale(1);opacity:1}
     .rad .g{height:34px;padding:0 13px;border-radius:17px;white-space:nowrap;font-weight:650}
-    .rad .t{width:56px;height:56px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;font:600 9.5px/1.05 inherit}
+    .rad::before{content:'';position:absolute;left:-230px;top:-230px;width:460px;height:460px;border-radius:50%;background:radial-gradient(closest-side,#000a 55%,#0000);pointer-events:none}
+    .rad .t{width:62px;height:62px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;font:650 10px/1.05 inherit}
     .rad .t svg{width:20px;height:20px;fill:none;stroke:var(--c,#eae9df);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-    .rad .t span{max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rad .t span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .rad .t.word{font-size:10.5px}
     .rad button:hover,.rad button:focus-visible,.rad button.hot{background:#2e3a2ee6;outline:none;border-color:#d9ee9d66}
     .rad button.on{background:#394639;color:#d6efb0;border-color:#d9ee9d}
@@ -1273,7 +1274,7 @@
         setTimeout(()=>{hint.style.opacity='0';setTimeout(()=>hint.remove(),700);},4200);
       }
       const names=['Physical','Destruction','Materials','Environment','Forces','Controls'];
-      const R1=96,R2=176,STEP=64;
+      const R1=98,R2=182,STEP=68;
       // a way back to the full bar, for Settings and the Engine lab
       const barBtn=document.createElement('button');barBtn.setAttribute('aria-label','Toolbar');barBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
       barBtn.onclick=()=>hud.classList.remove('gone','tucked');
@@ -1304,7 +1305,7 @@
             const b=document.createElement('button');b.className='t';b.setAttribute('role','menuitem');
             const name=label(src),svg=src.querySelector('svg');
             if(svg){b.append(svg.cloneNode(true));b.style.setProperty('--c',src.style.getPropertyValue('--c')||'#eae9df');}else b.classList.add('word');
-            const sp=document.createElement('span');sp.textContent=src.dataset.id==='pause'?(S.paused?'Play':'Pause'):name.replace(/ \(Esc\)/,'');b.append(sp);
+            const sp=document.createElement('span');sp.textContent=src.dataset.id==='pause'?(S.paused?'Play':'Pause'):({'Laser heat':'Laser','Rebuild the page':'Rebuild','Heat view':'Heat'}[name]||name.replace(/ \(Esc\)/,''));if(sp.textContent.length>8)sp.style.fontSize='9px';b.append(sp);
             b.title=name;b.setAttribute('aria-label',name);
             if(src.classList.contains('on'))b.classList.add('on');
             place(b,a0+k*step,R2);
