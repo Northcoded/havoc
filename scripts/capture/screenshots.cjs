@@ -60,10 +60,12 @@ const pick = (page, _group, selector) => pickTool(page, ...RING[selector]);
   {
     const page = await browser.newPage({viewport: {width: 1440, height: 1000}});
     await launched(page, srv.url + '/');
-    await page.mouse.click(560, 520, {button: 'right'});
+    await page.mouse.click(720, 500, {button: 'right'});
     await page.locator('.rad .g', {hasText: 'Materials'}).hover();
-    await page.waitForTimeout(400);
-    await shot(page, 'ring', 1200, {x: 260, y: 220, width: 600, height: 600});
+    await page.locator('.rad .t[aria-label="Fire"]').hover();
+    await page.waitForTimeout(1500);
+    const r = await page.locator('.rad').boundingBox();   // the wheel lives in Havoc's shadow root: a locator reaches it
+    await shot(page, 'ring', 1100, {x: r.x - 10, y: r.y - 10, width: r.width + 20, height: r.height + 20});
     await page.close();
   }
 

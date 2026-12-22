@@ -1240,31 +1240,301 @@
       else if (id === 'close') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); return; }
       syncHud();
     }
+    // The tool ring's artwork and tiny worlds (2026-12-22, designed with the user on the "Havoc tool ring" canvas, board A3):
+    // icons on a 24 grid (s: line drawing, f: soft fill behind it), and one small falling-sand world per tile.
+    const RING = (() => {
+      const TAU = Math.PI * 2;
+      const I = {
+        physical:{ s:'M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0M12 11v2', f:'M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0' },
+        destruction:{ s:'M12 2.5l2.2 5.6 5.8-1.7-3.5 5 4.6 3.3-5.9.6.4 6-3.6-4.6-3.6 4.6.4-6-5.9-.6 4.6-3.3-3.5-5 5.8 1.7z', f:'M12 2.5l2.2 5.6 5.8-1.7-3.5 5 4.6 3.3-5.9.6.4 6-3.6-4.6-3.6 4.6.4-6-5.9-.6 4.6-3.3-3.5-5 5.8 1.7z' },
+        materials:{ s:'M12 21.5c-3.9 0-6.5-2.7-6.5-6.2 0-4.3 4.2-6.2 4.2-11 3.2 1.9 4.7 4.6 4.7 6.8.9-.6 1.6-1.6 1.9-3.1 1.6 1.6 2.2 4 2.2 7.1 0 3.6-2.6 6.4-6.5 6.4z', f:'M12 21.5c-3.9 0-6.5-2.7-6.5-6.2 0-4.3 4.2-6.2 4.2-11 3.2 1.9 4.7 4.6 4.7 6.8.9-.6 1.6-1.6 1.9-3.1 1.6 1.6 2.2 4 2.2 7.1 0 3.6-2.6 6.4-6.5 6.4z' },
+        environment:{ s:'M7 15.5a4 4 0 0 1-.3-8 5.5 5.5 0 0 1 10.4 1.3A3.4 3.4 0 0 1 17 15.5zM8.5 19.5l-1 1.5M12.5 19.5l-1 1.5M16.5 19.5l-1 1.5', f:'M7 15.5a4 4 0 0 1-.3-8 5.5 5.5 0 0 1 10.4 1.3A3.4 3.4 0 0 1 17 15.5z' },
+        forces:{ s:'M13 12a1 1 0 1 1-2 0 3 3 0 1 1 6 0 5 5 0 1 1-10 0 7 7 0 1 1 14 0' },
+        controls:{ s:'M4 7h9M17 7h3M4 17h3M11 17h9M15 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0', f:'M15 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0' },
+        weight:{ s:'M6.5 9h11l2.5 11.5h-16zM9.5 9a2.5 2.5 0 0 1 5 0', f:'M6.5 9h11l2.5 11.5h-16z' },
+        grab:{ s:'M8 12.5V6a1.5 1.5 0 0 1 3 0v5M11 10.5V4.5a1.5 1.5 0 0 1 3 0v6M14 10.5V6a1.5 1.5 0 0 1 3 0v8a6.5 6.5 0 0 1-6.5 6.5h-.6a5.2 5.2 0 0 1-4.4-2.4L4 14.4a1.5 1.5 0 0 1 2.5-1.7L8 14.5' },
+        dent:{ s:'M3 19.5c4.5 0 5-6 9-6s4.5 6 9 6M12 3v6.5M9 7l3 3 3-3' },
+        release:{ s:'M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M5 20.5h14' },
+        ignite:{ s:'M5 20l5-5M12 21.5c-3 0-5-2-5-4.7 0-3.2 3.2-4.7 3.2-8.3 2.4 1.4 3.6 3.5 3.6 5.1.7-.5 1.2-1.2 1.4-2.3 1.2 1.2 1.7 3 1.7 5.3 0 2.8-2 4.9-4.9 4.9z', f:'M12 21.5c-3 0-5-2-5-4.7 0-3.2 3.2-4.7 3.2-8.3 2.4 1.4 3.6 3.5 3.6 5.1.7-.5 1.2-1.2 1.4-2.3 1.2 1.2 1.7 3 1.7 5.3 0 2.8-2 4.9-4.9 4.9z' },
+        fracture:{ s:'M4 4h16v16H4zM4 9l6 3-2 8M10 12l7-5M10 12l7 8', f:'M4 4h16v16H4z' },
+        knife:{ s:'M3.5 20.5l8-8M11.5 12.5l8.5-9 1 1.5-7.5 10z', f:'M11.5 12.5l8.5-9 1 1.5-7.5 10z' },
+        laser:{ s:'M3 12h9M16 12h5M14 8.5v7M5 7.5l3 4.5-3 4.5', f:'' },
+        drop:{ s:'M12 3c4.2 5 6.3 8.2 6.3 11.2a6.3 6.3 0 0 1-12.6 0C5.7 11.2 7.8 8 12 3z', f:'M12 3c4.2 5 6.3 8.2 6.3 11.2a6.3 6.3 0 0 1-12.6 0C5.7 11.2 7.8 8 12 3z' },
+        lava:{ s:'M3 16c2 0 2.5-2 4.5-2s2.5 2 4.5 2 2.5-2 4.5-2 2.5 2 4.5 2M3 20.5h18M9 10.5c0-2 3-3 3-6.5 2 1.5 3 3.4 3 5', f:'M3 16c2 0 2.5-2 4.5-2s2.5 2 4.5 2 2.5-2 4.5-2 2.5 2 4.5 2v4.5H3z' },
+        ice:{ s:'M12 2.5l8 4.6v9.8l-8 4.6-8-4.6V7.1zM12 2.5v19M4 7.1l16 9.8M20 7.1L4 16.9', f:'M12 2.5l8 4.6v9.8l-8 4.6-8-4.6V7.1z' },
+        snow:{ s:'M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6M9.5 4l2.5 2 2.5-2M9.5 20l2.5-2 2.5 2' },
+        sand:{ s:'M3 20.5h18M5 20.5c1-4 3.5-6.5 7-6.5s6 2.5 7 6.5M10 8.5h.01M14 6.5h.01M12 3.5h.01M16 10.5h.01M8 11.5h.01', f:'M5 20.5c1-4 3.5-6.5 7-6.5s6 2.5 7 6.5z' },
+        oil:{ s:'M12 3.5c3.8 4.5 5.7 7.4 5.7 10.1a5.7 5.7 0 0 1-11.4 0c0-2.7 1.9-5.6 5.7-10.1zM9 14.5a3 3 0 0 0 3 3', f:'M12 3.5c3.8 4.5 5.7 7.4 5.7 10.1a5.7 5.7 0 0 1-11.4 0c0-2.7 1.9-5.6 5.7-10.1z' },
+        acid:{ s:'M9 3h6M10 3v6.2L4.8 18.3A2 2 0 0 0 6.5 21.5h11a2 2 0 0 0 1.7-3.2L14 9.2V3M7.5 15h9', f:'M7.5 15h9l2.7 3.3a2 2 0 0 1-1.7 3.2h-11a2 2 0 0 1-1.7-3.2z' },
+        steam:{ s:'M7 20.5c-2-2.8 2-4.8 0-7.6s2-4.8 0-7.4M12 20.5c-2-2.8 2-4.8 0-7.6s2-4.8 0-7.4M17 20.5c-2-2.8 2-4.8 0-7.6s2-4.8 0-7.4' },
+        powder:{ s:'M7 7h10v13.5H7zM7 11h10M10 7V4.5h4V7M14 4.5c1.5-1.5 3-1 4 0', f:'M7 7h10v13.5H7z' },
+        bolt:{ s:'M13.5 2.5L4.5 14h7l-1 7.5 9-11.5h-7z', f:'M13.5 2.5L4.5 14h7l-1 7.5 9-11.5h-7z' },
+        spark:{ s:'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.2 3.2M15.5 15.5l3.2 3.2M5.3 18.7l3.2-3.2M15.5 8.5l3.2-3.2' },
+        leaf:{ s:'M4.5 19.5C4.5 11 10.5 4.5 19.5 4.5c0 9-6.5 15-15 15zM4.5 19.5l8-8', f:'M4.5 19.5C4.5 11 10.5 4.5 19.5 4.5c0 9-6.5 15-15 15z' },
+        holo:{ s:'M12 3l8.5 5L12 13 3.5 8zM3.5 12.5L12 17.5l8.5-5M3.5 16.5L12 21.5l8.5-5', f:'M12 3l8.5 5L12 13 3.5 8z' },
+        wood:{ s:'M3.5 8h17v8h-17zM8 8v8M13 11.5h4.5', f:'M3.5 8h17v8h-17z' },
+        stone:{ s:'M4.5 18l2-8.5 6-5 6.5 5.5-1 8z', f:'M4.5 18l2-8.5 6-5 6.5 5.5-1 8z' },
+        eraser:{ s:'M3.5 15.5L12 7l6 6-6.5 6.5H7.5zM9.5 19.5h11M8 11l6 6', f:'M3.5 15.5L8 11l6 6-2.5 2.5H7.5z' },
+        storm:{ s:'M7 14a4 4 0 0 1-.3-8 5.5 5.5 0 0 1 10.4 1.3A3.4 3.4 0 0 1 17 14M12.5 12.5L10 17h4l-2.5 4.5', f:'M7 14a4 4 0 0 1-.3-8 5.5 5.5 0 0 1 10.4 1.3A3.4 3.4 0 0 1 17 14z' },
+        bulb:{ s:'M9 17.5h6M10 21h4M12 2.5a6.5 6.5 0 0 0-4.3 11.4c.9.8 1.3 1.9 1.3 3.6h6c0-1.7.4-2.8 1.3-3.6A6.5 6.5 0 0 0 12 2.5z', f:'M12 2.5a6.5 6.5 0 0 0-4.3 11.4c.9.8 1.3 1.9 1.3 3.6h6c0-1.7.4-2.8 1.3-3.6A6.5 6.5 0 0 0 12 2.5z' },
+        settle:{ s:'M3.5 20.5h17M6 16.5h12M8.5 12.5h7M11 8.5h2' },
+        tilt:{ s:'M7.2 5.1l6.8-1.8 4.8 17.8-6.8 1.8zM11.5 18.7l2-.5M3 9.5a9 9 0 0 1 3-4M21 14.5a9 9 0 0 1-3 4', f:'M7.2 5.1l6.8-1.8 4.8 17.8-6.8 1.8z' },
+        wind:{ s:'M3 9h12a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 17h8' },
+        gravity:{ s:'M12 3v12M7.5 10.5L12 15l4.5-4.5M4 20.5h16' },
+        hole:{ s:'M13 12a1 1 0 1 1-2 0 3 3 0 1 1 6 0 5 5 0 1 1-10 0 7 7 0 1 1 14 0', f:'M19 12a7 7 0 1 1-14 0a7 7 0 1 1 14 0' },
+        thermo:{ s:'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 10v7', f:'M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z' },
+        eye:{ s:'M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0', f:'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0' },
+        sound:{ s:'M4 9h3.5L12 5v14l-4.5-4H4zM16 9a4.2 4.2 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11', f:'M4 9h3.5L12 5v14l-4.5-4H4z' },
+        pause:{ s:'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', f:'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' },
+        rebuild:{ s:'M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5' },
+        exit:{ s:'M6 6l12 12M18 6L6 18' }
+      };
+      const CELL = 2;   // finer grain reads as texture, not blocks
+      const R = Math.random;
+      const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+      const KIND = { Fire:'fire', Ignite:'fire', Water:'water', Lava:'lava', Acid:'acid', Oil:'oil', Sand:'sand', Snow:'snow', Snowfall:'snow', Steam:'steam', Ice:'ice', Powder:'powder', Lightning:'bolt', Storm:'storm', Firework:'firework', Holly:'holly', Holo:'holo', Wood:'wood', Stone:'stone', Eraser:'eraser', Shoot:'shoot', Blast:'blast', Fracture:'fracture', Knife:'knife', Laser:'laser', Weight:'weight', Gravity:'gravity', 'Black hole':'hole', Wind:'wind', Lights:'lights', 'Heat view':'heat' };
+      function makeSim(kind, w, h, color) {
+        const s = { kind, w, h, t: 0, a: new Float32Array(w * h), b: new Uint8Array(w * h), p: [], col: hex(color), fill: 0 };
+        return s;
+      }
+      function pour(s, level) {   // a liquid pool with a moving surface, depth shaded
+        const { w, h } = s, out = [];
+        for (let x = 0; x < w; x++) {
+          let ripple = 0; for (const r of s.p) if (r.ring) ripple += Math.sin((x - r.x) * 0.9 - r.age * 0.5) * Math.max(0, 1 - r.age / 30) * Math.max(0, 1 - Math.abs(x - r.x) / 10);
+          out.push(Math.round(level + Math.sin(x * 0.35 + s.t * 0.12) * 0.8 + ripple));
+        }
+        return out;
+      }
+      function stepSim(s) {
+        const { w, h, a, b } = s; s.t++;
+        const at = (x, y) => y * w + x;
+        switch (s.kind) {
+          case 'fire': case 'steam': {
+            const up = s.kind === 'fire';
+            for (let x = 0; x < w; x++) a[at(x, h - 1)] = up ? (R() < 0.85 ? 1 : 0.6) : (R() < 0.05 ? 1 : a[at(x, h - 1)] * 0.86);
+            for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) {
+              const sx = Math.min(w - 1, Math.max(0, x + ((R() * 3) | 0) - 1));
+              a[at(x, y)] = Math.max(0, a[at(sx, y + 1)] - R() * (up ? 0.09 : 0.035));
+            }
+            break;
+          }
+          case 'water': case 'lava': case 'acid': case 'oil': {
+            if (s.t % (s.kind === 'lava' ? 9 : 5) === 0 && s.kind !== 'oil') s.p.push({ x: 4 + R() * (w - 8), y: 0, v: 0.4 });
+            if (s.kind !== 'water' && R() < 0.12) s.p.push({ x: 2 + R() * (w - 4), y: h - 2, bub: 1, r: 1 + R() * 1.6 });
+            for (const q of s.p) {
+              if (q.ring) q.age++;
+              else if (q.bub) { q.y -= 0.25; if (q.y < h * 0.55) q.dead = 1; }
+              else { q.v += 0.08; q.y += q.v; if (q.y >= h * 0.58) { q.dead = 1; s.p.push({ ring: 1, x: q.x, age: 0 }); } }
+              if (q.ring && q.age > 30) q.dead = 1;
+            }
+            s.p = s.p.filter(q => !q.dead);
+            break;
+          }
+          case 'sand': case 'snow': case 'powder': {
+            const snow = s.kind === 'snow';
+            if (s.kind === 'sand' && s.t % 1 === 0) { const x = (w >> 1) + ((R() * 3) | 0) - 1; if (!b[at(x, 0)]) b[at(x, 0)] = 1, a[at(x, 0)] = R(); }
+            if (snow && R() < 0.5) { const x = (R() * w) | 0; if (!b[at(x, 0)]) b[at(x, 0)] = 1, a[at(x, 0)] = R(); }
+            if (s.kind === 'powder' && s.t % 3 === 0) { const x = (w >> 1) + ((R() * 5) | 0) - 2; if (!b[at(x, 0)]) b[at(x, 0)] = 1, a[at(x, 0)] = R(); }
+            for (let y = h - 2; y >= 0; y--) for (let xx = 0; xx < w; xx++) {
+              const x = (s.t & 1) ? xx : w - 1 - xx, i = at(x, y); if (!b[i]) continue;
+              if (snow && R() < 0.55) continue;   // flakes drift slowly
+              const dx = snow ? ((R() * 3) | 0) - 1 : 0, nx = Math.min(w - 1, Math.max(0, x + dx));
+              const below = at(nx, y + 1);
+              if (!b[below]) { b[below] = 1; a[below] = a[i]; b[i] = 0; continue; }
+              const d = R() < 0.5 ? -1 : 1;
+              for (const ex of [x + d, x - d]) { if (ex < 0 || ex >= w) continue; const j = at(ex, y + 1); if (!b[j]) { b[j] = 1; a[j] = a[i]; b[i] = 0; break; } }
+            }
+            let n = 0; for (let i = 0; i < w * 3; i++) n += b[i];
+            if (n > w * 1.2) { b.fill(0); }
+            if (s.kind === 'powder') {
+              if (R() < 0.012 && !s.p.length) for (let k = 0; k < 26; k++) { const an = R() * TAU, sp = 0.4 + R() * 1.4; s.p.push({ x: w / 2 + (R() - .5) * 8, y: h - 4, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 1, life: 1 }); }
+              for (const q of s.p) { q.x += q.vx; q.y += q.vy; q.vy += 0.06; q.life -= 0.03; }
+              s.p = s.p.filter(q => q.life > 0);
+              if (s.p.length) for (let i = 0; i < w * h; i++) if (b[i] && R() < 0.02) b[i] = 0;
+            }
+            break;
+          }
+          case 'ice': {
+            // crystals grow from the floor: each step a few frozen cells freeze a neighbour, mostly upward and sideways
+            if (!s.ice || s.fill > w * h * 0.6) { b.fill(0); s.fill = 0; s.ice = []; for (let k = 0; k < 3; k++) { const i = at((R() * w) | 0, h - 1); b[i] = 1; a[i] = R(); s.ice.push(i); } }
+            for (let k = 0; k < 5; k++) {
+              const i = s.ice[(R() * s.ice.length) | 0], x = i % w, y = (i / w) | 0;
+              const r = R(), nx = x + (r < 0.3 ? -1 : r < 0.6 ? 1 : 0), ny = y - (r >= 0.3 && r < 0.6 ? (R() < .5 ? 1 : 0) : r >= 0.6 ? 1 : 0);
+              if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+              const j = at(nx, ny); if (b[j]) continue; b[j] = 1; a[j] = R(); s.ice.push(j); s.fill++;
+            }
+            break;
+          }
+          case 'bolt': case 'storm': {
+            if (s.kind === 'storm') { for (let k = 0; k < 2; k++) s.p.push({ x: R() * w, y: -2, rain: 1 }); for (const q of s.p) if (q.rain) { q.y += 1.6; q.x -= 0.4; } s.p = s.p.filter(q => !q.rain || q.y < h); }
+            if (!s.flash && R() < (s.kind === 'bolt' ? 0.03 : 0.012)) { s.flash = 1; s.path = []; let x = w / 2 + (R() - .5) * w * .5; for (let y = 0; y < h; y++) { x += ((R() * 3) | 0) - 1; s.path.push([Math.round(x), y]); if (R() < 0.08) { let bx = x; for (let yy = y; yy < Math.min(h, y + 6); yy++) { bx += R() < .5 ? -1 : 1; s.path.push([Math.round(bx), yy, 1]); } } } }
+            if (s.flash) { s.flash -= 0.08; if (s.flash <= 0) s.flash = 0; }
+            break;
+          }
+          case 'firework': {
+            if (R() < 0.04) s.p.push({ x: 4 + R() * (w - 8), y: h, vy: -1.4 - R() * 0.5, rocket: 1, hue: (R() * 360) | 0 });
+            const add = [];
+            for (const q of s.p) {
+              if (q.rocket) { q.y += q.vy; q.vy += 0.03; if (q.vy > -0.4) { q.dead = 1; for (let k = 0; k < 22; k++) { const an = k / 22 * TAU, sp = 0.7 + R() * 0.5; add.push({ x: q.x, y: q.y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, life: 1, hue: q.hue }); } } }
+              else { q.x += q.vx; q.y += q.vy; q.vx *= 0.96; q.vy = q.vy * 0.96 + 0.03; q.life -= 0.022; if (q.life <= 0) q.dead = 1; }
+            }
+            s.p = s.p.filter(q => !q.dead).concat(add);
+            break;
+          }
+          case 'holly': {
+            if (!s.vines || s.t % 260 === 0) { s.vines = [{ x: w * .3, y: h - 1, ph: 0 }, { x: w * .62, y: h - 1, ph: 2 }]; b.fill(0); }
+            for (const v of s.vines) if (v.y > 1 && R() < 0.35) { v.y -= 1; v.x += Math.sin(v.y * 0.5 + v.ph) * 0.7; const i = at(Math.round(v.x), Math.round(v.y)); b[i] = 1; if (R() < 0.2) { const lx = Math.round(v.x) + (R() < .5 ? -1 : 1); if (lx >= 0 && lx < w) b[at(lx, Math.round(v.y))] = R() < 0.15 ? 3 : 2; } }
+            break;
+          }
+          case 'shoot': {
+            if (s.t % 70 === 1) s.p.push({ x: w * (.3 + R() * .4), y: h * (.35 + R() * .3), age: 0, hole: 1 });
+            for (const q of s.p) q.age++;
+            s.p = s.p.filter(q => q.age < 140);
+            break;
+          }
+          case 'blast': {
+            if (s.t % 80 === 1) { s.ring = 0; for (let k = 0; k < 30; k++) { const an = R() * TAU, sp = 0.5 + R() * 1.5; s.p.push({ x: w / 2, y: h / 2, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, life: 1 }); } }
+            s.ring = (s.ring || 0) + 0.8;
+            for (const q of s.p) { q.x += q.vx; q.y += q.vy; q.vy += 0.04; q.life -= 0.025; }
+            s.p = s.p.filter(q => q.life > 0);
+            break;
+          }
+          case 'fracture': {
+            if (!s.cracks || s.t % 120 === 0) { s.cracks = []; for (let k = 0; k < 6; k++) s.cracks.push({ x: w / 2, y: h / 2, an: k / 6 * TAU + R() * .4, pts: [] }); }
+            for (const c of s.cracks) if (c.pts.length < 18 && R() < 0.5) { c.an += (R() - .5) * 0.7; c.x += Math.cos(c.an); c.y += Math.sin(c.an); c.pts.push([Math.round(c.x), Math.round(c.y)]); }
+            break;
+          }
+          case 'knife': case 'laser': case 'wind': {
+            if (s.kind === 'wind') { if (R() < 0.3) s.p.push({ x: -4, y: R() * h, l: 3 + R() * 6, v: 1 + R() * 1.4 }); for (const q of s.p) q.x += q.v; s.p = s.p.filter(q => q.x < w + 8); }
+            if (s.kind === 'laser' && R() < 0.5) s.p.push({ x: w * .78, y: h / 2, vx: R() * 1.2, vy: (R() - .5) * 1.6, life: 1 });
+            if (s.kind === 'laser') { for (const q of s.p) { q.x += q.vx; q.y += q.vy; q.vy += 0.05; q.life -= 0.05; } s.p = s.p.filter(q => q.life > 0); }
+            break;
+          }
+          case 'weight': {
+            if (!s.box || s.box.y > h + 30) s.box = { y: -8, v: 0, land: 0 };
+            const bx = s.box; if (!bx.land) { bx.v += 0.12; bx.y += bx.v; if (bx.y >= h - 8) { bx.y = h - 8; bx.land = 1; for (let k = 0; k < 16; k++) s.p.push({ x: w / 2 + (R() - .5) * 10, y: h - 1, vx: (R() - .5) * 1.6, vy: -R() * 0.9, life: 1 }); } } else { bx.land++; if (bx.land > 80) bx.y = h + 40; }
+            for (const q of s.p) { q.x += q.vx; q.y += q.vy; q.vy += 0.04; q.life -= 0.03; } s.p = s.p.filter(q => q.life > 0);
+            break;
+          }
+          case 'gravity': case 'hole': {
+            while (s.p.length < 60) { const an = R() * TAU, r = Math.max(w, h) * (0.4 + R() * 0.3); s.p.push({ an, r, v: 0 }); }
+            for (const q of s.p) { q.v += 0.02; q.r -= q.v; if (s.kind === 'hole') q.an += 2.2 / Math.max(3, q.r); if (q.r < 2) q.r = Math.max(w, h) * 0.6, q.v = 0; }
+            break;
+          }
+          default: {
+            while (s.p.length < 14) s.p.push({ x: R() * w, y: h + R() * h, v: 0.15 + R() * 0.3, ph: R() * TAU });
+            for (const q of s.p) { q.y -= q.v; q.x += Math.sin(s.t * 0.05 + q.ph) * 0.2; if (q.y < -2) q.y = h + 2, q.x = R() * w; }
+          }
+        }
+      }
+      // paint one tiny world into a w×h pixel buffer (RGBA)
+      function paintSim(s, img) {
+        const { w, h, a, b, t } = s, d = img.data; d.fill(0);
+        const put = (x, y, r, g, bl, al) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = bl; d[i + 3] = al; };
+        const [cr, cg, cb] = s.col;
+        switch (s.kind) {
+          case 'fire': for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = a[y * w + x]; if (v < 0.06) continue;
+            if (v > .82) put(x, y, 255, 246, 190, 255); else if (v > .6) put(x, y, 255, 205, 80, 255); else if (v > .4) put(x, y, 255, 130, 40, 245); else if (v > .2) put(x, y, 215, 62, 24, 220); else put(x, y, 90, 26, 10, 150); } break;
+          case 'steam': for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = a[y * w + x]; if (v < 0.08) continue; const c = 170 + v * 70; put(x, y, c, c + 5, c + 10, 60 + v * 150); } break;
+          case 'water': case 'lava': case 'acid': case 'oil': {
+            const L = { water: [[70, 160, 230], [150, 215, 255]], lava: [[220, 60, 20], [255, 190, 70]], acid: [[60, 190, 40], [190, 255, 120]], oil: [[70, 52, 26], [190, 150, 80]] }[s.kind];
+            const lvl = pour(s, h * 0.6);
+            for (let x = 0; x < w; x++) for (let y = Math.max(0, lvl[x]); y < h; y++) {
+              const depth = (y - lvl[x]) / (h - lvl[x] + 1), top = y === lvl[x];
+              let [r, g, bl] = L[0]; r *= 1 - depth * .45; g *= 1 - depth * .45; bl *= 1 - depth * .35;
+              if (s.kind === 'lava') { const glow = 0.5 + 0.5 * Math.sin(x * 0.6 + y * 0.4 + t * 0.08); r = 200 + glow * 55; g = 50 + glow * 90 * (1 - depth); bl = 20; }
+              if (s.kind === 'oil') { const hue = (x * 9 + y * 5 + t * 3) % 360, sheen = Math.max(0, Math.sin((x + t * .3) * .5)) * (depth < .35 ? 1 : 0); if (sheen > .6) { r += 60 * Math.sin(hue / 57); g += 60 * Math.sin(hue / 57 + 2); bl += 60 * Math.sin(hue / 57 + 4); } }
+              if (top) [r, g, bl] = L[1];
+              put(x, y, r, g, bl, top ? 255 : 220);
+            }
+            for (const q of s.p) {
+              if (q.ring) continue;
+              if (q.bub) { const r = q.r | 0; for (let yy = -r; yy <= r; yy++) for (let xx = -r; xx <= r; xx++) if (xx * xx + yy * yy <= r * r + .5) put(q.x + xx, q.y + yy, L[1][0], L[1][1], L[1][2], 230); }
+              else { put(q.x, q.y, L[1][0], L[1][1], L[1][2], 255); put(q.x, q.y - 1, L[0][0], L[0][1], L[0][2], 160); }
+            }
+            break;
+          }
+          case 'sand': case 'snow': case 'powder': for (let i = 0; i < w * h; i++) if (b[i]) { const v = a[i], x = i % w, y = (i / w) | 0;
+            if (s.kind === 'sand') put(x, y, 220 + v * 30, 180 + v * 30, 100 + v * 30, 255); else if (s.kind === 'snow') put(x, y, 230 + v * 25, 238 + v * 17, 255, 255); else put(x, y, 110 + v * 50, 112 + v * 50, 120 + v * 50, 255); }
+            for (const q of s.p) { const v = q.life; put(q.x, q.y, 255, 160 + v * 90, 60 * v, 255 * Math.min(1, v * 1.5)); }
+            break;
+          case 'ice': for (let i = 0; i < w * h; i++) if (b[i]) { const x = i % w, y = (i / w) | 0, tw = (Math.sin(t * 0.15 + a[i] * 40) > 0.96); put(x, y, tw ? 255 : 150 + a[i] * 60, tw ? 255 : 215 + a[i] * 30, 255, tw ? 255 : 210); } break;
+          case 'bolt': case 'storm': {
+            for (const q of s.p) if (q.rain) { put(q.x, q.y, 140, 170, 255, 200); put(q.x + .4, q.y - 1, 110, 140, 230, 120); }
+            if (s.flash) { const al = Math.min(1, s.flash * 1.6); for (const [x, y, br] of s.path) { put(x, y, 255, 250, 210, 255 * al); if (!br) { put(x - 1, y, 255, 225, 90, 150 * al); put(x + 1, y, 255, 225, 90, 150 * al); } }
+              for (let i = 0; i < w * h; i++) if (!d[i * 4 + 3] && R() < 0.4) { d[i * 4] = 255; d[i * 4 + 1] = 240; d[i * 4 + 2] = 150; d[i * 4 + 3] = 40 * al; } }
+            break;
+          }
+          case 'firework': for (const q of s.p) { if (q.rocket) { put(q.x, q.y, 255, 230, 180, 255); put(q.x, q.y + 1, 255, 150, 60, 160); continue; }
+            const h1 = q.hue / 57.3, r = 160 + 95 * Math.sin(h1), g = 160 + 95 * Math.sin(h1 + 2.1), bl = 160 + 95 * Math.sin(h1 + 4.2); put(q.x, q.y, r, g, bl, 255 * q.life); } break;
+          case 'holly': for (let i = 0; i < w * h; i++) if (b[i]) { const x = i % w, y = (i / w) | 0; if (b[i] === 3) put(x, y, 230, 40, 50, 255); else if (b[i] === 2) put(x, y, 80, 200, 110, 255); else put(x, y, 50, 140, 70, 255); } break;
+          case 'holo': for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = Math.sin((x + y) * 0.45 - t * 0.12), sc = (y + (t >> 1)) % 4 === 0 ? .5 : 1; if (v < .2) continue; put(x, y, 150 + 80 * v, 120 + 60 * Math.sin(x * .2 + t * .05), 255, 130 * v * sc); } break;
+          case 'wood': for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (y < h * .45 || y > h * .85) continue; const g = Math.sin(y * 1.7 + Math.sin(x * 0.15) * 2) * 0.5 + 0.5; put(x, y, 150 + g * 50, 95 + g * 35, 50 + g * 20, 235); }
+            if ((t >> 3) % 2 === 0) put((t * 0.7) % w, h * .45, 255, 220, 170, 160); break;
+          case 'stone': for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (y < h * .5) continue; const n = (Math.sin(x * 12.9 + y * 78.2) * 43758.5) % 1, v = Math.abs(n); const row = ((y / 4) | 0), off = row % 2 ? 4 : 0, mortar = (y % 4 === 0) || ((x + off) % 8 === 0); put(x, y, mortar ? 70 : 140 + v * 50, mortar ? 72 : 145 + v * 50, mortar ? 76 : 150 + v * 50, 235); } break;
+          case 'eraser': { const bar = (t * 0.6) % (w + 20) - 10; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (x > bar) { const n = Math.abs((Math.sin(x * 12.9 + y * 78.2) * 43758.5) % 1); if (n > .72) put(x, y, cr, cg, cb, 40 + n * 70); } } for (let y = 0; y < h; y++) put(bar, y, 255, 255, 255, 200); break; }
+          case 'shoot': for (const q of s.p) { const r = 2.5, lip = Math.max(0, 1 - q.age / 140);
+            if (q.age < 4) for (let k = 0; k < 10; k++) put(q.x + (R() - .5) * 9, q.y + (R() - .5) * 9, 255, 240, 180, 255);
+            for (let yy = -4; yy <= 4; yy++) for (let xx = -4; xx <= 4; xx++) { const dd = Math.hypot(xx, yy); if (dd <= r) put(q.x + xx, q.y + yy, 8, 6, 5, 255); else if (dd <= r + 1.6) { const fl = R(); put(q.x + xx, q.y + yy, 255, 110 + fl * 120, 30, 255 * lip * (0.6 + fl * .4)); } } } break;
+          case 'blast': { const rr = s.ring; for (let k = 0; k < 60; k++) { const an = k / 60 * TAU; put(w / 2 + Math.cos(an) * rr, h / 2 + Math.sin(an) * rr * .8, 255, 200, 120, Math.max(0, 200 - rr * 8)); }
+            for (const q of s.p) put(q.x, q.y, 255, 120 + q.life * 120, 40, 255 * q.life); break; }
+          case 'fracture': for (const c of s.cracks || []) for (const [x, y] of c.pts) { put(x, y, 200, 240, 255, 255); put(x + 1, y, 120, 190, 230, 110); } break;
+          case 'knife': { const p = (t % 60) / 30; if (p < 1.2) for (let k = 0; k < w; k++) { const x = k, y = h - k * h / w; if (k / w < p) put(x, y, 255, 255, 255, 255 * Math.max(0, 1 - (p - k / w) * 1.5)); } break; }
+          case 'laser': { const fl = 0.7 + R() * 0.3; for (let x = 0; x < w * .78; x++) { put(x, h / 2, 255, 220, 220, 255 * fl); put(x, h / 2 - 1, 255, 70, 90, 160 * fl); put(x, h / 2 + 1, 255, 70, 90, 160 * fl); }
+            for (const q of s.p) put(q.x, q.y, 255, 180, 80, 255 * q.life); break; }
+          case 'wind': for (const q of s.p) for (let k = 0; k < q.l; k++) put(q.x - k, q.y, 210, 235, 255, 200 * (1 - k / q.l)); break;
+          case 'weight': { const bx = s.box; for (let y = 0; y < 8; y++) for (let x = -5; x <= 5; x++) put(w / 2 + x, bx.y + y, 170 + (y === 0 ? 50 : 0), 175 + (y === 0 ? 50 : 0), 165, 255);
+            for (const q of s.p) put(q.x, q.y, 200, 190, 170, 220 * q.life); break; }
+          case 'gravity': case 'hole': { for (const q of s.p) { const x = w / 2 + Math.cos(q.an) * q.r, y = h / 2 + Math.sin(q.an) * q.r * .8; put(x, y, cr, cg, cb, Math.min(255, 60 + (1 - q.r / 40) * 220)); }
+            if (s.kind === 'hole') for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) if (xx * xx + yy * yy <= 9) put(w / 2 + xx, h / 2 + yy, 0, 0, 0, 255); break; }
+          case 'lights': { const pu = 0.5 + 0.5 * Math.sin(t * 0.08); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dd = Math.hypot(x - w / 2, (y - h * .4) * 1.2) / (w * .5); if (dd < 1) put(x, y, 255, 220, 120, 140 * (1 - dd) * pu); } break; }
+          case 'heat': for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 0.5 + 0.5 * Math.sin(x * 0.2 + t * 0.05) * Math.cos(y * 0.25 - t * 0.04); put(x, y, 80 + v * 175, 40 + v * 100 * (1 - v), 160 * (1 - v), 90); } break;
+          default: for (const q of s.p) put(q.x, q.y, cr, cg, cb, 150 + 100 * Math.sin(t * 0.1 + q.ph));
+        }
+      }
+
+      return { I, makeSim, stepSim, paintSim };
+    })();
+    // label in the toolbar → [icon, colour, tiny world, one line, short name]
+    const RING_META = {
+      'Shoot':['physical','#ff6b5e','shoot','Punches burnt holes'], 'Weight':['weight','#cfd3c8','weight','Drops a heavy block'],
+      'Grab':['grab','#e8d4a8','motes','Pick up and fling'], 'Dent':['dent','#9fc6ff','motes','Pushes the page in'], 'Release':['release','#b8e0a2','motes','Lets pieces fall'],
+      'Fracture':['fracture','#a8e6ff','fracture','Cracks into shards'], 'Blast':['destruction','#ffb347','blast','Blows a hole'],
+      'Laser heat':['laser','#ff5a6e','laser','Melts a line','Laser'], 'Cut':['knife','#dfe3da','knife','Drag to cut'], 'Ignite':['ignite','#ff8a3d','fire','Sets things alight'],
+      'Fire':['materials','#ff7a3d','fire','Spreads and burns'], 'Lightning':['bolt','#ffe14d','bolt','Strikes down'], 'Firework':['spark','#ff6bd6','firework','Bursts in colour'],
+      'Snow':['snow','#f2f6ff','snow','Settles and drifts'], 'Water':['drop','#5ab8ff','water','Pools, puts out fire'], 'Lava':['lava','#ff5a2a','lava','Melts through'],
+      'Ice':['ice','#a8e6ff','ice','Freezes solid'], 'Sand':['sand','#e8c37a','sand','Piles up'], 'Holly':['leaf','#5fd17a','holly','Grows'],
+      'Acid':['acid','#9cff57','acid','Eats through'], 'Gunpowder':['powder','#b9bfc9','powder','Explodes in fire','Powder'], 'Holo':['holo','#b48cff','holo','Glows'],
+      'Oil':['oil','#c9a868','oil','Floats and burns'], 'Wood':['wood','#d09a64','wood','Builds a beam'], 'Steam':['steam','#d6dee2','steam','Rises and cools'],
+      'Stone':['stone','#aab0b6','stone','Builds a wall'], 'Eraser':['eraser','#eae9df','eraser','Clears matter'],
+      'Snowfall':['environment','#e8f2ff','snow','Snow from above'], 'Storm':['storm','#9fb7ff','storm','Rain and wind'], 'Wind':['wind','#cfe8ff','wind','Blows sideways: tap to change'],
+      'Black hole':['hole','#e0a8ff','hole','Swallows everything'], 'Gravity':['gravity','#c6a8ff','gravity','Pulls to the pointer'],
+      'Heat view':['thermo','#ff9a7a',null,'Shows temperature'], 'Look: sharp or pixel':['eye','#cfe8ff',null,'Sharp or pixel','Look'], 'Sound':['sound','#d9ee9d',null,'On or off'],
+      'Pause':['pause','#eae9df',null,'Freezes time'], 'Rebuild the page':['rebuild','#9fe0d0',null,'Puts the page back','Rebuild'], 'Exit (Esc)':['exit','#ff8a7a',null,'Leaves the world','Exit'],
+      'Toolbar':['controls','#d9ee9d',null,'Shows the full toolbar']
+    };
     let closeLab,profiles,radial=null;
     // Right-click ring (2026-12-21, user: "what if right click opened a radial ... so it's a clean screen", then
-    // "disappear"): on a computer the playground hides its toolbar and every tool lives in a ring that opens where you
-    // aim. Groups sit on the inner ring; the group under the pointer fans its tools out around it. The wheel sets the
-    // size. Phones keep their bar, because pressing and holding already pours. The lab keeps its bar as well.
+    // "disappear"): on a computer the playground hides its toolbar and every tool lives in a wheel that opens where you
+    // aim. 2026-12-22 the wheel was redesigned with the user (A3 on the design canvas): groups on the inner ring, the open
+    // group's tools wrapped round the outside, each tile running a tiny world of what the tool does, quiet until you
+    // point at it. The wheel sets the size. Phones keep their bar, because pressing and holding already pours. The lab
+    // keeps its bar as well.
     const RADIAL_CSS=`
     .rad-back{position:fixed;inset:0;pointer-events:auto;z-index:20}
-    .rad{position:fixed;width:0;height:0;z-index:21;font:600 12px/1.1 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#eae9df}
-    .rad button{position:absolute;transform:translate(-50%,-50%) scale(.6);opacity:0;transition:transform .14s ease-out,opacity .12s ease-out,background .1s;pointer-events:auto;cursor:pointer;border:1px solid #ffffff1f;background:#191c1af5;color:inherit;box-shadow:0 4px 14px #000a}
-    .rad.in button{transform:translate(-50%,-50%) scale(1);opacity:1}
-    .rad .g{height:34px;padding:0 13px;border-radius:17px;white-space:nowrap;font-weight:650}
-    .rad::before{content:'';position:absolute;left:-230px;top:-230px;width:460px;height:460px;border-radius:50%;background:radial-gradient(closest-side,#000a 55%,#0000);pointer-events:none}
-    .rad .t{width:62px;height:62px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;font:650 10px/1.05 inherit}
-    .rad .t svg{width:20px;height:20px;fill:none;stroke:var(--c,#eae9df);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-    .rad .t span{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .rad .t.word{font-size:10.5px}
-    .rad button:hover,.rad button:focus-visible,.rad button.hot{background:#2e3a2ee6;outline:none;border-color:#d9ee9d66}
-    .rad button.on{background:#394639;color:#d6efb0;border-color:#d9ee9d}
-    .rad .mid{position:absolute;left:0;top:0;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#151716e6;border:1px solid #ffffff1f;pointer-events:none;gap:3px;padding:6px;box-sizing:border-box}
-    .rad .mid b{font-size:12px;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9ee9d}
-    .rad .mid small{font:500 10px/1.1 inherit;color:#9a9e95}
-    .rad-hint{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);padding:9px 15px;border-radius:18px;background:#151716e6;border:1px solid #ffffff1f;color:#eae9df;font:600 13px ui-sans-serif,system-ui,sans-serif;pointer-events:none;transition:opacity .6s;box-shadow:0 6px 18px #0007}
+    .rad{position:fixed;z-index:21;pointer-events:auto;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;color:#eae9df;transform:scale(.9);opacity:0;transition:transform .2s cubic-bezier(.2,.9,.3,1.15),opacity .14s ease-out;user-select:none;-webkit-user-select:none}
+    .rad.in{transform:none;opacity:1}
+    .rad svg,.rad canvas{position:absolute;inset:0;pointer-events:none}
+    .rad .lift{transition:transform .16s cubic-bezier(.2,.9,.3,1.25)}
+    .rad .tring.enter{animation:radIn .24s cubic-bezier(.2,.9,.3,1.15) both;transform-origin:center}
+    @keyframes radIn{from{opacity:0;transform:scale(.92) rotate(-4deg)}}
+    .rad button{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);border-radius:50%;border:0;background:transparent;color:transparent;font-size:1px;cursor:pointer;padding:0;overflow:hidden}
+    .rad button:focus-visible{outline:2px solid #d9ee9d;outline-offset:2px}
+    .rad-hint{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);padding:9px 15px;border-radius:12px;background:#0f1110e6;border:1px solid #ffffff1f;color:#eae9df;font:600 13px ui-sans-serif,system-ui,sans-serif;pointer-events:none;transition:opacity .6s;box-shadow:0 6px 18px #0007}
     .rad-hint kbd{font:inherit;color:#d9ee9d}
-    .hud.gone{display:none}`;
-    function setupRadial(tray,groups){
+    .hud.gone{display:none}
+    @media (prefers-reduced-motion: reduce){.rad,.rad .lift{transition:none}.rad .tring.enter{animation:none}}`;
+    function setupRadial(tray){
       const st=document.createElement('style');st.textContent=RADIAL_CSS;root.append(st);
       const hideBar=!document.querySelector('#experiment');   // the lab is an instrument panel: its bar stays
       if(hideBar){
@@ -1273,64 +1543,137 @@
         hint.innerHTML='<kbd>Right-click</kbd> for tools · <kbd>Esc</kbd> puts the page back';root.append(hint);
         setTimeout(()=>{hint.style.opacity='0';setTimeout(()=>hint.remove(),700);},4200);
       }
-      const names=['Physical','Destruction','Materials','Environment','Forces','Controls'];
-      const R1=98,R2=182,STEP=68;
+      const {I,makeSim,stepSim,paintSim}=RING, TAU=Math.PI*2;
+      const NAMES=['Physical','Destruction','Materials','World','Forces','Controls'], GICON=['physical','destruction','materials','environment','forces','controls'];
       // a way back to the full bar, for Settings and the Engine lab
-      const barBtn=document.createElement('button');barBtn.setAttribute('aria-label','Toolbar');barBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
-      barBtn.onclick=()=>hud.classList.remove('gone','tucked');
-      const toolsOf=i=>i===5?[...hud.querySelectorAll('.actions button[data-id]')].filter(b=>['pause','sound','heat','look','reset','close'].includes(b.dataset.id)).concat(hideBar?[barBtn]:[]):[...tray.children].filter(b=>b.tagName==='BUTTON'&&+b.dataset.group===i);
+      const barBtn=document.createElement('button');barBtn.setAttribute('aria-label','Toolbar');barBtn.onclick=()=>hud.classList.remove('gone','tucked');
+      // wind is a slider in the bar; in the ring a tap steps it: calm, a breeze, a gale, back the other way
+      const windBtn=document.createElement('button');windBtn.setAttribute('aria-label','Wind');
+      windBtn.onclick=()=>{const windIn=hud.querySelector('input.wind');if(!windIn)return;const v=+windIn.value,steps=[0,8,16,-8];let near=0;steps.forEach((s,i)=>{if(Math.abs(s-v)<Math.abs(steps[near]-v))near=i;});const k=(near+1)%steps.length;windIn.value=steps[k];windIn.dispatchEvent(new Event('input',{bubbles:true}));};
       const label=b=>(b.getAttribute('aria-label')||b.textContent||'').trim();
-      const current=()=>{const on=hud.querySelector('.tooltray .on');return on?label(on):'';};
-      function close(){if(!radial)return;radial.back.remove();radial.el.remove();radial=null;}
-      function select(b){close();b.click();}
+      const toolsOf=i=>i===5?[...hud.querySelectorAll('.actions button[data-id]')].filter(b=>['heat','look','sound','pause','reset','close'].includes(b.dataset.id)).concat(hideBar?[barBtn]:[])
+        :i===3?[...tray.children].filter(b=>b.tagName==='BUTTON'&&+b.dataset.group===3).concat(hud.querySelector('input.wind')?[windBtn]:[])
+        :[...tray.children].filter(b=>b.tagName==='BUTTON'&&+b.dataset.group===i);
+      const meta=src=>{const n=label(src),m=RING_META[n]||RING_META[n.replace(/^Play$/,'Pause')]||['physical','#d9ee9d','motes',''];return {src,name:m[4]||n.replace(/ \(Esc\)$/,''),full:n,icon:I[m[0]]||I.physical,color:m[1],kind:m[2],desc:m[3]};};
+      const f=n=>n.toFixed(1);
+      function close(){if(!radial)return;cancelAnimationFrame(radial.raf);radial.back.remove();radial.el.remove();radial=null;}
+      function select(src){close();src.click();}
       function open(x,y){
         close();
-        const m=R2+36;x=Math.min(Math.max(x,m),innerWidth-m);y=Math.min(Math.max(y,m),innerHeight-m);
+        // the design is 688px across; smaller windows get a smaller wheel
+        const K=Math.min(.82,(Math.min(innerWidth,innerHeight)-24)/688), SZ=Math.round(688*K), C=SZ/2;
+        const R0=122*K,R1=214*K,T0=226*K,T1=334*K,OUT=344*K;
+        x=Math.min(Math.max(x,C+6),innerWidth-C-6);y=Math.min(Math.max(y,C+6),innerHeight-C-6);
         const back=document.createElement('div');back.className='rad-back';
-        const el=document.createElement('div');el.className='rad';el.setAttribute('role','menu');el.setAttribute('aria-label','Havoc tools');el.style.left=x+'px';el.style.top=y+'px';
-        const mid=document.createElement('div');mid.className='mid';el.append(mid);
-        const paint=()=>{mid.innerHTML='<b></b><small></small>';mid.firstChild.textContent=current()||'No tool';mid.lastChild.textContent='Size '+S.brush+' · scroll';};
-        paint();
-        let fan=[],hot=-1;
-        const place=(b,a,r)=>{b.style.left=(Math.cos(a)*r).toFixed(1)+'px';b.style.top=(Math.sin(a)*r).toFixed(1)+'px';};
-        const angle=i=>-Math.PI/2+i*Math.PI*2/names.length;
-        function show(i){
-          if(hot===i)return;hot=i;
-          for(const n of fan)n.remove();fan=[];
-          el.querySelectorAll('.g').forEach((g,k)=>g.classList.toggle('hot',k===i));
-          const list=toolsOf(i),n=list.length;if(!n)return;
-          let step=STEP/R2;if(n*step>Math.PI*2)step=Math.PI*2/n;
-          const a0=angle(i)-(n-1)*step/2;
-          list.forEach((src,k)=>{
-            const b=document.createElement('button');b.className='t';b.setAttribute('role','menuitem');
-            const name=label(src),svg=src.querySelector('svg');
-            if(svg){b.append(svg.cloneNode(true));b.style.setProperty('--c',src.style.getPropertyValue('--c')||'#eae9df');}else b.classList.add('word');
-            const sp=document.createElement('span');sp.textContent=src.dataset.id==='pause'?(S.paused?'Play':'Pause'):({'Laser heat':'Laser','Rebuild the page':'Rebuild','Heat view':'Heat'}[name]||name.replace(/ \(Esc\)/,''));if(sp.textContent.length>8)sp.style.fontSize='9px';b.append(sp);
-            b.title=name;b.setAttribute('aria-label',name);
-            if(src.classList.contains('on'))b.classList.add('on');
-            place(b,a0+k*step,R2);
-            b.onclick=e=>{e.stopPropagation();select(src);};
-            b.onpointerup=e=>{if(e.button===2){e.stopPropagation();select(src);}};
-            el.append(b);fan.push(b);
-          });
-          requestAnimationFrame(()=>el.classList.add('in'));
+        const el=document.createElement('div');el.className='rad';el.setAttribute('role','menu');el.setAttribute('aria-label','Havoc tools');
+        Object.assign(el.style,{left:(x-C)+'px',top:(y-C)+'px',width:SZ+'px',height:SZ+'px'});
+        const under=document.createElementNS('http://www.w3.org/2000/svg','svg'), over=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        for(const s of [under,over]){s.setAttribute('width',SZ);s.setAttribute('height',SZ);s.setAttribute('viewBox',`0 0 ${SZ} ${SZ}`);s.setAttribute('aria-hidden','true');}
+        const fxc=document.createElement('canvas'),dpr=Math.min(2,devicePixelRatio||1);fxc.width=SZ*dpr;fxc.height=SZ*dpr;fxc.style.width=fxc.style.height=SZ+'px';
+        const ctx=fxc.getContext('2d');
+        el.append(under,fxc,over);
+        const pt=(r,a)=>[C+Math.cos(a)*r,C+Math.sin(a)*r];
+        const wedge=(r0,r1,a0,a1)=>{const [x0,y0]=pt(r1,a0),[x1,y1]=pt(r1,a1),[x2,y2]=pt(r0,a1),[x3,y3]=pt(r0,a0),big=a1-a0>Math.PI?1:0;return `M${f(x0)} ${f(y0)}A${f(r1)} ${f(r1)} 0 ${big} 1 ${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}A${f(r0)} ${f(r0)} 0 ${big} 0 ${f(x3)} ${f(y3)}Z`;};
+        const arc=(r,a0,a1)=>{const [x0,y0]=pt(r,a0),[x1,y1]=pt(r,a1);return `M${f(x0)} ${f(y0)}A${f(r)} ${f(r)} 0 ${a1-a0>Math.PI?1:0} 1 ${f(x1)} ${f(y1)}`;};
+        const span=TAU/6, ang=i=>-Math.PI/2+i*span;
+        const on=()=>hud.querySelector('.tooltray .on');
+        const st={hot:on()?+on().dataset.group:0,hover:null,tiles:[],enter:true};
+        const sims={};
+        function layout(){
+          const list=toolsOf(st.hot).map(meta),m=list.length,mid=ang(st.hot);
+          let step=.335;if(m*step>TAU*.75)step=TAU/m;
+          const s0=mid-(m*step)/2;
+          st.tiles=list.map((t,k)=>{const a0=s0+k*step,a1=a0+step,c=(a0+a1)/2,push=st.hover===k?8*K:0,[cx,cy]=pt((T0+T1)/2,c);
+            return {...t,k,a0,a1,c,cx,cy,dx:Math.cos(c)*push,dy:Math.sin(c)*push,d:wedge(T0,T1,a0+3/T0,a1-3/T0)};});
         }
-        names.forEach((name,i)=>{
-          const g=document.createElement('button');g.className='g';g.textContent=name;g.setAttribute('aria-haspopup','menu');
-          place(g,angle(i),R1);
-          g.onpointerenter=()=>show(i);g.onfocus=()=>show(i);g.onclick=e=>{e.stopPropagation();show(i);fan[0]?.focus();};
-          el.append(g);
+        const icon=(ic,col,sw,at,halo)=>`<g transform="${at}">${halo?`<path d="${ic.s}" fill="none" stroke="#0b0d0c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`:''}${ic.f?`<path d="${ic.f}" fill="${col}" fill-opacity=".28"/>`:''}<path d="${ic.s}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+        const isc=1.3*K/.82*.82;   // icon scale follows the wheel
+        function draw(){
+          layout();
+          const sel=on();
+          let u=`<defs><radialGradient id="rg" cx="${C}" cy="${C}" r="${OUT}" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#202421"/><stop offset="1" stop-color="#151816"/></radialGradient><radialGradient id="rgOn" cx="${C}" cy="${C}" r="${OUT}" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#3a4a33"/><stop offset="1" stop-color="#2b3527"/></radialGradient><filter id="rsoft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="${10*K}" stdDeviation="${16*K}" flood-color="#000" flood-opacity=".7"/></filter></defs>`;
+          u+=`<circle cx="${C}" cy="${C}" r="${f(OUT)}" fill="#0c0e0d" fill-opacity=".86" filter="url(#rsoft)"/><circle cx="${C}" cy="${C}" r="${f(OUT-3*K)}" fill="none" stroke="#ffffff10"/><circle cx="${C}" cy="${C}" r="${f(T0-6*K)}" fill="none" stroke="#d9ee9d1a"/>`;
+          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k;u+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})"><path d="${t.d}" fill="${s?'#1f281d':h?'#1c201d':'#121513'}"/></g>`;}
+          NAMES.forEach((n,i)=>{const mid=ang(i),o=i===st.hot,[cx,cy]=pt((R0+R1)/2,mid),p=o?5*K:0,ink=o?'#e4f6b5':'#d8dbd1';
+            u+=`<g class="lift" transform="translate(${f(Math.cos(mid)*p)} ${f(Math.sin(mid)*p)})"><path d="${wedge(R0,R1,mid-span/2+4/R0,mid+span/2-4/R0)}" fill="url(#${o?'rgOn':'rg'})" stroke="${o?'#d9ee9d':'#ffffff14'}" stroke-width="${o?2:1}"/>`
+              +icon(I[GICON[i]],ink,2.1,`translate(${f(cx-12*isc)} ${f(cy-22*isc-4*K)}) scale(${f(isc)})`)
+              +`<text x="${f(cx)}" y="${f(cy+22*K)}" text-anchor="middle" font-size="${f(14*K/.82*.86)}" font-weight="700" fill="${ink}">${n}</text></g>`;});
+          u+=`<circle cx="${C}" cy="${C}" r="${f(112*K)}" fill="#141715" stroke="#ffffff1f" stroke-width="1.5"/>`;
+          under.innerHTML=u;
+          const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel))||st.tiles[0];
+          let o=`<defs><filter id="rglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs><g class="tring${st.enter?' enter':''}">`;
+          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k,ink=s?'#e4f6b5':'#f0f1ea';
+            o+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})">${s?`<path d="${t.d}" fill="none" stroke="#d9ee9d" stroke-width="6" stroke-opacity=".35" filter="url(#rglow)"/>`:''}<path d="${t.d}" fill="none" stroke="${s?'#d9ee9d':h?'#ffffff38':'#ffffff14'}" stroke-width="${s?2:1}"/>`
+              +`<path d="${arc(T1-7*K,t.a0+14/T1,t.a1-14/T1)}" fill="none" stroke="${t.color}" stroke-width="3" stroke-linecap="round" opacity="${s?1:h?.9:.45}"/>`
+              +icon(t.icon,t.color,2,`translate(${f(t.cx-12*isc)} ${f(t.cy-23*isc-4*K)}) scale(${f(isc)})`,true)
+              +`<text x="${f(t.cx)}" y="${f(t.cy+22*K)}" text-anchor="middle" font-size="${f(12.5*K/.82*.86)}" font-weight="700" fill="${ink}" stroke="#0b0d0c" stroke-width="3.5" stroke-opacity=".7" paint-order="stroke" stroke-linejoin="round">${t.name}</text></g>`;}
+          o+='</g>';
+          // the hub: what's in hand (or under the pointer), and the size as 16 ticks
+          for(let k=0;k<16;k++){const a=-Math.PI/2+k/16*TAU+.12,[x0,y0]=pt(100*K,a),[x1,y1]=pt(106*K,a);o+=`<path d="M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}" stroke="${k<S_brush()?'#d9ee9d':'#ffffff1f'}" stroke-width="4" stroke-linecap="round"/>`;}
+          if(show){const ic=show.icon||I.physical,cy=C-48*K;
+            o+=`<circle cx="${C}" cy="${f(cy)}" r="${f(23*K)}" fill="#0d0f0ecc" stroke="${show.color}" stroke-opacity=".35"/>`+icon(ic,show.color,2,`translate(${f(C-14*K)} ${f(cy-14*K)}) scale(${f(1.17*K)})`)
+              +`<g stroke="#0b0d0c" stroke-opacity=".9" stroke-width="5" paint-order="stroke" stroke-linejoin="round"><text x="${C}" y="${f(C)}" text-anchor="middle" font-size="${f(9.5*K)}" font-weight="700" letter-spacing=".14em" fill="#8f938a">${NAMES[st.hot].toUpperCase()}</text>`
+              +`<text x="${C}" y="${f(C+20*K)}" text-anchor="middle" font-size="${f(22*K)}" font-weight="800" fill="#f3f2ea">${show.name}</text>`
+              +`<text x="${C}" y="${f(C+39*K)}" text-anchor="middle" font-size="${f(12*K)}" font-weight="600" fill="#c3c6bc">${show.desc||''}</text>`
+              +`<text x="${C}" y="${f(C+64*K)}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="${f(11*K)}" font-weight="700" letter-spacing=".08em" fill="#d9ee9d">SIZE ${S_brush()}</text></g>`;}
+          over.innerHTML=o; st.enter=false;
+          // focusable buttons over every wedge, for keyboards, screen readers and tests
+          if(st.btnHot===st.hot)return; st.btnHot=st.hot;   // buttons only change with the group, so hovering never swaps them under the pointer
+          for(const b of el.querySelectorAll('button'))b.remove();
+          NAMES.forEach((n,i)=>{const [bx,by]=pt((R0+R1)/2,ang(i)),b=document.createElement('button');b.className='g';b.textContent=n;b.setAttribute('aria-haspopup','menu');
+            Object.assign(b.style,{left:bx+'px',top:by+'px',width:70*K+'px',height:70*K+'px'});b.onfocus=()=>show_(i);b.onpointerenter=()=>show_(i);b.onclick=e=>{e.stopPropagation();show_(i);};el.append(b);});
+          for(const t of st.tiles){const b=document.createElement('button');b.className='t';b.setAttribute('role','menuitem');b.setAttribute('aria-label',t.full);b.title=t.desc?t.full+': '+t.desc:t.full;
+            Object.assign(b.style,{left:t.cx+'px',top:t.cy+'px',width:76*K+'px',height:76*K+'px'});
+            b.onpointerenter=()=>hover(t.k);b.onfocus=()=>hover(t.k);b.onclick=e=>{e.stopPropagation();select(t.src);};
+            b.onpointerup=e=>{if(e.button===2){e.stopPropagation();select(t.src);}};el.append(b);}
+        }
+        const S_brush=()=>S.brush;
+        function show_(i){if(st.hot===i)return;st.hot=i;st.hover=null;st.enter=true;draw();}
+        function hover(k){if(st.hover===k)return;st.hover=k;draw();}
+        // pointing anywhere inside a wedge counts, not just at its button
+        el.addEventListener('pointermove',e=>{
+          const r=el.getBoundingClientRect(),dx=e.clientX-r.left-C,dy=e.clientY-r.top-C,d=Math.hypot(dx,dy);
+          let a=Math.atan2(dy,dx);
+          if(d>=R0&&d<=R1){let g=Math.round((a+Math.PI/2)/span);g=((g%6)+6)%6;show_(g);}
+          else if(d>=T0&&d<=T1+10*K){const t=st.tiles.find(t=>{let x=a;while(x<t.a0)x+=TAU;while(x>t.a0+TAU)x-=TAU;return x<=t.a1;});hover(t?t.k:null);}
+          else if(st.hover!=null)hover(null);
         });
-        // start on the group that holds the tool in hand
-        const on=hud.querySelector('.tooltray .on');show(on?+on.dataset.group:0);
+        el.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON'&&st.hover!=null)select(st.tiles[st.hover].src);});
         back.addEventListener('pointerdown',e=>{if(e.button!==2)close();});
         back.addEventListener('contextmenu',e=>{e.preventDefault();open(e.clientX,e.clientY);});
         el.addEventListener('contextmenu',e=>e.preventDefault());
-        const wheel=e=>{e.preventDefault();S.brush=Math.min(16,Math.max(1,S.brush+(e.deltaY<0?1:-1)));const big=hud.querySelector('.size input');if(big)big.value=S.brush;paint();};
+        const wheel=e=>{e.preventDefault();S.brush=Math.min(16,Math.max(1,S.brush+(e.deltaY<0?1:-1)));const big=hud.querySelector('.size input');if(big)big.value=S.brush;draw();};
         back.addEventListener('wheel',wheel,{passive:false});el.addEventListener('wheel',wheel,{passive:false});
         root.append(back,el);
-        radial={el,back,close,paint};
+        radial={el,back,close,raf:0};
+        draw();
         requestAnimationFrame(()=>el.classList.add('in'));
+        // the tiny worlds: faint at rest, full under the pointer, a bigger one in the hub
+        const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const soften=(s,W,H,inner=.35)=>{if(!s.fx){s.fx=document.createElement('canvas');s.fx.width=W;s.fx.height=H;}const g=s.fx.getContext('2d');
+          g.globalCompositeOperation='copy';g.imageSmoothingEnabled=false;g.drawImage(s.can,0,0,W,H);g.globalCompositeOperation='destination-in';
+          const m=g.createRadialGradient(W/2,H/2,Math.min(W,H)*inner*.5,W/2,H/2,Math.max(W,H)*.5);m.addColorStop(0,'#000');m.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';};
+        const world=(key,kind,w,h,color)=>{const s=sims[key]||(sims[key]=makeSim(kind,w,h,color));if(!s.img){s.img=ctx.createImageData(w,h);s.can=document.createElement('canvas');s.can.width=w;s.can.height=h;}return s;};
+        const frame=(steps=1)=>{
+          if(!radial||radial.el!==el)return;
+          ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,SZ,SZ);ctx.imageSmoothingEnabled=false;
+          const sel=on(), cell=2*K/.82;
+          for(const t of st.tiles){if(!t.kind)continue;const w=56,h=52,s=world(st.hot+':'+t.k,t.kind,w,h,t.color);
+            for(let n=0;n<steps;n++)stepSim(s);paintSim(s,s.img);s.can.getContext('2d').putImageData(s.img,0,0);
+            const W=w*cell*1.25,H=h*cell*1.25;soften(s,Math.round(W),Math.round(H));
+            const al=st.hover===t.k?1:sel===t.src?.55:.26;
+            ctx.save();ctx.translate(t.dx,t.dy);ctx.clip(new Path2D(t.d));
+            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=al*.55;ctx.filter='blur(6px)';ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);
+            ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=al;ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);ctx.restore();}
+          const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel));
+          if(show&&show.kind){const hs=world('hub:'+show.full,show.kind,96,96,show.color);for(let n=0;n<steps;n++)stepSim(hs);paintSim(hs,hs.img);hs.can.getContext('2d').putImageData(hs.img,0,0);
+            const D=Math.round(222*K);soften(hs,D,D,.62);
+            ctx.save();ctx.beginPath();ctx.arc(C,C,110*K,0,TAU);ctx.clip();
+            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.18;ctx.filter='blur(10px)';ctx.drawImage(hs.fx,C-D/2,C-D/2);
+            ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=.34;ctx.drawImage(hs.fx,C-D/2,C-D/2);ctx.restore();}
+          if(!still)radial.raf=requestAnimationFrame(()=>frame());
+        };
+        frame(still?90:1);
       }
       cv.addEventListener('contextmenu',e=>{e.preventDefault();open(e.clientX,e.clientY);});
       api.openRadial=(x=innerWidth/2,y=innerHeight/2)=>open(x,y);
@@ -1407,7 +1750,7 @@
       }
       S.worldTool=['shoot',1];
       selectGroup(0);
-      if(!PHONE)setupRadial(tools,groups);
+      if(!PHONE)setupRadial(tools);
       if(api.settingsPanel)settings.append(api.settingsPanel);
       api.mountSettings=el=>{
         api.settingsPanel=el;

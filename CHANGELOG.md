@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Tool wheel (22 December 2026)
+
+- The right-click ring is now a wheel designed on the Havoc tool ring canvas: groups on the inner ring, the open group's tools wrapped round the outside with redrawn two-tone icons, and a centre showing the tool, a one-line description and the size as 16 ticks.
+- Every tool tile runs a tiny falling-sand world of what it does (fire, pooling water, lava, sand, ice, lightning, fireworks, a black hole and more), faint at rest and full under the pointer. Reduced motion freezes them.
+- Pointing anywhere in a wedge counts. Every tile is also a real button for keyboards and screen readers. Wind is in the wheel too: a tap steps it.
+
 ### Big fires (22 December 2026)
 
 - **Water beats fire.** A stream soaks up heat as it falls instead of boiling away in hot air, flames that touch water go out while most of the water stays, and burning edges go out at corners too. Over dark backgrounds, like a burnt-out hole, water is drawn bluer and more solid so it reads as water rather than grey specks.

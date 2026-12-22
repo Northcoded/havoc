@@ -15,7 +15,7 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
 
 <p align="center">
   <img src="docs/assets/demos/demo.gif" alt="Screen recording: the Havoc playground. Right-clicking opens a ring of tools. Bullets knock letters out of the headline and punch burnt holes in a photo of coffee, fire spreads across a mountain illustration, a blast scorches a photo of a cat and a rocket, then Escape restores the page." width="100%">
-  <br><sub>31 seconds, real time, recorded from the playground with <a href="scripts/capture/demo.cjs">a script</a>. <a href="docs/assets/demos/demo.mp4">MP4 version</a>.</sub>
+  <br><sub>35 seconds, real time, recorded from the playground with <a href="scripts/capture/demo.cjs">a script</a>. <a href="docs/assets/demos/demo.mp4">MP4 version</a>.</sub>
 </p>
 
 ## What you can do
@@ -23,7 +23,7 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
 **Available now**
 
 - **Wreck a real page.** Text, cards, pictures and panels become materials: paper, wood, glass, metal. They crack, bend, burn and fall.
-- **A clean screen.** On a computer there's no toolbar. Right-click where you're aiming and the tools open in a ring around the pointer; scroll to change the size.
+- **A clean screen.** On a computer there's no toolbar. Right-click where you're aiming and the tools open in a wheel around the pointer, each tile running a tiny live version of what it does; scroll to change the size.
 - **Physical tools.** Shoot, drop weights, grab, dent, blast, fracture, cut with a knife, heat with a laser, pull with gravity, or open a black hole.
 - **Materials.** Paint fire, water, lava, ice, snow, sand, oil, acid, steam, gunpowder, lightning and fireworks. Water soaks into paper, puts fires out and drains through gaps.
 - **Photos fall apart into their own pixels.** Shots leave burnt holes, and the pixels that come loose keep their colour and pile up on the ledge below.
@@ -61,7 +61,7 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
   </tr>
 </table>
 
-<p align="center"><img src="docs/assets/screenshots/ring.webp" alt="The Havoc tool ring open over the page: inner ring of groups (Physical, Destruction, Materials, Environment, Forces, Controls) around the current tool, Shoot, with the Materials group fanned out as round buttons for fire, water, lava, ice, sand and more." width="420"><br><sub>Right-click opens the tool ring where you're aiming.</sub></p>
+<p align="center"><img src="docs/assets/screenshots/ring.webp" alt="The Havoc tool wheel open over the page: six groups (Physical, Destruction, Materials, World, Forces, Controls) round a centre showing Fire, Spreads and burns, size 6. The Materials group is open, its 17 tools wrapped round the outside, each tile with a faint live effect: flames, pooled water, lava, sand trickling into a pile." width="460"><br><sub>Right-click opens the tool wheel where you're aiming. Each tile runs a tiny live version of what the tool does.</sub></p>
 
 <img src="docs/assets/screenshots/photos.webp" alt="Two photos after real tool use: a cat photo with a burning hole and a rocket launch photo with two burnt shot holes, loose pixels scattered below.">
 <sub>Real photographs burn from a glowing edge. Photos: Stefan van der Walt (CC0) and SpaceX (public domain).</sub>
