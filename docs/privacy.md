@@ -49,6 +49,22 @@ The four photos on the playground ship with Havoc in `public/assets/photos`. The
 
 Havoc has no login. Anyone who can reach the port can use the playground. Since it stores nothing, the main risks are someone using your CPU-light server's bandwidth or a future bug in the server. If you expose it beyond your home network, put it behind your reverse proxy with authentication (for example Authelia, Authentik or your proxy's basic auth) and HTTPS.
 
+## Opening other sites
+
+Off unless whoever runs the server sets `HAVOC_PROXY=1`. When it's on, the **Any page from the web** box on *Pages to wreck* works like this:
+
+- **The server fetches the page you ask for**, from its own internet connection. The site sees the server's address, not yours, and gets an ordinary browser request with no cookies or sign-in from you.
+- **It never reaches private networks.** Addresses on your home network, the server itself, link-local, carrier-grade NAT, multicast and other reserved ranges are refused. Each name is checked again at the moment of connecting and after every redirect, so a site can't redirect or re-point its name to reach inside your network. Only ports 80 and 443 are allowed, and addresses with user names or passwords are refused.
+- **The copy has no scripts.** The page's scripts, frames, plugins, refresh tags and event handlers are removed, and the copy is served with a content security policy that only lets Havoc's own scripts run.
+- **Only pictures, stylesheets and fonts are passed through** (`/open/asset`), with size and time limits. Anything else is refused.
+- **Nothing is stored or logged.** Pages are fetched when asked for and not cached on the server.
+
+Pages you open this way are shown on Havoc's address. Don't sign in to anything on them; forms are disabled anyway.
+
+## The bookmark
+
+**Havoc this page** runs in your own browser tab on the site you're visiting. It loads Havoc's scripts from your Havoc server and changes nothing on the site. Your browser fetches those scripts, so your Havoc server sees that request.
+
 ## Developer tools in this repository
 
 These don't run on the website, but for completeness: `npm run test:browser` and the capture scripts in `scripts/capture/` drive a local Chromium with Playwright against a local server. `public/plugins/` contains code for a separate app and isn't loaded by the playground.

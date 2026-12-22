@@ -26,6 +26,7 @@ In scope:
 - the static server (`scripts/serve.mjs`), such as path traversal or serving files outside `public/`
 - the container image and the published `compose.yaml` defaults
 - the pages in `public/`, such as script injection through page content or imported images
+- opening other sites (`scripts/open-page.mjs`, when `HAVOC_PROXY=1`): reaching a private or local address, getting a fetched page's script to run, or passing anything but pictures, stylesheets and fonts through `/open/asset`
 - anything that sends data off the user's device without their knowledge
 
 Out of scope:

@@ -8,6 +8,9 @@ services:
     ports:
       # Only this computer can reach it by default. Set HAVOC_BIND=0.0.0.0 in .env to open it to your network.
       - "${HAVOC_BIND:-127.0.0.1}:${HAVOC_PORT:-8797}:8797"
+    environment:
+      # Open any web page inside Havoc (the server fetches it for you). Off unless you set HAVOC_PROXY=1.
+      HAVOC_PROXY: ${HAVOC_PROXY:-0}
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

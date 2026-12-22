@@ -1,7 +1,7 @@
 FROM docker.io/library/node:22-alpine
 WORKDIR /app
 COPY public ./public
-COPY scripts/serve.mjs ./scripts/serve.mjs
+COPY scripts/serve.mjs scripts/open-page.mjs ./scripts/
 ENV HOST=0.0.0.0 PORT=8797 NODE_ENV=production
 USER node
 EXPOSE 8797

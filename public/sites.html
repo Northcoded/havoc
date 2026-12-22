@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Havoc — pages to wreck</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#151716;color:#eae9df;font:16px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,sans-serif}
+  main{max-width:1180px;margin:0 auto;padding:28px 30px 80px}
+  .mast{display:flex;justify-content:space-between;align-items:center;font:600 12px/1 ui-monospace,monospace;letter-spacing:.14em;color:#c6e58b;border-bottom:1px solid #ffffff1a;padding-bottom:14px}
+  .mast a{color:#c6e58b}
+  h1{font:900 clamp(40px,7vw,78px)/.95 Inter,system-ui,sans-serif;letter-spacing:-.04em;margin:36px 0 10px}
+  .lede{color:#a7aba1;font-size:19px;max-width:720px;margin:0 0 34px}
+  h2{font:800 26px/1.1 Inter,system-ui,sans-serif;margin:46px 0 6px}
+  .sub{color:#9a9e95;margin:0 0 18px;max-width:760px}
+  .sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+  .site{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:#1d201e;border:1px solid #ffffff14;color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}
+  .site:hover,.site:focus-visible{transform:translateY(-3px);border-color:#d9ee9d88;outline:none}
+  .thumb{height:120px;border-radius:10px;overflow:hidden;position:relative}
+  .site b{font-size:17px}.site span{color:#9a9e95;font-size:14px}
+  .panel{background:#1b1e1c;border:1px solid #ffffff14;border-radius:18px;padding:22px}
+  form{display:flex;gap:10px;flex-wrap:wrap}
+  input[type=url]{flex:1 1 320px;min-width:0;height:48px;border-radius:12px;border:1px solid #ffffff26;background:#0f1110;color:#eae9df;font:inherit;padding:0 14px}
+  input[type=url]:focus{outline:2px solid #d9ee9d;outline-offset:1px}
+  .go,.bm{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 20px;border-radius:12px;border:0;background:#d9ee9d;color:#1c2416;font:800 15px inherit;cursor:pointer;text-decoration:none}
+  .go:disabled{opacity:.45;cursor:not-allowed}
+  .bm{cursor:grab;border:2px dashed #1c2416}
+  .msg{margin:12px 0 0;color:#a7aba1;font-size:14px}
+  .msg.warn{color:#ffcf8a}
+  .steps{margin:14px 0 0;padding-left:20px;color:#c3c6bc}
+  code{font:13px ui-monospace,monospace;background:#0f1110;padding:2px 6px;border-radius:6px;color:#d9ee9d}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:820px){.row{grid-template-columns:1fr}main{padding:20px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="mast"><span>HAVOC / PAGES TO WRECK</span><a href="/">← Playground</a></div>
+  <h1>Pick a page.<br>Break it.</h1>
+  <p class="lede">Made-up sites that are built to be wrecked, any page from the web, or a button that brings Havoc to the site you're already on. Escape always puts the page back.</p>
+
+  <h2>Demo sites</h2>
+  <p class="sub">Invented sites that live on this server, so they always load. Every headline, card and picture is real HTML that Havoc turns into materials.</p>
+  <div class="sites">
+    <a class="site" href="sites/news.html"><div class="thumb" style="background:#f6f1e6;color:#1d1b17;display:grid;place-items:center;font:900 26px/1 'Times New Roman',serif;border-bottom:4px double #1d1b17">The Daily Rumble</div><b>Newspaper</b><span>Headlines, columns, a weather box and very fragile ads.</span></a>
+    <a class="site" href="sites/shop.html"><div class="thumb" style="background:linear-gradient(120deg,#ffd9b8,#f9a6a6);display:grid;place-items:center;font:900 24px Georgia,serif;color:#211c18">Bricabrac &amp; Co.</div><b>Online shop</b><span>Product cards, prices, a vase and a heavy steel ball.</span></a>
+    <a class="site" href="sites/feed.html"><div class="thumb" style="background:#0f1419;display:grid;place-items:center;font:900 26px system-ui;color:#7cc4ff">chirpline</div><b>Social feed</b><span>Posts, avatars, a poll and a very calm cat.</span></a>
+    <a class="site" href="sites/wiki.html"><div class="thumb" style="background:#fff;color:#202122;display:grid;place-items:center;font:400 26px Georgia,serif">Gravity<br><small style="font-size:12px;color:#54595d">Pedia of Everything</small></div><b>Encyclopedia article</b><span>An infobox, a table and a lot of text to drop.</span></a>
+    <a class="site" href="sites/rad.html"><div class="thumb" style="background:#000033;display:grid;place-items:center;font:900 20px Impact,sans-serif;color:#ff0;text-shadow:2px 2px 0 #f0f">DAVE'S RAD<br>HOMEPAGE</div><b>90s homepage</b><span>Marquees, a guestbook and a visitor counter.</span></a>
+  </div>
+
+  <h2>Any page from the web</h2>
+  <p class="sub">Paste an address and this server fetches the page and opens a copy here, without the site's own scripts, so Havoc can wreck it. Article and blog pages work best; sites built entirely from scripts may look plain.</p>
+  <div class="panel">
+    <form id="open" action="open" method="get">
+      <label for="url" style="position:absolute;left:-9999px">Web address</label>
+      <input id="url" name="url" type="url" required placeholder="https://example.com/some-article" autocomplete="url" inputmode="url">
+      <button class="go" type="submit" id="go">Open in Havoc</button>
+    </form>
+    <p class="msg" id="openMsg">Checking whether this server can open other sites…</p>
+  </div>
+
+  <h2>Havoc on the site you're on</h2>
+  <p class="sub">A bookmark that brings Havoc to whatever page you're reading. It runs only in your own browser tab and changes nothing on the site. Press Escape to put the page back.</p>
+  <div class="row">
+    <div class="panel">
+      <p style="margin-top:0">Drag this button to your bookmarks bar:</p>
+      <a class="bm" id="bookmarklet" href="#">Havoc this page</a>
+      <ol class="steps"><li>Go to any site.</li><li>Click <b>Havoc this page</b> in your bookmarks bar.</li><li>Right-click anywhere for tools. Escape puts it back.</li></ol>
+    </div>
+    <div class="panel">
+      <p style="margin-top:0"><b>Good to know</b></p>
+      <p class="msg" id="bmMsg" style="margin-top:0"></p>
+      <p class="msg">Some sites block outside scripts on purpose (banks, GitHub and other strict sites), so the bookmark does nothing there. Pictures from other sites break apart in grey instead of their own colours, because browsers don't let one site read another's pictures.</p>
+    </div>
+  </div>
+</main>
+<script>
+  // the bookmark loads Havoc from this server, wherever it's hosted
+  (() => {
+    const base = new URL('./', location.href).href;
+    const code = `(()=>{if(window.Havoc){Havoc.start('elements');return}var d=document.documentElement;d.setAttribute('data-havoc-material-lab','');d.setAttribute('data-havoc-rigid','');var s=document.createElement('script');s.src=${JSON.stringify(base + 'havoc.js')};s.onload=function(){Havoc.start('elements')};s.onerror=function(){alert('Havoc could not load on this page. The site may block outside scripts, or Havoc needs an https address.')};(document.body||d).appendChild(s)})()`;
+    const a = document.getElementById('bookmarklet');
+    a.href = 'javascript:' + encodeURIComponent(code);
+    a.addEventListener('click', e => { e.preventDefault(); alert('Drag this button to your bookmarks bar, then click it on another site.'); });
+    const m = document.getElementById('bmMsg');
+    if (location.protocol === 'https:') m.textContent = 'This copy of Havoc is on a secure address, so the bookmark works on most sites.';
+    else { m.textContent = 'This copy of Havoc is on a plain http address, so browsers will only let the bookmark run on other plain http sites. Put Havoc behind https (a reverse proxy or tunnel) to use it everywhere.'; m.classList.add('warn'); }
+  })();
+  // is opening other sites switched on here?
+  (async () => {
+    const msg = document.getElementById('openMsg'), go = document.getElementById('go'), input = document.getElementById('url');
+    let on = false;
+    try { on = (await (await fetch('open/status', { cache: 'no-store' })).json()).enabled; } catch {}
+    if (on) msg.textContent = 'The page is fetched by this server, so the site sees this server\'s address, not yours. Nothing is stored.';
+    else { msg.innerHTML = 'Opening other sites is switched off on this server. Whoever runs it can switch it on by setting <code>HAVOC_PROXY=1</code>.'; msg.classList.add('warn'); go.disabled = true; input.disabled = true; }
+  })();
+</script>
+</body>
+</html>

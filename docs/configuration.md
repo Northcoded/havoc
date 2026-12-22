@@ -11,6 +11,7 @@ Copy [.env.example](../.env.example) to `.env` next to `compose.yaml`. Every val
 | `HAVOC_PORT` | `8797` | Port on the host. |
 | `HAVOC_BIND` | `127.0.0.1` | Host address to bind. `127.0.0.1` means only this machine; `0.0.0.0` means every device that can reach it. |
 | `HAVOC_TAG` | `latest` | Image tag. `latest` follows `main`; `sha-<commit>` pins one build. |
+| `HAVOC_PROXY` | `0` | `1` lets visitors open any web page inside Havoc: the server fetches it and serves a copy without its scripts. See [privacy.md](privacy.md#opening-other-sites). |
 
 After changing `.env`, run `docker compose up -d`.
 
@@ -22,6 +23,7 @@ The server in `scripts/serve.mjs` reads two environment variables. The image set
 | --- | --- | --- | --- |
 | `HOST` | `127.0.0.1` | `0.0.0.0` | Address to listen on inside the process or container. |
 | `PORT` | `8797` | `8797` | Port to listen on. |
+| `HAVOC_PROXY` | off | off | `1` switches on **Open any page** (`/open`). |
 
 The server serves `public/` only, answers GET and HEAD, refuses paths outside `public/`, and sends `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
 

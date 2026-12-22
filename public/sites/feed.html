@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chirpline — a made-up social feed for Havoc</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0f1419;color:#e7e9ea;font:15px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif}
+  .wrap{display:grid;grid-template-columns:240px minmax(0,600px) 300px;gap:24px;justify-content:center;padding:0 16px}
+  .side{position:sticky;top:0;height:100vh;padding:18px 0;display:flex;flex-direction:column;gap:6px}
+  .brand{font:900 26px/1 ui-sans-serif,system-ui;color:#7cc4ff;margin:6px 12px 18px;letter-spacing:-.03em}
+  .side a{color:#e7e9ea;text-decoration:none;font:700 18px inherit;padding:10px 14px;border-radius:999px}.side a:hover{background:#ffffff12}
+  .post-btn{margin-top:12px;background:#7cc4ff;color:#0f1419;border:0;border-radius:999px;padding:14px;font:800 16px inherit}
+  main{border-left:1px solid #2f3336;border-right:1px solid #2f3336;min-height:100vh}
+  .head{position:sticky;top:0;background:#0f1419ee;padding:16px 18px;font:800 20px inherit;border-bottom:1px solid #2f3336}
+  .compose{display:flex;gap:12px;padding:16px 18px;border-bottom:1px solid #2f3336}
+  .compose textarea{flex:1;background:transparent;border:0;color:inherit;font:18px inherit;resize:none;min-height:56px}
+  .av{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;font:800 18px inherit;color:#0f1419}
+  .post{display:flex;gap:12px;padding:14px 18px;border-bottom:1px solid #2f3336}
+  .body{flex:1;min-width:0}
+  .who b{margin-right:6px}.who span{color:#71767b}
+  .body p{margin:4px 0 10px}
+  .media{border-radius:16px;overflow:hidden;border:1px solid #2f3336;margin-bottom:10px}
+  .media img{display:block;width:100%;max-height:340px;object-fit:cover}
+  .acts{display:flex;justify-content:space-between;max-width:420px;color:#71767b;font-size:14px}
+  .acts button{background:none;border:0;color:inherit;font:inherit;display:inline-flex;gap:6px;align-items:center;cursor:pointer;padding:4px}
+  .poll{display:grid;gap:6px;margin-bottom:10px}
+  .poll div{position:relative;border:1px solid #2f3336;border-radius:8px;padding:8px 12px;overflow:hidden}
+  .poll div i{position:absolute;inset:0 auto 0 0;background:#7cc4ff33}
+  .poll div span{position:relative}
+  .right{padding:18px 0;display:flex;flex-direction:column;gap:16px}
+  .panel{background:#16181c;border-radius:16px;padding:14px 16px}
+  .panel h3{margin:0 0 10px;font:800 19px inherit}
+  .trend{padding:8px 0;border-bottom:1px solid #2f3336}.trend:last-child{border:0}.trend small{color:#71767b;display:block}
+  @media (max-width:1100px){.wrap{grid-template-columns:minmax(0,600px)}.side,.right{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="side" aria-label="Main"><div class="brand">chirpline</div><a href="#">Home</a><a href="#">Explore</a><a href="#">Notifications</a><a href="#">Messages</a><a href="#">Profile</a><button class="post-btn" type="button" data-havoc-material="plastic">Chirp</button></nav>
+  <main>
+    <div class="head">Home · a made-up feed for Havoc</div>
+    <div class="compose"><div class="av" style="background:#d9ee9d">Y</div><textarea aria-label="What's happening?">What’s happening? (Nothing yet. Give it a minute.)</textarea></div>
+    <article class="post"><div class="av" style="background:#ffb3a1">M</div><div class="body"><div class="who"><b>Marnie Quill</b><span>@marnie · 2m</span></div><p>Just watched my entire timeline slide off the screen and pool at the bottom. 10/10, very relaxing.</p><div class="acts"><button type="button">💬 12</button><button type="button">🔁 48</button><button type="button">♥ 301</button><button type="button">↗</button></div></div></article>
+    <article class="post"><div class="av" style="background:#9fd4ff">O</div><div class="body"><div class="who"><b>Otto Fennick</b><span>@ottof · 14m</span></div><p>My cat, judging the black hole tool.</p><div class="media" data-havoc-material="paper"><img src="../assets/photos/cat.jpg" alt="A tabby cat lying on a blanket, looking unimpressed"></div><div class="acts"><button type="button">💬 88</button><button type="button">🔁 1.2k</button><button type="button">♥ 9.4k</button><button type="button">↗</button></div></div></article>
+    <article class="post"><div class="av" style="background:#c6a8ff">P</div><div class="body"><div class="who"><b>Pollster Pat</b><span>@polls · 31m</span></div><p>Best way to clear a webpage?</p><div class="poll" data-havoc-material="glass"><div><i style="width:46%"></i><span>Fire · 46%</span></div><div><i style="width:31%"></i><span>Black hole · 31%</span></div><div><i style="width:15%"></i><span>Acid · 15%</span></div><div><i style="width:8%"></i><span>Asking nicely · 8%</span></div></div><div class="acts"><button type="button">💬 204</button><button type="button">🔁 77</button><button type="button">♥ 512</button><button type="button">↗</button></div></div></article>
+    <article class="post"><div class="av" style="background:#ffd86a">B</div><div class="body"><div class="who"><b>Bea Ostrander</b><span>@bea · 1h</span></div><p>Morning coffee before I set the comments on fire ☕</p><div class="media" data-havoc-material="paper"><img src="../assets/photos/coffee.jpg" alt="A cup of coffee with latte art on a wooden table"></div><div class="acts"><button type="button">💬 9</button><button type="button">🔁 14</button><button type="button">♥ 220</button><button type="button">↗</button></div></div></article>
+    <article class="post"><div class="av" style="background:#73f2bd">S</div><div class="body"><div class="who"><b>Space Fan Sid</b><span>@sid · 3h</span></div><p>Every one of these dots is a galaxy. Every one of them can be fractured. Think about that.</p><div class="media" data-havoc-material="paper"><img src="../assets/photos/deep-field.jpg" alt="Thousands of distant galaxies in the Hubble Deep Field"></div><div class="acts"><button type="button">💬 56</button><button type="button">🔁 640</button><button type="button">♥ 4.1k</button><button type="button">↗</button></div></div></article>
+  </main>
+  <aside class="right"><div class="panel" data-havoc-material="glass"><h3>Trending</h3><div class="trend"><small>Physics · Trending</small><b>#LoadBearingHeadlines</b></div><div class="trend"><small>Weather</small><b>Lava showers</b></div><div class="trend"><small>Pets</small><b>Unbothered cats</b></div></div><div class="panel"><h3>Who to follow</h3><p>Gravity · @gravity<br>Friction · @friction</p></div></aside>
+</div>
+<script src="bar.js"></script>
+</body>
+</html>

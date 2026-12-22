@@ -1554,7 +1554,8 @@
       const toolsOf=i=>i===5?[...hud.querySelectorAll('.actions button[data-id]')].filter(b=>['heat','look','sound','pause','reset','close'].includes(b.dataset.id)).concat(hideBar?[barBtn]:[])
         :i===3?[...tray.children].filter(b=>b.tagName==='BUTTON'&&+b.dataset.group===3).concat(hud.querySelector('input.wind')?[windBtn]:[])
         :[...tray.children].filter(b=>b.tagName==='BUTTON'&&+b.dataset.group===i);
-      const meta=src=>{const n=label(src),m=RING_META[n]||RING_META[n.replace(/^Play$/,'Pause')]||['physical','#d9ee9d','motes',''];return {src,name:m[4]||n.replace(/ \(Esc\)$/,''),full:n,icon:I[m[0]]||I.physical,color:m[1],kind:m[2],desc:m[3]};};
+      const groupOf=src=>src.dataset&&src.dataset.group!=null?+src.dataset.group:src.closest&&src.closest('.actions')?5:null;
+      const meta=src=>{const n=label(src),m=RING_META[n]||RING_META[n.replace(/^Play$/,'Pause')]||['physical','#d9ee9d','motes',''];return {src,group:groupOf(src),name:m[4]||n.replace(/ \(Esc\)$/,''),full:n,icon:I[m[0]]||I.physical,color:m[1],kind:m[2],desc:m[3]};};
       const f=n=>n.toFixed(1);
       function close(){if(!radial)return;cancelAnimationFrame(radial.raf);radial.back.remove();radial.el.remove();radial=null;}
       function select(src){close();src.click();}
@@ -1581,13 +1582,13 @@
         const sims={};
         function layout(){
           const list=toolsOf(st.hot).map(meta),m=list.length,mid=ang(st.hot);
-          let step=.335;if(m*step>TAU*.75)step=TAU/m;
+          const step=TAU/m;   // however many tools a group has, they share the whole ring (user: "expand those options to fit the wheel")
           const s0=mid-(m*step)/2;
-          st.tiles=list.map((t,k)=>{const a0=s0+k*step,a1=a0+step,c=(a0+a1)/2,push=st.hover===k?8*K:0,[cx,cy]=pt((T0+T1)/2,c);
+          st.tiles=list.map((t,k)=>{const a0=s0+k*step,a1=a0+step,c=(a0+a1)/2,push=st.hover===k?4*K:0,[cx,cy]=pt((T0+T1)/2,c);
             return {...t,k,a0,a1,c,cx,cy,dx:Math.cos(c)*push,dy:Math.sin(c)*push,d:wedge(T0,T1,a0+3/T0,a1-3/T0)};});
         }
         const icon=(ic,col,sw,at,halo)=>`<g transform="${at}">${halo?`<path d="${ic.s}" fill="none" stroke="#0b0d0c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`:''}${ic.f?`<path d="${ic.f}" fill="${col}" fill-opacity=".28"/>`:''}<path d="${ic.s}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-        const isc=1.3*K/.82*.82;   // icon scale follows the wheel
+        const F=Math.max(1,K/.82), isc=1.25*F;   // text and icons: at least the designed size, bigger on big wheels
         function draw(){
           layout();
           const sel=on();
@@ -1596,8 +1597,8 @@
           for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k;u+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})"><path d="${t.d}" fill="${s?'#1f281d':h?'#1c201d':'#121513'}"/></g>`;}
           NAMES.forEach((n,i)=>{const mid=ang(i),o=i===st.hot,[cx,cy]=pt((R0+R1)/2,mid),p=o?5*K:0,ink=o?'#e4f6b5':'#d8dbd1';
             u+=`<g class="lift" transform="translate(${f(Math.cos(mid)*p)} ${f(Math.sin(mid)*p)})"><path d="${wedge(R0,R1,mid-span/2+4/R0,mid+span/2-4/R0)}" fill="url(#${o?'rgOn':'rg'})" stroke="${o?'#d9ee9d':'#ffffff14'}" stroke-width="${o?2:1}"/>`
-              +icon(I[GICON[i]],ink,2.1,`translate(${f(cx-12*isc)} ${f(cy-22*isc-4*K)}) scale(${f(isc)})`)
-              +`<text x="${f(cx)}" y="${f(cy+22*K)}" text-anchor="middle" font-size="${f(14*K/.82*.86)}" font-weight="700" fill="${ink}">${n}</text></g>`;});
+              +icon(I[GICON[i]],ink,2,`translate(${f(cx-12*isc)} ${f(cy-24*isc)}) scale(${f(isc)})`)
+              +`<text x="${f(cx)}" y="${f(cy+20*F)}" text-anchor="middle" font-size="${f(15*F)}" font-weight="700" fill="${ink}">${n}</text></g>`;});
           u+=`<circle cx="${C}" cy="${C}" r="${f(112*K)}" fill="#141715" stroke="#ffffff1f" stroke-width="1.5"/>`;
           under.innerHTML=u;
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel))||st.tiles[0];
@@ -1605,17 +1606,17 @@
           for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k,ink=s?'#e4f6b5':'#f0f1ea';
             o+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})">${s?`<path d="${t.d}" fill="none" stroke="#d9ee9d" stroke-width="6" stroke-opacity=".35" filter="url(#rglow)"/>`:''}<path d="${t.d}" fill="none" stroke="${s?'#d9ee9d':h?'#ffffff38':'#ffffff14'}" stroke-width="${s?2:1}"/>`
               +`<path d="${arc(T1-7*K,t.a0+14/T1,t.a1-14/T1)}" fill="none" stroke="${t.color}" stroke-width="3" stroke-linecap="round" opacity="${s?1:h?.9:.45}"/>`
-              +icon(t.icon,t.color,2,`translate(${f(t.cx-12*isc)} ${f(t.cy-23*isc-4*K)}) scale(${f(isc)})`,true)
-              +`<text x="${f(t.cx)}" y="${f(t.cy+22*K)}" text-anchor="middle" font-size="${f(12.5*K/.82*.86)}" font-weight="700" fill="${ink}" stroke="#0b0d0c" stroke-width="3.5" stroke-opacity=".7" paint-order="stroke" stroke-linejoin="round">${t.name}</text></g>`;}
+              +icon(t.icon,t.color,2,`translate(${f(t.cx-12*isc)} ${f(t.cy-24*isc)}) scale(${f(isc)})`,true)
+              +`<text x="${f(t.cx)}" y="${f(t.cy+20*F)}" text-anchor="middle" font-size="${f(13.5*F)}" font-weight="700" fill="${ink}" stroke="#0b0d0c" stroke-width="4" stroke-opacity=".85" paint-order="stroke" stroke-linejoin="round">${t.name}</text></g>`;}
           o+='</g>';
           // the hub: what's in hand (or under the pointer), and the size as 16 ticks
           for(let k=0;k<16;k++){const a=-Math.PI/2+k/16*TAU+.12,[x0,y0]=pt(100*K,a),[x1,y1]=pt(106*K,a);o+=`<path d="M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}" stroke="${k<S_brush()?'#d9ee9d':'#ffffff1f'}" stroke-width="4" stroke-linecap="round"/>`;}
-          if(show){const ic=show.icon||I.physical,cy=C-48*K;
-            o+=`<circle cx="${C}" cy="${f(cy)}" r="${f(23*K)}" fill="#0d0f0ecc" stroke="${show.color}" stroke-opacity=".35"/>`+icon(ic,show.color,2,`translate(${f(C-14*K)} ${f(cy-14*K)}) scale(${f(1.17*K)})`)
-              +`<g stroke="#0b0d0c" stroke-opacity=".9" stroke-width="5" paint-order="stroke" stroke-linejoin="round"><text x="${C}" y="${f(C)}" text-anchor="middle" font-size="${f(9.5*K)}" font-weight="700" letter-spacing=".14em" fill="#8f938a">${NAMES[st.hot].toUpperCase()}</text>`
-              +`<text x="${C}" y="${f(C+20*K)}" text-anchor="middle" font-size="${f(22*K)}" font-weight="800" fill="#f3f2ea">${show.name}</text>`
-              +`<text x="${C}" y="${f(C+39*K)}" text-anchor="middle" font-size="${f(12*K)}" font-weight="600" fill="#c3c6bc">${show.desc||''}</text>`
-              +`<text x="${C}" y="${f(C+64*K)}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="${f(11*K)}" font-weight="700" letter-spacing=".08em" fill="#d9ee9d">SIZE ${S_brush()}</text></g>`;}
+          if(show){const ic=show.icon||I.physical,cy=C-50*F;
+            o+=`<circle cx="${C}" cy="${f(cy)}" r="${f(19*F)}" fill="#0d0f0ecc" stroke="${show.color}" stroke-opacity=".4"/>`+icon(ic,show.color,2,`translate(${f(C-12*F)} ${f(cy-12*F)}) scale(${f(F)})`)
+              +`<g stroke="#0b0d0c" stroke-opacity=".9" stroke-width="5" paint-order="stroke" stroke-linejoin="round"><text x="${C}" y="${f(C-14*F)}" text-anchor="middle" font-size="${f(10*F)}" font-weight="700" letter-spacing=".14em" fill="#a3a79d">${NAMES[show.group??st.hot].toUpperCase()}</text>`
+              +`<text x="${C}" y="${f(C+9*F)}" text-anchor="middle" font-size="${f(22*F)}" font-weight="800" fill="#f3f2ea">${show.name}</text>`
+              +`<text x="${C}" y="${f(C+28*F)}" text-anchor="middle" font-size="${f(12.5*F)}" font-weight="600" fill="#d0d3c9">${show.desc||''}</text>`
+              +`<text x="${C}" y="${f(C+50*F)}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="${f(10.5*F)}" font-weight="700" letter-spacing=".08em" fill="#d9ee9d">SIZE ${S_brush()} · SCROLL</text></g>`;}
           over.innerHTML=o; st.enter=false;
           // focusable buttons over every wedge, for keyboards, screen readers and tests
           if(st.btnHot===st.hot)return; st.btnHot=st.hot;   // buttons only change with the group, so hovering never swaps them under the pointer
@@ -1658,11 +1659,15 @@
           if(!radial||radial.el!==el)return;
           ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,SZ,SZ);ctx.imageSmoothingEnabled=false;
           const sel=on(), cell=2*K/.82;
-          for(const t of st.tiles){if(!t.kind)continue;const w=56,h=52,s=world(st.hot+':'+t.k,t.kind,w,h,t.color);
+          for(const t of st.tiles){if(!t.kind)continue;
+            // the world is as wide as the tile's arc, so a big tile (few tools) is filled, not just its middle
+            const arcLen=(t.a1-t.a0)*(T0+T1)/2, w=Math.max(56,Math.min(150,Math.round(arcLen*.8/(cell*1.25)))), h=52, s=world(st.hot+':'+t.k+':'+w,t.kind,w,h,t.color);
             for(let n=0;n<steps;n++)stepSim(s);paintSim(s,s.img);s.can.getContext('2d').putImageData(s.img,0,0);
-            const W=w*cell*1.25,H=h*cell*1.25;soften(s,Math.round(W),Math.round(H));
+            const W=w*cell*1.25,H=h*cell*1.25;soften(s,Math.round(W),Math.round(H),.55);
             const al=st.hover===t.k?1:sel===t.src?.55:.26;
             ctx.save();ctx.translate(t.dx,t.dy);ctx.clip(new Path2D(t.d));
+            // big tiles: turn the world with the tile, so its floor sits on the outer rim all the way round
+            if(arcLen>220){ctx.translate(t.cx,t.cy);ctx.rotate(t.c+Math.PI/2);ctx.translate(-t.cx,-t.cy);}
             ctx.globalCompositeOperation='lighter';ctx.globalAlpha=al*.55;ctx.filter='blur(6px)';ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);
             ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=al;ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);ctx.restore();}
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel));

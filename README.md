@@ -28,6 +28,7 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
 - **Materials.** Paint fire, water, lava, ice, snow, sand, oil, acid, steam, gunpowder, lightning and fireworks. Water soaks into paper, puts fires out and drains through gaps.
 - **Photos fall apart into their own pixels.** Shots leave burnt holes, and the pixels that come loose keep their colour and pile up on the ledge below.
 - **Escape restores everything.** Havoc draws the wreckage over the page and puts every element back when you leave.
+- **Pages to wreck.** Five made-up sites built for wrecking (a newspaper, a shop, a social feed, an encyclopedia article and a 90s homepage), a **Havoc this page** bookmark that brings Havoc to the site you're on, and, if you switch it on, a box that opens any web page inside Havoc.
 - **The lab.** 13 repeatable experiments with pause, frame stepping, slow motion and exportable diagnostics.
 - **Works on a phone.** A compact bottom bar keeps the tool you're holding and a size slider in reach.
 - **Self-hosted in one container.** A tiny read-only Node server, port 8797, nothing stored on the server.
@@ -115,6 +116,7 @@ By default only the computer running Docker can open it. To use it from other de
 | | |
 | --- | --- |
 | **Port** | 8797 (change with `HAVOC_PORT`) |
+| **Open any page** | Off. Set `HAVOC_PROXY=1` to let the server fetch pages for the **Pages to wreck** box. |
 | **Storage** | None. Havoc keeps nothing on the server, so there's nothing to mount or back up. |
 | **Update** | `docker compose pull && docker compose up -d` |
 | **Backup** | Nothing to back up. A few display preferences live in each visitor's browser. |
@@ -141,6 +143,7 @@ npm start        # http://127.0.0.1:8797
 
 - **Your page stays in your browser.** Havoc reads the page you're looking at, draws it into a canvas and simulates it locally. The site makes no network requests of its own: no analytics, no telemetry, no fonts or scripts from other servers.
 - **Nothing is stored on the server.** The server only hands out the static files. It has no accounts, no database and no uploads, and it rejects anything but GET and HEAD.
+- **Opening other sites is off by default.** If you set `HAVOC_PROXY=1`, the server fetches the pages visitors ask for and serves a copy without the site's scripts. It refuses every private and local network address (checked again on each connection and redirect), only passes pictures, stylesheets and fonts, and stores nothing. The site sees your server's address. Details in [docs/privacy.md](docs/privacy.md#opening-other-sites).
 - **A little is stored in your browser**, all of it display settings or your own saved lab scenes. The exact keys are listed in [docs/privacy.md](docs/privacy.md).
 - **Screen and camera are opt-in and only in the Otherworld prototype.** Your browser asks first, frames are processed in the tab, and nothing is recorded or uploaded.
 - **Secure defaults.** The container runs as a non-root user with a read-only filesystem, no Linux capabilities and no privilege escalation, and binds to localhost unless you change it. Responses send `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.

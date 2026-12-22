@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Daily Rumble — a made-up newspaper for Havoc</title>
+<style>
+  :root{--ink:#1d1b17;--paper:#f6f1e6;--rule:#1d1b17;--muted:#6b645a;--red:#b3261e}
+  *{box-sizing:border-box}
+  body{margin:0;background:#e7e0d1;color:var(--ink);font:17px/1.55 Georgia,'Times New Roman',serif}
+  .page{max-width:1180px;margin:0 auto;background:var(--paper);padding:22px 36px 60px;box-shadow:0 0 0 1px #0000000f}
+  .top{display:flex;justify-content:space-between;font:12px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--rule);padding-bottom:10px}
+  .mast{text-align:center;padding:18px 0 10px;border-bottom:4px double var(--rule)}
+  .mast h1{margin:0;font:900 clamp(44px,8vw,96px)/.95 'Times New Roman',Georgia,serif;letter-spacing:-.02em}
+  .mast p{margin:8px 0 0;font-style:italic;color:var(--muted)}
+  nav{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;font:600 13px ui-sans-serif,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;padding:10px 0;border-bottom:1px solid var(--rule)}
+  nav a{color:inherit;text-decoration:none}
+  .grid{display:grid;grid-template-columns:2fr 1fr;gap:34px;margin-top:26px}
+  .lead h2{font:800 46px/1.02 Georgia,serif;margin:0 0 12px}
+  .kicker{font:700 12px ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--red)}
+  .dek{font-size:20px;color:#3d3830;margin:0 0 16px}
+  figure{margin:0 0 14px}figure img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover}
+  figcaption{font:12px/1.4 ui-sans-serif,system-ui,sans-serif;color:var(--muted);margin-top:6px}
+  .cols{column-count:2;column-gap:28px}.cols p:first-child::first-letter{float:left;font:900 64px/.8 Georgia,serif;padding:6px 8px 0 0}
+  aside .box{border-top:3px solid var(--rule);padding-top:10px;margin-bottom:26px}
+  aside h3{font:800 22px/1.15 Georgia,serif;margin:6px 0 8px}
+  .weather{display:flex;align-items:center;gap:14px;background:#efe7d6;padding:14px;border:1px solid #d6ccb6}
+  .sun{width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffd86a,#f0a72c);box-shadow:0 0 0 6px #f7d27a55}
+  .weather b{font:800 34px Georgia,serif}
+  .ad{background:#1d1b17;color:#f6f1e6;padding:22px;text-align:center;border-radius:4px}
+  .ad strong{display:block;font:900 30px/1 'Times New Roman',serif;margin-bottom:8px}
+  .ad button{margin-top:12px;background:var(--red);color:#fff;border:0;padding:10px 18px;font:700 14px ui-sans-serif,system-ui;border-radius:3px}
+  .row{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:30px;border-top:1px solid var(--rule);padding-top:20px}
+  .row h4{font:800 21px/1.15 Georgia,serif;margin:6px 0}
+  .row img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;margin-bottom:8px}
+  .ticker{margin-top:30px;background:var(--red);color:#fff;font:700 14px ui-sans-serif,system-ui;padding:10px 14px;letter-spacing:.04em}
+  @media (max-width:760px){.page{padding:16px}.grid,.row{grid-template-columns:1fr}.cols{column-count:1}.lead h2{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top"><span>Vol. CXII · No. 404</span><span>Tuesday edition</span><span>Price: one click</span></div>
+  <header class="mast"><h1>The Daily Rumble</h1><p>“All the news that’s fit to break.” A made-up paper, printed for Havoc.</p></header>
+  <nav aria-label="Sections"><a href="#">World</a><a href="#">Local</a><a href="#">Physics</a><a href="#">Opinion</a><a href="#">Weather</a><a href="#">Puzzles</a></nav>
+  <div class="grid">
+    <article class="lead">
+      <div class="kicker">Breaking</div>
+      <h2 data-havoc-material="paper">Local Webpage Found To Be Load-Bearing</h2>
+      <p class="dek">Engineers warn that removing a single headline could bring the entire front page down.</p>
+      <figure data-havoc-material="paper"><img src="../assets/photos/rocket.jpg" alt="A rocket lifting off in a column of smoke"><figcaption>A launch, provided for scale. Photo: SpaceX, public domain.</figcaption></figure>
+      <div class="cols">
+        <p>In a development that surprised almost nobody who has ever pressed the wrong button, inspectors confirmed on Tuesday that the town’s favourite webpage is held up entirely by its own headlines.</p>
+        <p>“You take out one word and the paragraph underneath just sags,” said a structural reader who asked not to be named. “We saw a caption bend. Captions are not supposed to bend.”</p>
+        <p>The council has asked visitors not to shoot the masthead, set fire to the weather, or flood the opinion section, though officials admitted the request was largely ceremonial.</p>
+        <p>Pressing Escape, residents were reminded, still puts everything back exactly as it was.</p>
+      </div>
+    </article>
+    <aside>
+      <div class="box"><div class="kicker">Weather</div><div class="weather" data-havoc-material="glass"><div class="sun" aria-hidden="true"></div><div><b>21°</b><br>Clear, with a chance of lava</div></div></div>
+      <div class="box"><div class="kicker">Opinion</div><h3>Why I Always Pour Water On The Comments</h3><p>It starts as a trickle. By the time it reaches the replies, everyone has calmed down considerably.</p></div>
+      <div class="box"><div class="kicker">Science</div><h3>Snow Reported Settling On Tops Of Letters</h3><p>Meteorologists say capital letters hold more snow than lower case, “particularly the T.”</p></div>
+      <div class="ad" data-havoc-material="plastic"><strong>THIS SPACE<br>INTENTIONALLY<br>FRAGILE</strong>Advertise here. Or don’t.<br><button type="button">Click carefully</button></div>
+    </aside>
+  </div>
+  <section class="row" aria-label="More stories">
+    <div><img src="../assets/photos/cat.jpg" alt="A tabby cat lying on a blanket" data-havoc-material="paper"><div class="kicker">Pets</div><h4>Cat Unimpressed By Black Hole</h4><p>Witnesses say the cat watched the entire page get swallowed and then went back to sleep.</p></div>
+    <div><img src="../assets/photos/coffee.jpg" alt="A cup of coffee on a wooden table" data-havoc-material="paper"><div class="kicker">Food</div><h4>Café Introduces Fireproof Latte</h4><p>The new drink resists open flame for up to six seconds, the café says, “which is longer than the menu.”</p></div>
+    <div><img src="../assets/photos/deep-field.jpg" alt="Thousands of distant galaxies" data-havoc-material="paper"><div class="kicker">Space</div><h4>Astronomers Find Galaxy Shaped Exactly Like A Shot Hole</h4><p>“We were surprised,” said one, “mostly that it was still smouldering.”</p></div>
+  </section>
+  <div class="ticker" role="marquee">MARKETS: Sand up 4% · Ice melting · Gunpowder volatile · Holly growing steadily · Stone unchanged</div>
+</div>
+<script src="bar.js"></script>
+</body>
+</html>
