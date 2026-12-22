@@ -1121,7 +1121,7 @@
     canvas.sim.aim{cursor:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g fill='none' stroke='%23000' stroke-opacity='.55' stroke-width='3.5'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><g fill='none' stroke='%23ff2b2b' stroke-width='1.6'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><circle cx='20' cy='20' r='1.8' fill='%23ff2b2b'/></svg>") 20 20,crosshair}
     .reticle{position:fixed;width:52px;height:52px;margin:-26px 0 0 -26px;pointer-events:none;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g fill='none' stroke='%23000' stroke-opacity='.55' stroke-width='3.5'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><g fill='none' stroke='%23ff2b2b' stroke-width='1.6'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><circle cx='20' cy='20' r='1.8' fill='%23ff2b2b'/></svg>") center/contain no-repeat;animation:reticle .45s ease-out forwards;filter:drop-shadow(0 0 4px rgba(255,40,40,.7))}
     @keyframes reticle{from{transform:scale(1.5);opacity:0}25%{transform:scale(1);opacity:1}to{transform:scale(.85);opacity:0}}
-    .hud{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:max-content;display:flex;align-items:center;gap:3px;padding:7px;border-radius:20px;max-width:calc(100vw - 20px);flex-wrap:wrap;justify-content:center;
+    .hud{position:fixed;user-select:none;-webkit-user-select:none;left:50%;bottom:22px;transform:translateX(-50%);width:max-content;display:flex;align-items:center;gap:3px;padding:7px;border-radius:20px;max-width:calc(100vw - 20px);flex-wrap:wrap;justify-content:center;
          background:linear-gradient(180deg,rgba(28,28,36,.82),rgba(12,12,18,.9));backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
          border:1px solid rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);
          font:500 12px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#e9e7f2;pointer-events:auto;animation:rise .5s cubic-bezier(.2,1.2,.3,1)}
@@ -1240,7 +1240,100 @@
       else if (id === 'close') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); return; }
       syncHud();
     }
-    let closeLab,profiles;
+    let closeLab,profiles,radial=null;
+    // Right-click ring (2026-12-21, user: "what if right click opened a radial ... so it's a clean screen", then
+    // "disappear"): on a computer the playground hides its toolbar and every tool lives in a ring that opens where you
+    // aim. Groups sit on the inner ring; the group under the pointer fans its tools out around it. The wheel sets the
+    // size. Phones keep their bar, because pressing and holding already pours. The lab keeps its bar as well.
+    const RADIAL_CSS=`
+    .rad-back{position:fixed;inset:0;pointer-events:auto;z-index:20}
+    .rad{position:fixed;width:0;height:0;z-index:21;font:600 12px/1.1 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#eae9df}
+    .rad button{position:absolute;transform:translate(-50%,-50%) scale(.6);opacity:0;transition:transform .14s ease-out,opacity .12s ease-out,background .1s;pointer-events:auto;cursor:pointer;border:1px solid #ffffff1f;background:#1b1e1ccc;color:inherit;box-shadow:0 6px 18px #0007;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+    .rad.in button{transform:translate(-50%,-50%) scale(1);opacity:1}
+    .rad .g{height:34px;padding:0 13px;border-radius:17px;white-space:nowrap;font-weight:650}
+    .rad .t{width:56px;height:56px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;font:600 9.5px/1.05 inherit}
+    .rad .t svg{width:20px;height:20px;fill:none;stroke:var(--c,#eae9df);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .rad .t span{max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rad .t.word{font-size:10.5px}
+    .rad button:hover,.rad button:focus-visible,.rad button.hot{background:#2e3a2ee6;outline:none;border-color:#d9ee9d66}
+    .rad button.on{background:#394639;color:#d6efb0;border-color:#d9ee9d}
+    .rad .mid{position:absolute;left:0;top:0;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#151716e6;border:1px solid #ffffff1f;pointer-events:none;gap:3px;padding:6px;box-sizing:border-box}
+    .rad .mid b{font-size:12px;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d9ee9d}
+    .rad .mid small{font:500 10px/1.1 inherit;color:#9a9e95}
+    .rad-hint{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);padding:9px 15px;border-radius:18px;background:#151716e6;border:1px solid #ffffff1f;color:#eae9df;font:600 13px ui-sans-serif,system-ui,sans-serif;pointer-events:none;transition:opacity .6s;box-shadow:0 6px 18px #0007}
+    .rad-hint kbd{font:inherit;color:#d9ee9d}
+    .hud.gone{display:none}`;
+    function setupRadial(tray,groups){
+      const st=document.createElement('style');st.textContent=RADIAL_CSS;root.append(st);
+      const hideBar=!document.querySelector('#experiment');   // the lab is an instrument panel: its bar stays
+      if(hideBar){
+        hud.classList.add('gone');
+        const hint=document.createElement('div');hint.className='rad-hint';hint.setAttribute('data-havoc-ignore','');
+        hint.innerHTML='<kbd>Right-click</kbd> for tools · <kbd>Esc</kbd> puts the page back';root.append(hint);
+        setTimeout(()=>{hint.style.opacity='0';setTimeout(()=>hint.remove(),700);},4200);
+      }
+      const names=['Physical','Destruction','Materials','Environment','Forces','Controls'];
+      const R1=96,R2=176,STEP=64;
+      // a way back to the full bar, for Settings and the Engine lab
+      const barBtn=document.createElement('button');barBtn.setAttribute('aria-label','Toolbar');barBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+      barBtn.onclick=()=>hud.classList.remove('gone','tucked');
+      const toolsOf=i=>i===5?[...hud.querySelectorAll('.actions button[data-id]')].filter(b=>['pause','sound','heat','look','reset','close'].includes(b.dataset.id)).concat(hideBar?[barBtn]:[]):[...tray.children].filter(b=>b.tagName==='BUTTON'&&+b.dataset.group===i);
+      const label=b=>(b.getAttribute('aria-label')||b.textContent||'').trim();
+      const current=()=>{const on=hud.querySelector('.tooltray .on');return on?label(on):'';};
+      function close(){if(!radial)return;radial.back.remove();radial.el.remove();radial=null;}
+      function select(b){close();b.click();}
+      function open(x,y){
+        close();
+        const m=R2+36;x=Math.min(Math.max(x,m),innerWidth-m);y=Math.min(Math.max(y,m),innerHeight-m);
+        const back=document.createElement('div');back.className='rad-back';
+        const el=document.createElement('div');el.className='rad';el.setAttribute('role','menu');el.setAttribute('aria-label','Havoc tools');el.style.left=x+'px';el.style.top=y+'px';
+        const mid=document.createElement('div');mid.className='mid';el.append(mid);
+        const paint=()=>{mid.innerHTML='<b></b><small></small>';mid.firstChild.textContent=current()||'No tool';mid.lastChild.textContent='Size '+S.brush+' · scroll';};
+        paint();
+        let fan=[],hot=-1;
+        const place=(b,a,r)=>{b.style.left=(Math.cos(a)*r).toFixed(1)+'px';b.style.top=(Math.sin(a)*r).toFixed(1)+'px';};
+        const angle=i=>-Math.PI/2+i*Math.PI*2/names.length;
+        function show(i){
+          if(hot===i)return;hot=i;
+          for(const n of fan)n.remove();fan=[];
+          el.querySelectorAll('.g').forEach((g,k)=>g.classList.toggle('hot',k===i));
+          const list=toolsOf(i),n=list.length;if(!n)return;
+          let step=STEP/R2;if(n*step>Math.PI*2)step=Math.PI*2/n;
+          const a0=angle(i)-(n-1)*step/2;
+          list.forEach((src,k)=>{
+            const b=document.createElement('button');b.className='t';b.setAttribute('role','menuitem');
+            const name=label(src),svg=src.querySelector('svg');
+            if(svg){b.append(svg.cloneNode(true));b.style.setProperty('--c',src.style.getPropertyValue('--c')||'#eae9df');}else b.classList.add('word');
+            const sp=document.createElement('span');sp.textContent=src.dataset.id==='pause'?(S.paused?'Play':'Pause'):name.replace(/ \(Esc\)/,'');b.append(sp);
+            b.title=name;b.setAttribute('aria-label',name);
+            if(src.classList.contains('on'))b.classList.add('on');
+            place(b,a0+k*step,R2);
+            b.onclick=e=>{e.stopPropagation();select(src);};
+            b.onpointerup=e=>{if(e.button===2){e.stopPropagation();select(src);}};
+            el.append(b);fan.push(b);
+          });
+          requestAnimationFrame(()=>el.classList.add('in'));
+        }
+        names.forEach((name,i)=>{
+          const g=document.createElement('button');g.className='g';g.textContent=name;g.setAttribute('aria-haspopup','menu');
+          place(g,angle(i),R1);
+          g.onpointerenter=()=>show(i);g.onfocus=()=>show(i);g.onclick=e=>{e.stopPropagation();show(i);fan[0]?.focus();};
+          el.append(g);
+        });
+        // start on the group that holds the tool in hand
+        const on=hud.querySelector('.tooltray .on');show(on?+on.dataset.group:0);
+        back.addEventListener('pointerdown',e=>{if(e.button!==2)close();});
+        back.addEventListener('contextmenu',e=>{e.preventDefault();open(e.clientX,e.clientY);});
+        el.addEventListener('contextmenu',e=>e.preventDefault());
+        const wheel=e=>{e.preventDefault();S.brush=Math.min(16,Math.max(1,S.brush+(e.deltaY<0?1:-1)));const big=hud.querySelector('.size input');if(big)big.value=S.brush;paint();};
+        back.addEventListener('wheel',wheel,{passive:false});el.addEventListener('wheel',wheel,{passive:false});
+        root.append(back,el);
+        radial={el,back,close,paint};
+        requestAnimationFrame(()=>el.classList.add('in'));
+      }
+      cv.addEventListener('contextmenu',e=>{e.preventDefault();open(e.clientX,e.clientY);});
+      api.openRadial=(x=innerWidth/2,y=innerHeight/2)=>open(x,y);
+    }
     function organizeTools(){
       hud.classList.add('unified');
       hud.setAttribute('aria-label','Havoc');
@@ -1313,6 +1406,7 @@
       }
       S.worldTool=['shoot',1];
       selectGroup(0);
+      if(!PHONE)setupRadial(tools,groups);
       if(api.settingsPanel)settings.append(api.settingsPanel);
       api.mountSettings=el=>{
         api.settingsPanel=el;
@@ -1388,6 +1482,8 @@
       if(closeLab && e.composedPath().some(n=>n.dataset?.enginePanel!==undefined)){if(e.key==='Escape'){e.preventDefault();closeLab();}return;}
       if (!api.active || e.metaKey || e.ctrlKey || e.altKey) return;
       e.stopPropagation();   // the app underneath shouldn't react while the page is matter
+      if (radial && e.key === 'Escape') { e.preventDefault(); radial.close(); return; }
+      if (api.openRadial && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) { e.preventDefault(); api.openRadial(mouse.x || innerWidth / 2, mouse.y || innerHeight / 2); return; }
       if (e.key === 'Escape' || (e.key === 'H' && e.shiftKey)) { e.preventDefault(); stop(); return; }
       const t = TOOLS.find(t => t.key && t.key === e.key);
       if (t) { S.worldTool=null; S.tool = t.id; e.preventDefault(); syncHud(); return; }
@@ -1454,7 +1550,7 @@
       addEventListener('pointermove', onMouse, { passive: true });
       addEventListener('resize', onResize);
       if (!AMBIENT) {
-        cv.addEventListener('pointerdown', e => { down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
+        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
         cv.addEventListener('pointermove', e => { if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
           if (down && S.worldTool?.[0]==='cut') { const [x, y] = toGrid(e); if (Math.abs(x - px) + Math.abs(y - py) >= 1) { q(['slice', px, py, x, y]); px = x; py = y; } return; }
           if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
@@ -1471,6 +1567,7 @@
     function stop() {
       if (!api.active) return;
       closeLab?.();
+      radial = null; api.openRadial = null;
       api.active = false; run++; cancelAnimationFrame(raf); down = false; ready = false;
       if (!AMBIENT) document.documentElement.classList.remove('havoc-open');
       if (unTilt) { const u = unTilt; unTilt = null; u(); }

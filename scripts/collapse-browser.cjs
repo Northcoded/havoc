@@ -1,6 +1,8 @@
 // With npm start running, set CHROMIUM_PATH if using system Chromium.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+// On a computer the playground hides its toolbar; bring it back the way a person would, through the tool ring.
+const showBar=async p=>{await p.waitForFunction(()=>document.querySelector('#elements-host')?.shadowRoot?.querySelector('.hud'));await p.mouse.click(700,500,{button:'right'});await p.locator('.rad .g',{hasText:'Controls'}).hover();await p.locator('.rad .t[aria-label=Toolbar]').click();};
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
@@ -55,6 +57,7 @@ const assert=require('node:assert/strict');
     assert.equal(await p.locator('#stage>*:visible').count(),4);
     await p.goto('http://127.0.0.1:8797/');
     await p.click('#launch');
+    await showBar(p);
     await p.click('[data-world="dent"]');
     const card=await p.locator('.gallery article').nth(2).boundingBox();
     await p.mouse.click(card.x+card.width*.6,card.y+14);

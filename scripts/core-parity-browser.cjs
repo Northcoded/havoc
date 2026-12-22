@@ -1,5 +1,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+// On a computer the playground hides its toolbar; bring it back the way a person would, through the tool ring.
+const showBar=async p=>{await p.waitForFunction(()=>document.querySelector('#elements-host')?.shadowRoot?.querySelector('.hud'));await p.mouse.click(700,500,{button:'right'});await p.locator('.rad .g',{hasText:'Controls'}).hover();await p.locator('.rad .t[aria-label=Toolbar]').click();};
 
 // This exact fixture executes in Node, a Chromium page and a module worker.
 async function trace(url) {
@@ -50,6 +52,7 @@ async function trace(url) {
       assert.deepEqual(item.events,expected.events);
     }
     await page.click('#launch');
+    await showBar(page);
     await page.locator('#elements-host summary').click();
     await page.getByRole('button',{name:'Engine lab',exact:true}).click();
     const lab=page.locator('[data-engine-panel]');

@@ -2,6 +2,8 @@
 // Run through npm run test:browser.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+// On a computer the tools live in the ring that right-click opens.
+const pick=async(p,group,name)=>{await p.waitForFunction(()=>document.querySelector('#elements-host')?.shadowRoot?.querySelector('.hud'));await p.mouse.click(700,500,{button:'right'});await p.locator('.rad .g',{hasText:group}).hover();await p.locator(`.rad .t[aria-label="${name}"]`).click();assert.equal(await p.locator('.rad').count(),0,'the ring closes after a pick');};
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
@@ -82,8 +84,7 @@ const assert=require('node:assert/strict');
     // Fire on a photo of the playground: it spreads by itself, and Restore brings the page back.
     await page.goto('http://127.0.0.1:8797/');
     await page.click('#launch');
-    await page.getByText('Materials',{exact:true}).click();
-    await page.click('.tooltray [data-id=t4]');
+    await pick(page,'Materials','Fire');
     const photo=await page.locator('.photo img').first().boundingBox();
     await page.mouse.move(photo.x+photo.width*.35,photo.y+90);
     await page.mouse.down();
@@ -105,7 +106,7 @@ const assert=require('node:assert/strict');
       await page.waitForTimeout(500);
     }
     const whole=await until('page stands',s=>s.counts[14]>1000);
-    await page.click('[data-world=shoot]');
+    await pick(page,'Physical','Shoot');
     await page.mouse.click(photo.x+photo.width*.4,photo.y+90);
     const torn=await until('photo tears',s=>s.counts[14]<whole.counts[14]-60);
     assert.ok(torn.counts[14]>whole.counts[14]*.7,'one shot leaves most of the page standing');

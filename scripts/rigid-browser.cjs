@@ -1,6 +1,8 @@
 // Run against npm start with Playwright available and CHROMIUM_PATH set if needed.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+// On a computer the playground hides its toolbar; bring it back the way a person would, through the tool ring.
+const showBar=async p=>{await p.waitForFunction(()=>document.querySelector('#elements-host')?.shadowRoot?.querySelector('.hud'));await p.mouse.click(700,500,{button:'right'});await p.locator('.rad .g',{hasText:'Controls'}).hover();await p.locator('.rad .t[aria-label=Toolbar]').click();};
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try {
@@ -10,6 +12,21 @@ const assert=require('node:assert/strict');
     await page.goto('http://127.0.0.1:8797/');
     const h=await page.locator('h1').boundingBox();
     await page.click('#launch');
+    // the playground starts with a clean screen: no toolbar, a ring on right-click
+    await page.waitForFunction(()=>document.querySelector('#elements-host')?.shadowRoot?.querySelector('.hud.gone'));
+    await page.mouse.click(700,500,{button:'right'});
+    assert.equal(await page.locator('.rad .g').count(),6,'six groups on the ring');
+    await page.locator('.rad .g',{hasText:'Destruction'}).hover();
+    assert.ok(await page.locator('.rad .t[aria-label=Blast]').isVisible(),'the group fans out its tools');
+    await page.mouse.wheel(0,-100);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.rad').count(),0,'Escape closes the ring');
+    assert.equal(await page.evaluate(()=>__elements.active),true,'and leaves the world running');
+    await page.keyboard.press('Shift+F10');
+    assert.equal(await page.locator('.rad').count(),1,'Shift+F10 opens it from the keyboard');
+    await page.keyboard.press('Escape');
+    await showBar(page);
+    assert.equal(await page.locator('.hud.gone').count(),0,'Controls, Toolbar brings the bar back');
     const tool=async name=>{
       await page.click('[data-world="'+name+'"]');
       assert.equal(await page.locator('[data-world][aria-pressed=true]').count(),1);

@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes to Havoc. Havoc has **no versioned releases or tags yet**; everything below is on `main` and in the `ghcr.io/northcoded/havoc:latest` image. This log is built from the git history, which in this repository starts on 15 December 2026. `package.json` says 0.1.0, but no release has been made under that number.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Launch preparation (21 December 2026)
+
+- **Tool ring:** on a computer the playground hides its toolbar. Right-click (or the menu key, or Shift+F10) opens a ring of tool groups around the pointer, with the group's tools fanned out around it, and the scroll wheel sets the size. Escape closes the ring first. **Controls → Toolbar** brings the full bar back. Phones and the lab keep their bars, and the right mouse button no longer fires the tool in hand.
+
+- New README with banner, demo recording, screenshots, Docker Compose quick start and a privacy section.
+- `compose.yaml` and `.env.example` with secure defaults: localhost-only by default, read-only, no capabilities, no privilege escalation.
+- Container health check.
+- The static server sends correct types for images, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, and refuses methods other than GET and HEAD.
+- Toolbar labels can no longer be selected as text while you drag across the page.
+- Docs: installation (including Synology), configuration, troubleshooting, privacy, security policy, contributing guide, issue and PR templates.
+- Scripts that regenerate the artwork, screenshots and demo (`scripts/branding/`, `scripts/capture/`).
+
+### Headless core and new experiments (19 to 21 December 2026)
+
+- **Havoc core v0.1 (experimental):** a fixed Elements tick extracted from the playground, seeded headless worlds for Node, browsers and module workers, checkpoints, shared materials and TypeScript declarations (`006330f`, `b6199c8`).
+- **Engine lab** in *Settings*: live metrics, material checks, checkpoints and benchmarks (`b6199c8`, `063efae`).
+- **Living DOM:** physics for the Signal control card and a new Internet Playground page (`a14d88d`, #2).
+- **Prototypes:** Reality Lab, an image destruction experiment and a geometry editing lab (`44b5741`, `c53f19e`, `b13836f`, `aef7816`, `e2dc370`), and Otherworld, a desktop colony with optional screen capture and webcam (`6592c25`, `05e1c93`, `1556626`, `7da5d4a`).
+- Falling letters collide along their ink and carry motion through fractures (`b9cbaff`).
+- Water: slower uptake, damp marks stay local, pours stay connected, water drains through nearby gaps (`90ecdf1`, `415b38e`, `5b5f631`).
+- Fire and light: varied firelight and water depth, ember heat transfer, material damage affects collapse, scorched photos break free sooner (`8376999`, `5b5f631`).
+- Published under the Northcoded owner; the image moved to `ghcr.io/northcoded/havoc` (`735bd4a`).
+
+### Playground polish (17 to 18 December 2026)
+
+- Pictures and cards burn from a creeping, glowing edge (`ce65e73`).
+- Ragged tearing and cracking; water soaks out buried fire (`bba1314`).
+- Phone layout, a red reticle for Shoot, burnt shot holes sized by the slider, and pictures that fall apart into their own pixels (`c13bcab`).
+- Toolbar on the left on desktop, and a tuck-away tab (`e680c4a`, `0eded6e`, `c1530c0`).
+- Calmer, smoother water with ripples, reflections in still pools, see-through depth, glinting films, streaking streams and beading drops (`e680c4a`, `0eded6e`, `4b1c077`, `a1ec3f9`).
+- Loose pixels keep their colour and pile on the ledge below (`883f572`).
+- Local fracture, smooth laser heat, and a drag-to-cut knife (`60fa191`).
+- Steam drawn as soft puffs (`f0c150e`).
+- Decks and beams sag before they crack (`732c798`).
+- Real-time stepping; paper wicks water and soaked edges go out (`82ed2f6`).
+- Four public-domain photos on the playground to wreck; damp paper looks damp (`3b73122`).
+- Image workflow moved to current Docker actions (`e8e8995`).
+
+### The lab (15 to 17 December 2026)
+
+- The lab runs on the shared solver, with level pools, a breaking point for bridges, heavy loads that settle, and browser checks measured from the stage (`9c82642`, `95d96a5`, `9e713cd`, `464c6f1`, `ebfde36`).
+- Loaded timber collapse, contact fracture, deformation, water displacement and grouped tools (`ed4f870`).
+- Snow experiment, containment walls and floor (`f206eeb`, `ed31893`, `d22ad97`).
+- Playback controls, frame stepping, adjustable speed and downloadable diagnostics (`62347f1`, `ad7ab97`).
+- Five momentum and collision fixtures; intact objects can be released (`34767c1`, `355edf5`, `8b8c1b3`, `d55d7e8`).
+- Shared world effects (blast, gravity, heat) with a 60% intensity slider, shockwave rings and optical distortion (`1d3b234`, `06d6100`, `4a49644`, `4cf6352`, `ec6303f`, `e61e480`).
+- Unified click tools on the toolbar, including a material-aware cut (`6bd53dd`, `0e7becc`, `2405324`, `f3f0a98`).
+- Letters captured as individual glyph bodies that stay physical, burn and take tool hits (`74fb4a0`, `35e531d`).
+
+### Material simulation (15 December 2026)
+
+- Thermal conduction and glass stress, wood grain fracture, wetting and extinguishing, ice equilibrium and impact transfer (`9ef2be2`).
+- Water column pressure, corrosion, thermal cracks and fluid drag (`f8c4fc0`; the nonlocal water transfer was reverted in `501eb99`).
+- Settled fragments: diagonal connectivity, support chains, body lineage and momentum transfer to light debris (`e91d9b3`, `cfa97b8`, `808f387`, `2d0ad63`).
+- Rendering fixes for stale fragment pixels, texture misregistration and flicker (`fbba242`, `7d09131`, `f59d2e4`, `5d6c67d`).
+- Central material properties and simulation clock telemetry (`c25e1bc`).

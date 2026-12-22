@@ -1,1 +1,32 @@
-import http from 'node:http';import {readFile} from 'node:fs/promises';import {resolve,extname,sep} from 'node:path';const root=resolve('public');const port=Number(process.env.PORT||8797);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid PORT');http.createServer(async(req,res)=>{try{const p=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname==='/'?'/index.html':new URL(req.url,'http://localhost').pathname));if(!p.startsWith(root+sep))throw Error();const data=await readFile(p);res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[extname(p)]||'application/octet-stream');res.end(data);}catch{res.writeHead(404);res.end('Not found');}}).listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Havoc playground http://127.0.0.1:'+port));
+// A tiny static server for the playground. No dependencies, read-only, serves public/ only.
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve, extname, sep} from 'node:path';
+
+const root = resolve('public');
+const port = Number(process.env.PORT || 8797);
+const host = process.env.HOST || '127.0.0.1';
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PORT');
+
+const types = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon',
+};
+
+http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, {Allow: 'GET, HEAD'}); res.end(); return; }
+  try {
+    const path = new URL(req.url, 'http://localhost').pathname;
+    const file = resolve(root, '.' + decodeURIComponent(path === '/' ? '/index.html' : path));
+    if (!file.startsWith(root + sep)) throw Error('outside public/');
+    const data = await readFile(file);
+    res.setHeader('Content-Type', types[extname(file).toLowerCase()] || 'application/octet-stream');
+    res.end(req.method === 'HEAD' ? undefined : data);
+  } catch {
+    res.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'});
+    res.end('Not found');
+  }
+}).listen(port, host, () => console.log(`Havoc playground http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`));

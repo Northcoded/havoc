@@ -1,85 +1,196 @@
-# Havoc
+<p align="center">
+  <img src="docs/assets/branding/banner.svg" alt="Havoc: a physical webpage laboratory. Make a mess. Letters fall, glass breaks, water pools. Press Escape and the page comes back." width="100%">
+</p>
 
-A web page you can wreck. Havoc turns a real page into a physical world: letters tumble, cards bend and break, glass shatters, water pools, fire spreads. Press Escape and the page is back exactly as it was.
+<p align="center">
+  <a href="https://github.com/Northcoded/havoc/actions/workflows/image.yml"><img alt="Build" src="https://github.com/Northcoded/havoc/actions/workflows/image.yml/badge.svg"></a>
+  <img alt="Container image: ghcr.io/northcoded/havoc" src="https://img.shields.io/badge/container-ghcr.io%2Fnorthcoded%2Fhavoc-2b3137?logo=docker&logoColor=white">
+  <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-73F2BD">
+</p>
 
-Two simulations share one world:
+**Havoc turns a webpage into a physical world.** Shoot the headline and the letters fall. Set a photo alight and it burns from a glowing edge. Pour water and it pools on the cards below. When you're done, press Escape and the page comes back exactly as it was.
 
-- **Elements** (Ember & Frost) runs the loose matter in cells: water, fire, snow, lava, sand, smoke and heat.
-- **Matter.js** moves everything solid that has come off the page: letters, beams, panes and shards.
+It's a toy and a lab. The playground is for wrecking a page. The lab has 13 small, repeatable experiments (a bridge that sags and cracks, blocks dropped into a pool, heated glass) for checking that the physics behaves. Everything runs in your browser. There's no account, no build step and no runtime dependencies, and you can host it yourself with one container.
 
-## Embed the simulation
+<p align="center">
+  <img src="docs/assets/demos/demo.gif" alt="Screen recording: the Havoc playground. Right-clicking opens a ring of tools. Bullets knock letters out of the headline and punch burnt holes in a photo of coffee, fire spreads across a mountain illustration, a blast scorches a photo of a cat and a rocket, then Escape restores the page." width="100%">
+  <br><sub>31 seconds, real time, recorded from the playground with <a href="scripts/capture/demo.cjs">a script</a>. <a href="docs/assets/demos/demo.mp4">MP4 version</a>.</sub>
+</p>
 
-Open **Settings → Engine lab** in the original toolbar for live page metrics, material checks, checkpoints and [benchmarks](docs/BENCHMARKS.md).
+## What you can do
 
-[Headless worlds](docs/STANDALONE-CORE.md) let Node, browser and module worker clients run seeded, fixed-step side-view simulations. The experimental API includes TypeScript declarations and shares the Elements tick with the playground.
+**Available now**
 
-## Run it
+- **Wreck a real page.** Text, cards, pictures and panels become materials: paper, wood, glass, metal. They crack, bend, burn and fall.
+- **A clean screen.** On a computer there's no toolbar. Right-click where you're aiming and the tools open in a ring around the pointer; scroll to change the size.
+- **Physical tools.** Shoot, drop weights, grab, dent, blast, fracture, cut with a knife, heat with a laser, pull with gravity, or open a black hole.
+- **Materials.** Paint fire, water, lava, ice, snow, sand, oil, acid, steam, gunpowder, lightning and fireworks. Water soaks into paper, puts fires out and drains through gaps.
+- **Photos fall apart into their own pixels.** Shots leave burnt holes, and the pixels that come loose keep their colour and pile up on the ledge below.
+- **Escape restores everything.** Havoc draws the wreckage over the page and puts every element back when you leave.
+- **The lab.** 13 repeatable experiments with pause, frame stepping, slow motion and exportable diagnostics.
+- **Works on a phone.** A compact bottom bar keeps the tool you're holding and a size slider in reach.
+- **Self-hosted in one container.** A tiny read-only Node server, port 8797, nothing stored on the server.
 
-Needs Node 22. The site has no build step and no runtime dependencies.
+**Experimental**
+
+- **Headless worlds.** A seeded, fixed-step version of the simulation that runs in Node, a browser or a worker, with TypeScript declarations. The API isn't stable yet. See [the core docs](docs/STANDALONE-CORE.md).
+- **Engine lab** under *Settings* in the toolbar: live metrics, material checks, checkpoints and [benchmarks](docs/BENCHMARKS.md).
+- **Living DOM.** Tilt and jolt a page's control panels on simulated rails.
+
+**Prototypes** (in the repo, rough, may change or disappear)
+
+- *Otherworld*, a tiny colony that lives on a screenshot of your desktop.
+- *Reality Lab* and *Intelligence Lab*, experiments with breaking up your own images.
+
+**Planned**
+
+- A stable, documented embedding API, so you can drop Havoc into your own site.
+- More materials and better collisions between loose pieces. Open work is tracked in [BACKLOG.md](BACKLOG.md) and the [roadmap](docs/HAVOC-ROADMAP.md).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/assets/screenshots/playground.webp" alt="The Havoc playground mid-mess: letters missing from the headline Make a mess, a fire burning on a mountain illustration, shot holes in a coffee photo and a scorched cat photo. No toolbar is on screen."></td>
+    <td width="34%"><img src="docs/assets/screenshots/phone.webp" alt="Havoc on a phone: an illustration with two burnt shot holes and the compact bottom bar showing the Shoot tool and a size slider."></td>
+  </tr>
+  <tr>
+    <td><sub>The playground after a minute of tools.</sub></td>
+    <td><sub>On a phone, the bar tucks away while you aim.</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/assets/screenshots/ring.webp" alt="The Havoc tool ring open over the page: inner ring of groups (Physical, Destruction, Materials, Environment, Forces, Controls) around the current tool, Shoot, with the Materials group fanned out as round buttons for fire, water, lava, ice, sand and more." width="420"><br><sub>Right-click opens the tool ring where you're aiming.</sub></p>
+
+<img src="docs/assets/screenshots/photos.webp" alt="Two photos after real tool use: a cat photo with a burning hole and a rocket launch photo with two burnt shot holes, loose pixels scattered below.">
+<sub>Real photographs burn from a glowing edge. Photos: Stefan van der Walt (CC0) and SpaceX (public domain).</sub>
+
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshots/lab-bridge.webp" alt="Lab experiment Bridge collapse: the middle post has been cut and the timber deck has cracked and fallen between two end posts."></td>
+    <td><img src="docs/assets/screenshots/lab-water.webp" alt="Lab experiment Water displacement: a wooden block floats on a pool while a metal block has sunk to the bottom, with a dip in the water surface."></td>
+  </tr>
+  <tr>
+    <td><sub>Lab: the middle post is cut and the deck can't carry itself.</sub></td>
+    <td><sub>Lab: wood floats, metal sinks, the water moves.</sub></td>
+  </tr>
+</table>
+
+## Quick start
+
+### With Docker Compose (recommended)
+
+You need Docker with the Compose plugin. The server uses about 50 MB of memory and no disk beyond the image.
 
 ```sh
+mkdir havoc && cd havoc
+curl -fsSLO https://raw.githubusercontent.com/Northcoded/havoc/main/compose.yaml
+curl -fsSL https://raw.githubusercontent.com/Northcoded/havoc/main/.env.example -o .env   # optional
+docker compose up -d
+```
+
+Open **http://127.0.0.1:8797**, press **Unleash world**, then right-click anywhere for tools.
+
+The [compose file](compose.yaml):
+
+```yaml
+services:
+  havoc:
+    image: ghcr.io/northcoded/havoc:${HAVOC_TAG:-latest}
+    container_name: havoc
+    restart: unless-stopped
+    ports:
+      - "${HAVOC_BIND:-127.0.0.1}:${HAVOC_PORT:-8797}:8797"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp:size=8m]
+    mem_limit: 256m
+    pids_limit: 64
+```
+
+By default only the computer running Docker can open it. To use it from other devices on your network (a NAS, a home server), set `HAVOC_BIND=0.0.0.0` in `.env` and open `http://<server-ip>:8797`. Every setting is in [.env.example](.env.example) and [docs/configuration.md](docs/configuration.md).
+
+| | |
+| --- | --- |
+| **Port** | 8797 (change with `HAVOC_PORT`) |
+| **Storage** | None. Havoc keeps nothing on the server, so there's nothing to mount or back up. |
+| **Update** | `docker compose pull && docker compose up -d` |
+| **Backup** | Nothing to back up. A few display preferences live in each visitor's browser. |
+| **Stop** | `docker compose down` |
+| **Image** | `ghcr.io/northcoded/havoc:latest`, built from `main` after the tests pass. `linux/amd64` only for now. |
+
+Trouble? See [docs/troubleshooting.md](docs/troubleshooting.md).
+
+### On a Synology NAS
+
+Container Manager needs an Intel or AMD Synology (most "+" models); the image isn't built for ARM yet. In **Container Manager → Project → Create**, paste the compose file above, change the ports line to `"8797:8797"` so the rest of your network can reach it, and build. Step-by-step instructions are in [docs/installation.md](docs/installation.md#synology-nas).
+
+### From source
+
+Needs Node 22.
+
+```sh
+git clone https://github.com/Northcoded/havoc.git
+cd havoc
 npm start        # http://127.0.0.1:8797
 ```
 
-Or run the published image, which listens on port 8797:
+## Privacy and security
 
-```sh
-docker run -p 8797:8797 ghcr.io/northcoded/havoc:latest
-```
+- **Your page stays in your browser.** Havoc reads the page you're looking at, draws it into a canvas and simulates it locally. The site makes no network requests of its own: no analytics, no telemetry, no fonts or scripts from other servers.
+- **Nothing is stored on the server.** The server only hands out the static files. It has no accounts, no database and no uploads, and it rejects anything but GET and HEAD.
+- **A little is stored in your browser**, all of it display settings or your own saved lab scenes. The exact keys are listed in [docs/privacy.md](docs/privacy.md).
+- **Screen and camera are opt-in and only in the Otherworld prototype.** Your browser asks first, frames are processed in the tab, and nothing is recorded or uploaded.
+- **Secure defaults.** The container runs as a non-root user with a read-only filesystem, no Linux capabilities and no privilege escalation, and binds to localhost unless you change it. Responses send `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+- **There is no login.** Anyone who can reach the port can use it, which is fine for a toy that stores nothing, but put it behind your reverse proxy's authentication if you open it to the internet.
 
-- `/` is the playground. Press **Unleash world**, then pick a tool.
-- `/lab.html` has 13 small experiments, such as dominoes, a loaded timber over glass and water, and heated glass.
+Found a security problem? Please report it privately: see [SECURITY.md](SECURITY.md).
 
-## Test it
+## Try it without installing
 
-```sh
-npm test                 # engine and page tests, no install needed
+There's no hosted demo yet. Havoc is a static site, so it could run on GitHub Pages with no changes; a ready-to-use workflow is in [docs/launch/github-pages.md](docs/launch/github-pages.md) but isn't switched on.
 
-npm ci                   # once, for the browser checks
-npx playwright install chromium
-npm run test:browser     # plays the playground and every lab experiment in Chromium
-```
+## Embedding it in your own page
 
-To use a browser you already have, set `CHROMIUM_PATH`. A push to `main` publishes the image only after both sets of tests pass.
+A page opts in with attributes on `<html>`: `data-havoc-material-lab` gives its elements real materials and `data-havoc-rigid` uses the shared solver. Mark an element with `data-havoc-material="wood"` to choose its material, or `data-havoc-ignore` to leave it alone. This isn't a stable API yet; see [docs/configuration.md](docs/configuration.md#page-attributes).
 
-## Find your way around
+## How it works
+
+Two simulations share one world:
+
+- **Elements** runs loose matter in cells: water, fire, snow, lava, sand, smoke and heat. It runs in a worker.
+- **[Matter.js](https://brm.io/matter-js/)** moves everything solid that has come off the page: letters, beams, panes and shards.
 
 | Path | What it is |
 | --- | --- |
 | `public/havoc.js` | Loads the engines and starts or stops a world |
 | `public/vendor/elements-core.js` | The simulation: cells, heat, water and solid bodies |
-| `public/vendor/elements-engine.js` | Reads the page into the simulation, draws it, and provides the toolbar |
+| `public/vendor/elements-engine.js` | Reads the page into the simulation, draws it, and provides the tool ring and toolbar |
+| `public/simulation/` | Headless worlds, the Living DOM scanner and the lab experiments |
 | `public/vendor/havoc-engine.js` | Classic Physics, the original Matter.js-only mode |
-| `public/vendor/havoc-fight.js` | Wizard vs the bosses |
 | `public/havoc-context.js`, `public/havoc-director.js` | Read what the page is about and add matching snow, water or plants |
-| `public/plugins/` | Desk's plugins, kept for reference; the playground doesn't load them |
+| `scripts/serve.mjs` | The static server used by `npm start` and the container |
 
-A page opts in with attributes on `<html>`: `data-havoc-material-lab` gives its elements real materials, and `data-havoc-rigid` uses the shared solver. Mark an element with `data-havoc-material="wood"` to choose its material, or `data-havoc-ignore` to leave it alone.
+## Contributing
 
-## Status
+Bug reports, odd physics and small fixes are welcome. Run `npm test` (no install needed) and, for anything visual, `npm run test:browser`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The playground and lab work on their own. Havoc isn't a published library yet: there is no stable API, and Desk keeps its own pinned copy of the engine files. Plans and open work are in [BACKLOG.md](BACKLOG.md) and [docs/HAVOC-ROADMAP.md](docs/HAVOC-ROADMAP.md).
+Havoc is developed with a lot of help from AI coding assistants. Every change is tested in a real browser and checked by a person before it lands, but you should know how it's made.
 
-### Living DOM
+## Licence
 
-Choose **Living DOM** on the playground to tilt the Signal control card.
-Open **Internet Playground** from its controls or Reality Lab for a second
-panel with ARIA controls and a vertical scrollbar. Drag a panel edge vertically,
-change Tilt or Friction, tap a track, or hit Jolt. Escape restores the page.
-Reset rebuilds the rig from the current controls.
+Havoc doesn't have a licence yet. Until one is added, the code is publicly visible but all rights are reserved, so please ask before reusing it. The sample photos in `public/assets/photos` are CC0 or public domain, credited on the page.
 
-The scanner in `public/simulation/living-dom.mjs` reports visible light DOM
-elements, ancestor IDs, viewport boxes and positioning hints. It uses native
-tags, roles and layout heuristics. The adapter in `public/living.mjs` limits
-motion to opted-in `data-machine` panels and the demo's top-level header and
-footer. Start with untransformed panels. Their descendants move with them.
-New controls and window resizes rebuild the rig and reset simulated motion.
-Use an explicit ARIA scrollbar for the simulated scroll thumb. Browser chrome,
-cross-origin frames, shadow trees and pre-rotated host geometry are outside
-this pass.
+---
 
-Matter.js drives pinned panels. Controls use temporary overlays and inert
-content so hits leave host values and handlers alone. The mode runs separately
-from Unleash world. It does not yet simulate collisions between panels,
-breakable joints, or material damage. Run `npm test` and `npm run test:browser`
-to exercise the rail solver and the two pages.
+<p align="center">
+  <a href="https://github.com/Northcoded">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/northcoded.svg">
+      <img src="docs/assets/branding/northcoded-dark.svg" alt="Northcoded" height="36">
+    </picture>
+  </a>
+  <br>
+  <sub><b>Making your homelab feel like home.</b><br>Self-hosted. AI-assisted. Wife-approved.<br>Made in Canada by <a href="https://github.com/Northcoded">Northcoded</a>.</sub>
+</p>

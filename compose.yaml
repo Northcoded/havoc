@@ -1,0 +1,16 @@
+# Havoc: a static site served by a tiny Node server. It stores nothing on the server,
+# so there are no volumes to back up and no secrets to set.
+services:
+  havoc:
+    image: ghcr.io/northcoded/havoc:${HAVOC_TAG:-latest}
+    container_name: havoc
+    restart: unless-stopped
+    ports:
+      # Only this computer can reach it by default. Set HAVOC_BIND=0.0.0.0 in .env to open it to your network.
+      - "${HAVOC_BIND:-127.0.0.1}:${HAVOC_PORT:-8797}:8797"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp:size=8m]
+    mem_limit: 256m
+    pids_limit: 64
