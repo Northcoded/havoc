@@ -895,8 +895,9 @@
         g.beginPath();
         for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit,y0*unit,unit,(y1-y0+1)*unit);}
         for(const sg of segs)sg.seg.forEach((x,k)=>{if(sg.sm[k]<sg.top[k])g.rect(x*unit,Math.floor(sg.sm[k])*unit,unit,(sg.top[k]-Math.floor(sg.sm[k])+1)*unit);});
-        if(st.shadow){g.shadowColor=st.shadow;g.shadowBlur=3*DPR;g.shadowOffsetY=.8*DPR;}
-        g.fillStyle=fill;g.fill();g.shadowColor='transparent';
+        // a soft edge underneath so it reads on a white page: a dark copy a pixel down (a blurred shadow cost far more)
+        if(st.shadow){g.save();g.translate(0,Math.max(1,DPR));g.fillStyle=st.shadow;g.fill();g.restore();}
+        g.fillStyle=fill;g.fill();
         if(st.tile){const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
         g.restore();
         g.beginPath();for(const sg of segs)if(sg.seg.length>1)crestPath(sg,true);
