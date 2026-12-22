@@ -421,7 +421,8 @@
       const pick = el => { const c = parseColor(getComputedStyle(el).backgroundColor); return c[3] > 0.5 ? c : null; };
       let found = null; for (let e = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5); e && !found; e = e.parentElement) found = pick(e);
       const bodyBg = (cfg.materialAware ? (pick(document.body) || pick(document.documentElement) || found || [255,255,255]) : (found || pick(document.body) || pick(document.documentElement) || [255,255,255])).slice(0,3);
-      const L = { under: new Map(), textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg };
+      const back = new Uint8Array(N * 3); for (let i = 0; i < N; i++) { back[i * 3] = bodyBg[0]; back[i * 3 + 1] = bodyBg[1]; back[i * 3 + 2] = bodyBg[2]; }
+      const L = { under: new Map(), textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg, back };
       if (AMBIENT) return L;
       const materialOf = (el, fallback) => {
         if (!cfg.materialAware) return 'legacy';
@@ -449,7 +450,24 @@
         if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
         // big ones are the backdrop, except a card that sits wholly on screen with a margin round it (a hero banner):
         // that is still a panel, so holes in it show its own colour
-        if (r.width * r.height > area * 0.55 && !(r.width * r.height <= area * 0.92 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 8 && r.right <= innerWidth - 8)) continue;
+        if (r.width * r.height > area * 0.55 && !(r.width * r.height <= area * 0.92 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 8 && r.right <= innerWidth - 8)) {
+          // too big to be a panel: it's backdrop, but remember its colour where it is, so a gap in what sits on it
+          // (a letter knocked out of a headline on a paper-coloured page) shows that colour, not the body's
+          if (cfg.materialAware && seen(el)) {
+            const cs0 = getComputedStyle(el), c0 = parseColor(cs0.backgroundColor), g0 = gradLayers(cs0).length;
+            if (c0[3] > 0.5 || g0) {
+              const x0 = Math.max(0, Math.floor(r.left / CELL)), x1 = Math.min(W, Math.ceil(r.right / CELL)), y0 = Math.max(0, Math.floor(r.top / CELL)), y1 = Math.min(H, Math.ceil(r.bottom / CELL));
+              if (x1 > x0 && y1 > y0) {
+                const bc = document.createElement('canvas'); bc.width = x1 - x0; bc.height = y1 - y0;
+                const bx = bc.getContext('2d', { willReadFrequently: true }); bx.fillStyle = `rgb(${bodyBg.join(',')})`; bx.fillRect(0, 0, bc.width, bc.height);
+                bx.save(); bx.scale(1 / CELL, 1 / CELL); bx.translate(-x0 * CELL, -y0 * CELL); paintBackground(bx, cs0, r.left, r.top, r.width, r.height); bx.restore();
+                const d = bx.getImageData(0, 0, bc.width, bc.height).data;
+                for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = ((y - y0) * bc.width + x - x0) * 4, i = (y * W + x) * 3; back[i] = d[k]; back[i + 1] = d[k + 1]; back[i + 2] = d[k + 2]; }
+              }
+            }
+          }
+          continue;
+        }
         const cs = getComputedStyle(el); let bgc = parseColor(cs.backgroundColor);
         // a gradient background: sample it per cell, and treat the panel as having a solid colour (its average) for everything else
         let gradCells=null;const glayers=gradLayers(cs);
@@ -636,9 +654,13 @@
           const e = els[id - 1];
           if (!(e.children.length || holds.get(id)) || e.structure || e.divider || e.material !== 'panel') continue;
           if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A|LABEL)$/.test(el.tagName)) continue;
-          const b = cellBox(el.getBoundingClientRect(), clipOf(el.parentElement));
+          const rr = el.getBoundingClientRect(), b = cellBox(rr, clipOf(el.parentElement));
           if (b.x1 - b.x0 < 36 || b.y1 - b.y0 < 22) continue;
-          const inBox = (x, y) => x >= 0 && y >= 0 && x < W && y < H && boxOf[y * W + x] === id;
+          // a bar across the top of the window (a site header) stays solid: snow passes in front of it, not into it
+          if (rr.top <= 2 && rr.width >= innerWidth * 0.9) continue;
+          // boxes inside this one count as inside: the rim runs round the panel's outline, not round every box in it
+          const mine = new Set([id]); for (const [o, oid] of idOf) if (o !== el && el.contains(o)) mine.add(oid);
+          const inBox = (x, y) => x >= 0 && y >= 0 && x < W && y < H && mine.has(boxOf[y * W + x]);
           const top = b.y0 + Math.max(2, Math.round((parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) / CELL));
           let air = 0;
           for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
@@ -720,7 +742,7 @@
       fray.clear();
       textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg };
+      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg, back: L.back };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);

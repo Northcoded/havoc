@@ -26,6 +26,7 @@ function ENGINE(env) {
 
   let W = 0, H = 0, N = 0, gen = 0;
   let grid, life, shade, stamp, owner, colR, colG, colB, pristine, layer, boxOf, initGrid;
+  let back = null;   // the backdrop's colour per cell (big page containers included)
   let els = [null], boxCol = [], boxGone = new Uint8Array(0), bodyBg = [12, 17, 28];
   const HB = 4; let HW = 0, HH = 0, T, T2;
   let spR, spG, spB, emR, emG, emB, opq, trn, inR, inG, inB, outR, outG, outB;
@@ -54,6 +55,10 @@ function ENGINE(env) {
   const onWall = i => layer[i] === 1 && wallBox[boxOf[i]] && !hole[i] && !boxGone[boxOf[i]];
   // the wall a box sits in, if any: when the box goes, its cells show that wall again instead of a hole
   let inWall = new Uint16Array(1);
+  // a cell knocked out of a box: show the wall behind if the box sits in one, otherwise a hole
+  // (a wall's own open background has nothing to knock out: only its rim makes a hole)
+  const knock = i => { if (layer[i] === 1 && wallBox[boxOf[i]]) { if (rimCell[i]) hole[i] = 1; } else if (layer[i] === 1) vacate(i); else hole[i] = 1; };
+  let rimCell = new Uint8Array(1);
   const vacate = i => { const w = inWall[boxOf[i]]; if (w && !boxGone[w]) { boxOf[i] = w; layer[i] = 1; } else hole[i] = 1; };
   function set(x, y, m, l) {
     const i = y * W + x;
@@ -188,7 +193,7 @@ function ENGINE(env) {
     }
     for (let i = 0; i < N; i++) fuel[i] = 0.12 + 2.2 * fuel[i] * fuel[i] * fuel[i] * 2;
   }
-  const grain = i => { const burnt = life[i]; setI(i, PIXEL, Math.min(210, burnt)); hole[i] = 1; };
+  const grain = i => { const burnt = life[i]; setI(i, PIXEL, Math.min(210, burnt)); knock(i); };
   // ---------- tearing and cracking ----------
   // Paper rips along wandering, ragged lines. Cards, glass and stone crack in kinked lines from the point of impact,
   // and the sectors between the cracks break out. Wood splinters along its grain. Metal only dents.
@@ -215,7 +220,7 @@ function ENGINE(env) {
       const open = grid[i - 1] === E || grid[i + 1] === E || grid[i - W] === E || grid[i + W] === E;
       if (open && R() < 0.012) {
         fling(x + 0.5, y + 0.5, colR[i], colG[i], colB[i], x, y - 1, 0.2);
-        setI(i, PIXEL); setI(i, E); hole[i] = 1;
+        setI(i, PIXEL); setI(i, E); knock(i);
         for (const j of [i - 1, i + 1, i + W, i - W]) if (grid[j] === PAGE && R() < 0.35) keep.push([j, until]);
       } else keep.push([i, until]);
     }
@@ -249,7 +254,7 @@ function ENGINE(env) {
     const far = Math.hypot(x - lastShot.x, y - lastShot.y);
     if (R() < crumbs * Math.max(0.2, 1 - far / 40)) fling(x, y, colR[i], colG[i], colB[i], lastShot.x, lastShot.y, 1.6 * lastShot.energy);
     else fling(x + 0.5, y + 0.5, colR[i], colG[i], colB[i], lastShot.x, lastShot.y, 0.3, 1 + (R() * (4 + far * 0.9)) | 0);
-    setI(i, PIXEL); setI(i, E); hole[i] = 1;   // through PIXEL: what lies under a picture goes with it
+    setI(i, PIXEL); setI(i, E); knock(i);   // through PIXEL: what lies under a picture goes with it
     for (const [dx, dy] of N8) {
       const j = i + dx + dy * W;
       if (x+dx<0 || x+dx>=W || grid[j]!==PAGE) continue;
@@ -354,7 +359,7 @@ function ENGINE(env) {
         const sc = d > lip - 1.6 ? 0.82 : 1;   // the lip is a little scorched
         if (d < lip * 0.5) fling(cx + 0.5, cy + 0.5, colR[i] * sc, colG[i] * sc, colB[i] * sc, x, y, 1.4);
         else fling(cx + 0.5, cy + 0.5, colR[i] * sc, colG[i] * sc, colB[i] * sc, x, y, 0.3, 1 + (R() * (3 + d * 1.5)) | 0);
-        setI(i, PIXEL); setI(i, E); hole[i] = 1; pristine[i] = 0;
+        setI(i, PIXEL); setI(i, E); knock(i); pristine[i] = 0;
       } else if (d <= lip + 1.1 && burnable && rim[q]>1.02) {
         setI(i, EMBER, 24); edge[i] = 1; pristine[i] = 0; wakeAt(i);
       } else if (d <= lip + 1.4 && ((i*31+x*7)%11)<7) {
@@ -995,6 +1000,8 @@ function ENGINE(env) {
             }
             case ASH: powder(i, x, y, m); break;
             case WATER: {
+              // over a burnt-through patch of a wall, water seeps out the back of the page
+              if (opts.materialAware && burntAt[i] && layer[i] === 1 && wallBox[boxOf[i]] && R() < 0.015) { set(x, y, E); break; }
               const t = tAt(x, y);
               // A lot of water beats a fire: in the playground each cell soaks up heat as it falls, so a stream
               // cools the air ahead of it and lands, instead of boiling away at the first touch.
@@ -1092,6 +1099,9 @@ function ENGINE(env) {
                     let c = 0; for (const n of N8) if (burntAt[j + n[1] * W + n[0]]) c++;
                     if (c >= 4) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); }
                   }
+                  // the burn eats through the panel's rim too, so a patch that reaches the edge opens the tray and it spills
+                  for (const n of N8) for (let k = 1; k <= 2; k++) { const nx = x + n[0] * k, ny = y + n[1] * k; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+                    const j = ny * W + nx; if (grid[j] === PAGE && layer[j] === 1 && wallBox[boxOf[j]] && R() < 0.7) { set(nx, ny, E); burntAt[j] = burntAt[i]; } }
                 }
               }
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, SMOKE, rr(60, 150)); else grid[i] = E; break; }
@@ -1286,7 +1296,7 @@ function ENGINE(env) {
         if (d <= edge) {
           const t = Math.min(1, (edge - d) / (edge * 0.65)), k = 1 - 0.45 * t;
           fling(x + 0.5, y + 0.5, colR[i] * k + 12 * t, colG[i] * k, colB[i] * k, cx, cy, 2.2 + 2.2 * t);
-          setI(i, PIXEL); setI(i, E); hole[i] = 1; pristine[i] = 0;
+          setI(i, PIXEL); setI(i, E); knock(i); pristine[i] = 0;
         } else if (d <= edge + 2.5) { char(i, 30 + (edge + 2.5 - d) * 20); pristine[i] = 0; if (loose.length < 6000) loose.push([i, simulationSteps + 120]); }
         continue;
       }
@@ -1919,7 +1929,7 @@ function ENGINE(env) {
       }
       // Crumbs: bits big enough to tumble do, up to a limit. The rest pours down as grains of the picture.
       if (rigid && comp.length < 40 && (comp.length < 8 || sprites.length > 90)) { for (const c of comp) grain(c); continue; }
-      if (rigid && comp.length < 400) for (const c of comp) hole[c] = 1;
+      if (rigid && comp.length < 400) for (const c of comp) knock(c);
       if (e.isBox) {   // the part of a card that breaks off takes the words sitting on it, and leaves the page background behind
         let x0 = W, x1 = 0, y0 = H, y1 = 0;
         for (const c of comp) { const x = c % W, y = (c / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -1977,7 +1987,7 @@ function ENGINE(env) {
       s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i]; if(s.uv){s.uv[k]=textureSource[i];textureSource[i]=-1;}
       s.maxR = Math.max(s.maxR, Math.hypot(s.dx[k], s.dy[k]));
       if (x === 0 || x === W - 1 || !seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
-      if(opts.materialAware && (layer[i]===1 && !wallBox[boxOf[i]] || layer[i]===2 && boxGone[boxOf[i]]))vacate(i); else if(opts.materialAware && layer[i]===1)hole[i]=1;
+      if(opts.materialAware && (layer[i]===1 && !wallBox[boxOf[i]] || layer[i]===2 && boxGone[boxOf[i]]))vacate(i); else if(opts.materialAware && layer[i]===1 && rimCell[i])hole[i]=1;
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
@@ -3495,7 +3505,7 @@ function ENGINE(env) {
                 // an empty bit of a back wall: the real panel shows through; anything in front is drawn over its colour
                 if (m === E && !(rigid && burntAt[i])) { buf[i] = 0; depth = 0; liq = 0; continue; }
                 const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2];
-              } else if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
+              } else if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else if (back) { cr = back[i * 3]; cg = back[i * 3 + 1]; cb = back[i * 3 + 2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
             switch (m) {
@@ -3833,7 +3843,7 @@ function ENGINE(env) {
     captured=new Set(msg.captured||[]);
     rigid = msg.rigid && opts.materialAware ? createRigidWorld() : null;
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
-    boxCol = msg.boxCol; bodyBg = msg.bodyBg;
+    boxCol = msg.boxCol; bodyBg = msg.bodyBg; back = msg.back || null;
     life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N); textureSource = opts.materialAware ? new Int32Array(N).fill(-1) : null;
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } }
     buriedLayers=new Map(msg.buriedLayers||[]);exposedLayers=new Map();
@@ -3845,6 +3855,7 @@ function ENGINE(env) {
     for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);
     wallBox = new Uint8Array(els.length + 1); inWall = new Uint16Array(els.length + 1); for (let id = 1; id < els.length; id++) { if (els[id]?.wall) wallBox[id] = 1; inWall[id] = els[id]?.inWall || 0; }
+    rimCell = new Uint8Array(N); for (let i = 0; i < N; i++) if (grid[i] === PAGE && layer[i] === 1 && wallBox[boxOf[i]]) rimCell[i] = 1;
     initFields();
     const HN = HW * HH;
     spR = new Float32Array(HN); spG = new Float32Array(HN); spB = new Float32Array(HN);
