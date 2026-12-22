@@ -32,6 +32,9 @@
   .ground{position:absolute;left:0;right:0;bottom:0;height:22%;background:#6f5236}
   .mound{position:absolute;bottom:22%}
   .puddle{position:absolute;bottom:22%;height:18px}
+  /* your own art, if you've put a pack in local/yard on the server (it isn't part of Havoc): pixel sprites, drawn sharp */
+  .decor{position:absolute;bottom:22%;image-rendering:pixelated;visibility:hidden}
+  .decor.ready{visibility:visible}
   .hint{position:absolute;left:4%;top:calc(5% + 250px);max-width:300px;background:#fffdf6e6;border-radius:8px;padding:8px 12px;font-size:13px;border:2px solid #1f1d1a}
 </style>
 </head>
@@ -72,8 +75,28 @@
   <div class="mound" data-havoc-fill="gravel" data-havoc-shape="mound" style="left:72%;width:18%;height:110px;background:#8f8a82"></div>
   <div class="puddle" data-havoc-fill="mud" style="left:38%;width:20%;background:#5a3e28"></div>
   <div class="ground" data-havoc-fill="dirt"></div>
+  <!-- optional decorations from local/yard (see docs/configuration.md): shown only if the files are there -->
+  <img class="decor" data-local="machines/crane.png" data-havoc-material="metal" alt="" style="left:60%;width:250px">
+  <img class="decor" data-local="machines/excavator.png" data-havoc-material="metal" alt="" style="left:27%;width:150px;bottom:calc(22% + 78px)">
+  <img class="decor" data-local="machines/dump_truck.png" data-havoc-material="metal" alt="" style="left:88%;width:150px">
+  <img class="decor" data-local="machines/wheelbarrow.png" data-havoc-material="metal" alt="" style="left:15.5%;width:84px;bottom:calc(22% + 30px)">
+  <img class="decor" data-local="machines/generator.png" data-havoc-material="metal" alt="" style="left:79%;width:76px;bottom:calc(22% + 72px)">
+  <img class="decor" data-local="safety/road_work_sign.png" data-havoc-material="metal" alt="" style="left:.5%;width:72px">
+  <img class="decor" data-local="safety/barrier.png" data-havoc-material="plastic" alt="" style="left:7.5%;width:84px">
+  <img class="decor" data-local="safety/traffic_cone.png" data-havoc-material="plastic" data-replaces=".cone" alt="" style="left:59%;width:52px">
+  <img class="decor" data-local="safety/traffic_cone.png" data-havoc-material="plastic" alt="" style="left:96%;width:52px">
+  <img class="decor" data-local="safety/hard_hat.png" data-havoc-material="plastic" alt="" style="left:68%;width:44px;bottom:calc(22% + 26px)">
+  <img class="decor" data-local="materials/steel_beam.png" data-havoc-material="metal" alt="" style="left:33%;width:70px">
   <p class="hint">Try <b>Storm</b> on the dirt, drop a <b>Weight</b> in the mud, or knock the beam off the scaffold.</p>
 </main>
+<script>
+  // Decorations from local/yard: each appears once its file loads, and is dropped quietly if it isn't there.
+  for (const img of document.querySelectorAll('img[data-local]')) {
+    img.onload = () => { img.classList.add('ready'); if (img.dataset.replaces) document.querySelectorAll(img.dataset.replaces).forEach(el => el.remove()); };
+    img.onerror = () => img.remove();
+    img.src = '../local/yard/' + img.dataset.local;
+  }
+</script>
 <script src="bar.js"></script>
 </body>
 </html>

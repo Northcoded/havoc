@@ -8,3 +8,4 @@ docs/assets/demos/raw/
 # Playwright output
 test-results/
 playwright-report/
+public/local/
