@@ -49,6 +49,12 @@ function ENGINE(env) {
   let moisture = null;
   let textureSource = null;
   let buriedLayers=new Map(), exposedLayers=new Map();
+  // panels that are back walls (see the engine's capture): their open background is air, drawn as the panel
+  let wallBox = new Uint8Array(1);
+  const onWall = i => layer[i] === 1 && wallBox[boxOf[i]] && !hole[i] && !boxGone[boxOf[i]];
+  // the wall a box sits in, if any: when the box goes, its cells show that wall again instead of a hole
+  let inWall = new Uint16Array(1);
+  const vacate = i => { const w = inWall[boxOf[i]]; if (w && !boxGone[w]) { boxOf[i] = w; layer[i] = 1; } else hole[i] = 1; };
   function set(x, y, m, l) {
     const i = y * W + x;
     if (headless) {
@@ -59,7 +65,7 @@ function ENGINE(env) {
     const o = owner[i];
     if (moisture) moisture[i]=0;
     if(textureSource) textureSource[i]=-1;
-    if(opts.materialAware && layer[i]===1 && grid[i]===PAGE && m!==PAGE) hole[i]=1;
+    if(opts.materialAware && layer[i]===1 && grid[i]===PAGE && m!==PAGE) { if (wallBox[boxOf[i]]) hole[i]=1; else vacate(i); }
     if (o) { const e = els[o]; if (e) e.lost++; owner[i] = 0; }
     grid[i] = m; life[i] = l || 0; shade[i] = (R() * 256) | 0; stamp[i] = tick; pristine[i] = 0;
     if(opts.materialAware && m===E && o && buriedLayers.has(i)){
@@ -1072,6 +1078,22 @@ function ENGINE(env) {
             }
             case FIRE: {
               fireCount++;
+              if (opts.materialAware && onWall(i)) {
+                // the panel behind is fuel: it feeds the flame, catches next door, and chars through to the page behind
+                if (life[i] < 34 && R() < 0.55) life[i]++;
+                if (R() < 0.07) { const n = N8[(R() * 8) | 0], nx = x + n[0], ny = y + n[1]; if (nx >= 0 && nx < W && ny >= 0 && ny < H) { const j = ny * W + nx; if (grid[j] === E && onWall(j)) setI(j, FIRE, rr(18, 36)); } }
+                if (R() < 0.05) {
+                  // char spreads as a patch, not a sprinkle: the cell goes, and so do most of its wall neighbours
+                  hole[i] = 1; burntAt[i] = (simulationSteps & 0xffff) || 1;
+                  for (const n of N8) { const nx = x + n[0], ny = y + n[1]; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue; const j = ny * W + nx; if (onWall(j) && grid[j] !== PAGE && R() < 0.6) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); } }
+                  // fill the pinholes: a bit of wall mostly surrounded by char goes too, so the burn reads as one sheet
+                  for (let yy = Math.max(1, y - 3); yy <= Math.min(H - 2, y + 3); yy++) for (let xx = Math.max(1, x - 3); xx <= Math.min(W - 2, x + 3); xx++) {
+                    const j = yy * W + xx; if (!onWall(j) || grid[j] === PAGE) continue;
+                    let c = 0; for (const n of N8) if (burntAt[j + n[1] * W + n[0]]) c++;
+                    if (c >= 4) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); }
+                  }
+                }
+              }
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, SMOKE, rr(60, 150)); else grid[i] = E; break; }
               life[i]--;
               heatTo(x, y, 650, 0.04);
@@ -1822,7 +1844,7 @@ function ENGINE(env) {
       if (rigid && els[id]?.lost && simulationSteps % 30 === id % 30 && !els[id].structure && !els[id].cells.some(c => owner[c] === id)) {
         for (const cid of els[id].children) if (els[cid]) release(cid);
         els[id] = null; boxGone[id] = 1;
-        for (let i = 0; i < N; i++) if (boxOf[i] === id) { hole[i] = 1; wakeAt(i); }
+        for (let i = 0; i < N; i++) if (boxOf[i] === id) { vacate(i); wakeAt(i); }
         continue;
       }
       const e = els[id]; if (!e || e.total === 0 || e.structure || (opts.materialAware&&e.dynamicBody)) continue;
@@ -1939,7 +1961,7 @@ function ENGINE(env) {
     const cells = e.cells.filter(c => owner[c] === id);
     if (cells.length) {const s=makeSprite(cells, 0, e.material);s.hasTexture=rigid && captured.has(id);if(rigid && e.glyph && !e.lost){s.glyph=id;s.originX=s.x;s.originY=s.y;}if(e.bodyIdentity)s.bodyIdentity=e.bodyIdentity;}
     els[id] = null; boxGone[id] = 1;
-    if (opts.materialAware && e.isBox) for(let i=0;i<N;i++) if(boxOf[i]===id) {hole[i]=1;wakeAt(i);}
+    if (opts.materialAware && e.isBox) for(let i=0;i<N;i++) if(boxOf[i]===id) {vacate(i);wakeAt(i);}
   }
   function makeSprite(cells, depth, material = 'legacy') {
     let sx = 0, sy = 0;
@@ -1955,7 +1977,7 @@ function ENGINE(env) {
       s.dx[k] = x - cx; s.dy[k] = y - cy; s.cr[k] = colR[i]; s.cg[k] = colG[i]; s.cb[k] = colB[i]; s.cl[k] = life[i]; s.cm[k] = grid[i]; if(s.uv){s.uv[k]=textureSource[i];textureSource[i]=-1;}
       s.maxR = Math.max(s.maxR, Math.hypot(s.dx[k], s.dy[k]));
       if (x === 0 || x === W - 1 || !seen.has(i - 1) || !seen.has(i + 1) || !seen.has(i - W) || !seen.has(i + W)) edge.push(k);
-      if(opts.materialAware && (layer[i]===1 || layer[i]===2 && boxGone[boxOf[i]]))hole[i]=1;
+      if(opts.materialAware && (layer[i]===1 && !wallBox[boxOf[i]] || layer[i]===2 && boxGone[boxOf[i]]))vacate(i); else if(opts.materialAware && layer[i]===1)hole[i]=1;
       grid[i] = E; owner[i] = 0; pristine[i] = 0; life[i] = 0; wakeAt(i);
     }
     s.edge = Int32Array.from(edge);
@@ -3451,7 +3473,7 @@ function ENGINE(env) {
         for (let x = x0; x < x1; x++) {
           const i = y * W + x, m = grid[i];
           let depth = depthA[x], liq = liqA[x];
-          solid[i] = m === WIRE || m === BULB ? 2 : (m !== E && !gas[m] && m !== BOLT) ? 1 : 0;
+          solid[i] = m === WIRE || m === BULB ? 2 : m === PAGE && layer[i] === 1 && wallBox[boxOf[i]] ? 3 : (m !== E && !gas[m] && m !== BOLT) ? 1 : 0;   // 3: a wall's rim, which snowflakes fall past
           do {
             lbuf[i] = 0;
             if (m !== E) {
@@ -3469,7 +3491,11 @@ function ENGINE(env) {
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
               if (m === PAGE && sharp && (opts.materialAware ? life[i] < toast && textureSource[i] === i : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
-              if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
+              if (Ly === 1 && wallBox[boxOf[i]] && !hole[i] && !boxGone[boxOf[i]]) {
+                // an empty bit of a back wall: the real panel shows through; anything in front is drawn over its colour
+                if (m === E && !(rigid && burntAt[i])) { buf[i] = 0; depth = 0; liq = 0; continue; }
+                const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2];
+              } else if (Ly === 2 && !boxGone[boxOf[i]] && !hole[i] && boxCol[boxOf[i]]) { const c = boxCol[boxOf[i]]; cr = c[0]; cg = c[1]; cb = c[2]; } else { cr = bgR; cg = bgG; cb = bgB; }
             }
             let r, g, b;
             switch (m) {
@@ -3755,7 +3781,7 @@ function ENGINE(env) {
       const c = rgb(p.col[0] * f * tw + 40 * f, p.col[1] * f * tw + 40 * f, p.col[2] * f * tw + 40 * f);
       buf[i] = c; lbuf[i] = LB(c); markDrawn(x, y);
       const lb = (y >> 2) * HW + (x >> 2), e = 0.0012 * f; spR[lb] += p.col[0] * e; spG[lb] += p.col[1] * e; spB[lb] += p.col[2] * e;
-      if (p.kind) { const tx = (p.x - p.vx) | 0, ty = (p.y - p.vy) | 0; if (tx >= 0 && tx < W && ty >= 0 && ty < H && grid[ty * W + tx] === E && !layer[ty * W + tx]) buf[ty * W + tx] = rgba(p.col[0], p.col[1], p.col[2], 140 * f); }
+      if (p.kind) { const tx = (p.x - p.vx) | 0, ty = (p.y - p.vy) | 0; if (tx >= 0 && tx < W && ty >= 0 && ty < H && grid[ty * W + tx] === E && (!layer[ty * W + tx] || onWall(ty * W + tx))) buf[ty * W + tx] = rgba(p.col[0], p.col[1], p.col[2], 140 * f); }
     }
     // pixel halos around lit bulbs
     for (const bl of bulbs) {
@@ -3814,10 +3840,11 @@ function ENGINE(env) {
     if (rigid) growFuel();
     initGrid = grid.slice();
     els = [null];
-    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, divider:e.divider, glyph:e.glyph, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, material: e.material || 'legacy' });
+    for (const e of msg.els) els.push({ cells: [], total: 0, lost: 0, divider:e.divider, glyph:e.glyph, children: e.children, thresh: e.thresh, isBox: e.isBox, structure:e.structure, anchor:e.anchor, wall:!!e.wall, inWall:e.inWall||0, material: e.material || 'legacy' });
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
     for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);
+    wallBox = new Uint8Array(els.length + 1); inWall = new Uint16Array(els.length + 1); for (let id = 1; id < els.length; id++) { if (els[id]?.wall) wallBox[id] = 1; inWall[id] = els[id]?.inWall || 0; }
     initFields();
     const HN = HW * HH;
     spR = new Float32Array(HN); spG = new Float32Array(HN); spB = new Float32Array(HN);

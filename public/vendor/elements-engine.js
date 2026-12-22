@@ -626,6 +626,36 @@
           const i=y*W+x; over(i); const color=thumb||(!range&&el.checked)?[95,160,220]:[125,135,145]; put(i,id,...color);
         }
       }
+      // 4. panel depth: a panel that holds things (a card, a banner, a header) is a back wall, not a solid block.
+      // Its open background becomes air drawn as the panel, so water pools in it, snow caps what's on it, and letters
+      // that fall stay inside. Only the sides and bottom stay solid as a rim, like a tray; the top is open.
+      if (cfg.materialAware) {
+        const holds = new Map();
+        for (const [el, id] of idOf) { const p = boxAbove(el); if (p) holds.set(p, (holds.get(p) || 0) + 1); }
+        for (const [el, id] of idOf) {
+          const e = els[id - 1];
+          if (!(e.children.length || holds.get(id)) || e.structure || e.divider || e.material !== 'panel') continue;
+          if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A|LABEL)$/.test(el.tagName)) continue;
+          const b = cellBox(el.getBoundingClientRect(), clipOf(el.parentElement));
+          if (b.x1 - b.x0 < 36 || b.y1 - b.y0 < 22) continue;
+          const inBox = (x, y) => x >= 0 && y >= 0 && x < W && y < H && boxOf[y * W + x] === id;
+          const top = b.y0 + Math.max(2, Math.round((parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) / CELL));
+          let air = 0;
+          for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
+            const i = y * W + x; if (boxOf[i] !== id || layer[i] !== 1 && layer[i] !== 2) continue;
+            // the rim: the edge of the panel's shape, below its top corners, two cells deep at the bottom
+            const edge = !inBox(x - 1, y) || !inBox(x + 1, y) || !inBox(x, y + 1) || !inBox(x, y + 2);
+            if (edge && y > top) continue;
+            if (owner[i] === id) { grid[i] = M.E; owner[i] = 0; air++; }
+            // under content: forget the panel, so when the content goes it leaves air, not more panel
+            const st = L.buried && L.buried.get(i);
+            if (st) { const keep = st.filter(v => v[0] !== id); if (keep.length) L.buried.set(i, keep); else L.buried.delete(i); }
+          }
+          if (air) e.wall = true;
+        }
+        // boxes inside a wall remember it, so when one breaks away the wall shows where it was
+        for (const [el, id] of idOf) { const p = boxAbove(el); if (p && els[p - 1].wall) els[id - 1].inWall = p; }
+      }
       clipCache.clear();
       return L;
     }
@@ -976,7 +1006,7 @@
             const v = solidCopy[cy * W + cx];
             // only a top surface catches it: with something solid just above (a full-width header, the inside of a
             // banner), the flake is falling in front of the page and keeps going until it reaches a ledge with air over it
-            if (v && !(v === 2 && f.pass) && !solidCopy[(cy - 1) * W + cx]) {
+            if (v && v !== 3 && !(v === 2 && f.pass) && !solidCopy[(cy - 1) * W + cx]) {
               // each flake is a small clump: it settles as a few cells, so a ledge whitens over in a minute, not ten
               if (S.snowEverywhere || cy <= lightsBottom) { landed.push(cx, cy - 1, cx, cy - 2); if (cx + 1 < W) landed.push(cx + 1, cy - 1); if (cx > 0) landed.push(cx - 1, cy - 1); if (f.r > 1.8 && cx + 2 < W) landed.push(cx + 2, cy - 1); if (f.r > 2.2) landed.push(cx + 1, cy - 2); }
               flakes.splice(i, 1); continue;
