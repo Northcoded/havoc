@@ -254,6 +254,9 @@
         case 'hiss': this.hit(.19, 3700, .8, .065, 0, 'highpass', .012); break;
         case 'crack': this.hit(0.12, 1800, 2, 0.25); break;
         case 'land': if (ev[1] > 300) this.hit(0.25, 260, 1, 0.3, 0, 'lowpass'); break;
+        case 'horn': this.tone(392, 392, 0.22, 0.12, 0, 'square'); this.tone(330, 330, 0.34, 0.12, 0.26, 'square'); break;   // the roller says hello
+        case 'clank': this.hit(0.18, 2600, 6, 0.22); this.tone(1400, 900, 0.12, 0.05, 0, 'triangle'); break;
+        case 'scoop': this.hit(0.3, 500, 0.8, 0.25, 0, 'lowpass', 0.03); break;
       }
     }
   };
@@ -782,7 +785,7 @@
       fray.clear();
       textureAtlas=L.textures; glyphRanges=L.glyphRanges; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg, back: L.back, hideGone: !!goneText };
+      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg, back: L.back, hideGone: !!goneText, smooth: !!cfg.materialAware && !document.querySelector('#experiment') };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);
@@ -818,10 +821,33 @@
       ctx.fillRect(x,y,size,size);
     };
     let wetCv=null,wetImg=null,wetShown=false;
-    // Settled snow as smooth drifts: the engine sends each column's runs of snow; runs that touch in neighbouring columns
-    // make one drift, drawn as a single soft shape: a rounded top, a flat bottom where it rests, white fading to a cool
-    // blue-grey, a faint shadow so it reads on a white page, and a bright line along the crest.
-    function drawDrifts(g,runs,unit){
+    // Snow, water and loose earth drawn as smooth shapes. The engine sends each column's runs of a material; runs that touch
+    // in neighbouring columns make one shape, drawn whole: a softened top, a flat bottom where it rests. Snow is a white
+    // drift, water a see-through pool with a bright surface line, earth a textured heap.
+    const SMOOTH_STYLE={
+      [SNOW]:{top:'#ffffff',mid:'#f1f5fb',bot:'#d3ddea',shadow:'rgba(30,48,78,.28)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
+      [WATER]:{top:'rgba(96,170,230,.62)',mid:'rgba(64,140,212,.68)',bot:'rgba(32,96,168,.8)',crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
+      [SAND]:{tile:[[226,196,132],[212,180,116],[238,212,150],[196,164,104]],crest:'rgba(255,240,200,.75)',crestW:.35,shadow:'rgba(60,40,10,.22)'},
+      [DIRT]:{tile:[[132,98,64],[112,82,52],[148,112,74],[96,70,44]],crest:'rgba(176,138,96,.8)',crestW:.35,shadow:'rgba(30,18,8,.25)'},
+      [GRAVEL]:{tile:[[128,124,118],[104,100,96],[146,136,120],[84,82,80]],stones:1,crest:'rgba(190,186,178,.8)',crestW:.35,shadow:'rgba(20,20,20,.25)'},
+      [MUD]:{tile:[[74,52,34],[62,43,28],[86,61,40],[56,38,24]],crest:'rgba(150,120,96,.7)',crestW:.4,shadow:'rgba(20,12,6,.3)'},
+    };
+    const tiles={};
+    function tileFor(m,unit){
+      const st=SMOOTH_STYLE[m],key=m+':'+unit;if(tiles[key])return tiles[key];
+      const n=Math.max(8,Math.round(unit*16)),c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d');
+      const cs=st.tile;x.fillStyle=`rgb(${cs[0].join(',')})`;x.fillRect(0,0,n,n);
+      const R2=()=>Math.random(), dot=Math.max(1,Math.round(unit*.6));
+      if(st.stones){for(let k=0;k<n*n/(unit*unit*2.2);k++){const c2=cs[(R2()*cs.length)|0],r=unit*(.5+R2()*.7),px=R2()*n,py=R2()*n;x.fillStyle=`rgb(${c2.join(',')})`;x.beginPath();x.ellipse(px,py,r,r*.8,R2()*3,0,7);x.fill();x.fillStyle='rgba(255,255,255,.18)';x.beginPath();x.ellipse(px-r*.25,py-r*.3,r*.45,r*.3,0,0,7);x.fill();}}
+      else for(let k=0;k<n*n/(dot*dot*2.5);k++){const c2=cs[(R2()*cs.length)|0];x.fillStyle=`rgb(${c2.join(',')})`;x.fillRect((R2()*n)|0,(R2()*n)|0,dot,dot);}
+      return tiles[key]=x.createPattern(c,'repeat');
+    }
+    function drawSmooth(g,runs,unit){
+      const by=new Map();
+      for(let k=0;k<runs.length;k+=4){const m=runs[k];let a=by.get(m);if(!a)by.set(m,a=[]);a.push(runs[k+1],runs[k+2],runs[k+3]);}
+      for(const m of [DIRT,GRAVEL,SAND,MUD,WATER,SNOW]){const a=by.get(m);if(a)shapes(g,a,unit,SMOOTH_STYLE[m],m);}
+    }
+    function shapes(g,runs,unit,st,m){
       const n=runs.length/3, parent=new Int32Array(n);for(let k=0;k<n;k++)parent[k]=k;
       const find=k=>{while(parent[k]!==k){parent[k]=parent[parent[k]];k=parent[k];}return k;};
       // runs come column by column: join each run with the ones it overlaps in the next column
@@ -834,31 +860,29 @@
       const groups=new Map();
       for(let k=0;k<n;k++){const r=find(k);let gr=groups.get(r);if(!gr){gr=new Map();groups.set(r,gr);}const x=runs[k*3],c=gr.get(x);if(c){c[0]=Math.min(c[0],runs[k*3+1]);c[1]=Math.max(c[1],runs[k*3+2]);}else gr.set(x,[runs[k*3+1],runs[k*3+2]]);}
       g.save();
+      const fillOf=(minY,maxY)=>{if(st.tile)return tileFor(m,unit);const grad=g.createLinearGradient(0,minY*unit,0,maxY*unit);grad.addColorStop(0,st.top);grad.addColorStop(.45,st.mid);grad.addColorStop(1,st.bot);return grad;};
       for(const gr of groups.values()){
         const xs=[...gr.keys()].sort((p,q)=>p-q);
-        if(xs.length===1&&gr.get(xs[0])[1]-gr.get(xs[0])[0]<1){   // a lone flake-sized cell: a soft dot
-          const [y0]=gr.get(xs[0]);g.fillStyle='rgba(246,249,255,.9)';g.beginPath();g.arc((xs[0]+.5)*unit,(y0+.5)*unit,unit*.6,0,Math.PI*2);g.fill();continue;}
-        // the crest, softened: each column's top averaged with its neighbours
-        const top=xs.map(x=>gr.get(x)[0]), bot=xs.map(x=>gr.get(x)[1]+1);
-        const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-2;d<=2;d++){const v=top[k+d];if(v===undefined||Math.abs(xs[k+d]-xs[k]-d)>0)continue;const wt=3-Math.abs(d);s2+=v*wt;w+=wt;}return s2/w;});
+        if(xs.length===1&&gr.get(xs[0])[1]-gr.get(xs[0])[0]<1){   // a lone grain or drop: a soft dot
+          const [y0]=gr.get(xs[0]);g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[0].join(',')})`:st.top);g.beginPath();g.arc((xs[0]+.5)*unit,(y0+.5)*unit,unit*.6,0,Math.PI*2);g.fill();continue;}
+        // the top, softened: each column averaged with its neighbours (water more, so a pool lies flat)
+        const top=xs.map(x=>gr.get(x)[0]), bot=xs.map(x=>gr.get(x)[1]+1), reach=st.flat?3:2;
+        const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-reach;d<=reach;d++){const v=top[k+d];if(v===undefined||xs[k+d]-xs[k]!==d)continue;const wt=reach+1-Math.abs(d);s2+=v*wt;w+=wt;}return s2/w;});
         const minY=Math.min(...sm), maxY=Math.max(...bot);
+        const X=k=>(xs[k]+.5)*unit, x0=xs[0]*unit, x1=(xs[xs.length-1]+1)*unit, last=xs.length-1;
+        const crest=()=>{g.moveTo(X(0),sm[0]*unit);for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}g.lineTo(X(last),sm[last]*unit);};
         g.beginPath();
-        const X=k=>(xs[k]+.5)*unit, x0=xs[0]*unit, x1=(xs[xs.length-1]+1)*unit;
-        g.moveTo(x0,bot[0]*unit);
-        g.quadraticCurveTo(x0,sm[0]*unit,X(0),sm[0]*unit);
+        g.moveTo(x0,bot[0]*unit);g.quadraticCurveTo(x0,sm[0]*unit,X(0),sm[0]*unit);
         for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
-        const last=xs.length-1;g.quadraticCurveTo(X(last),sm[last]*unit,X(last),sm[last]*unit);
-        g.quadraticCurveTo(x1,sm[last]*unit,x1,bot[last]*unit);
+        g.lineTo(X(last),sm[last]*unit);g.quadraticCurveTo(x1,sm[last]*unit,x1,bot[last]*unit);
         for(let k=last;k>=0;k--)g.lineTo((xs[k]+(k===last?1:0))*unit,bot[k]*unit);
         g.closePath();
-        const grad=g.createLinearGradient(0,minY*unit,0,maxY*unit);
-        grad.addColorStop(0,'#ffffff');grad.addColorStop(.45,'#f1f5fb');grad.addColorStop(1,'#d3ddea');
-        g.shadowColor='rgba(30,48,78,.28)';g.shadowBlur=3*DPR;g.shadowOffsetY=.8*DPR;
-        g.fillStyle=grad;g.fill();
+        if(st.shadow){g.shadowColor=st.shadow;g.shadowBlur=3*DPR;g.shadowOffsetY=.8*DPR;}
+        g.fillStyle=fillOf(minY,maxY);g.fill();
         g.shadowColor='transparent';
-        // the crest catches the light
-        g.beginPath();g.moveTo(X(0),sm[0]*unit);for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
-        g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=Math.max(1,unit*.45);g.stroke();
+        if(st.tile){   // a heap is lit from above: lighter at the crest, darker into the pile
+          const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
+        g.beginPath();crest();g.strokeStyle=st.crest;g.lineWidth=Math.max(1,unit*st.crestW);g.stroke();
       }
       g.restore();
     }
@@ -1060,7 +1084,7 @@
         g.fillStyle='rgba('+(c&255)+','+(c>>8&255)+','+(c>>16&255)+','+((c>>>24)/255).toFixed(2)+')';
         g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);
       }
-      if(frame.snowRuns&&frame.snowRuns.length)drawDrifts(g,frame.snowRuns,unit);
+      if(frame.smoothRuns&&frame.smoothRuns.length)drawSmooth(g,frame.smoothRuns,unit);
       api.textureStats={overlapCells:textureUnder?.size||0,revealedCells:revealed,emptyCells:frame.textureEmpty?.length||0,captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
     }
     function onEngine(msg) {
@@ -1277,10 +1301,19 @@
     }
 
     // the digger: one click scoops the loose ground under the pointer into the bucket, the next tips it out
-    let digFull=false;
+    let digFull=false, bucketEl=null;
+    function showBucket(on){
+      if(!root)return;
+      if(on&&!bucketEl){bucketEl=document.createElement('div');bucketEl.setAttribute('data-havoc-ignore','');bucketEl.style.cssText='position:fixed;width:30px;height:30px;margin:-34px 0 0 6px;pointer-events:none;z-index:5;filter:drop-shadow(0 2px 3px #0008)';
+        bucketEl.innerHTML='<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 9h16l-2.2 10.5a1.5 1.5 0 0 1-1.5 1.2H7.7a1.5 1.5 0 0 1-1.5-1.2z" fill="#f2a33a" stroke="#1c1d1b" stroke-width="1.4"/><path d="M6 9c0-2 2-4 6-4s6 2 6 4" fill="#8a6440" stroke="#1c1d1b" stroke-width="1.4"/><path d="M8 13h8" stroke="#1c1d1b" stroke-width="1.2"/></svg>';
+        root.append(bucketEl);addEventListener('pointermove',moveBucket,true);}
+      if(!on&&bucketEl){bucketEl.remove();bucketEl=null;removeEventListener('pointermove',moveBucket,true);}
+    }
+    function moveBucket(e){if(bucketEl){bucketEl.style.left=e.clientX+'px';bucketEl.style.top=e.clientY+'px';}}
     function digToggle(x,y,e){
-      if(!digFull){q(['dig',x,y,Math.max(5,Math.round(S.brush*2.4))]);digFull=true;}
-      else{q(['dump',x,y]);digFull=false;}
+      if(!digFull){q(['dig',x,y,Math.max(5,Math.round(S.brush*2.4))]);digFull=true;Sound.event(['scoop']);}
+      else{q(['dump',x,y]);digFull=false;Sound.event(['scoop']);}
+      showBucket(digFull);if(digFull&&e)moveBucket(e);
       const n=document.createElement('div');n.className='rad-hint';n.setAttribute('data-havoc-ignore','');
       n.innerHTML=digFull?'Bucket full · <kbd>click</kbd> to tip it out':'Tipped out · <kbd>click</kbd> to dig again';
       root.querySelectorAll('.dig-note').forEach(o=>o.remove());n.classList.add('dig-note');root.append(n);setTimeout(()=>{n.style.opacity='0';setTimeout(()=>n.remove(),600);},1400);
@@ -1440,6 +1473,7 @@
     function act(id) {
       if (id === 'tuck') { const t = hud.classList.toggle('tucked'); hud.querySelector('.tuck')?.setAttribute('aria-label', t ? 'Bring the toolbar back' : 'Tuck the toolbar away'); try { sessionStorage.setItem('havoc-bar-tucked', t ? '1' : '0'); } catch (_) {} return; }
       if (id === 'more') { hud.classList.toggle('open'); return; }
+      if (id === 'wheel') { hud.classList.remove('open'); api.openRadial?.(); return; }
       if (id === 'tilt') { window.CadenceTilt.set(!window.CadenceTilt.wanted()).then(syncHud); return; }
       if (id[0] === 't') { S.worldTool=null; S.tool = +id.slice(1); recent = [S.tool, ...recent.filter(t => t !== S.tool)].slice(0, 4); if (PHONE) hud.classList.remove('open'); }
       else if (id === 'ignite') q(['ignite']);
@@ -1757,7 +1791,7 @@
     @media (prefers-reduced-motion: reduce){.rad,.rad .lift{transition:none}.rad .tring.enter{animation:none}}`;
     function setupRadial(tray){
       const st=document.createElement('style');st.textContent=RADIAL_CSS;root.append(st);
-      const hideBar=!document.querySelector('#experiment');   // the lab is an instrument panel: its bar stays
+      const hideBar=!document.querySelector('#experiment')&&!PHONE;   // a phone keeps its bottom bar, with a button for the wheel   // the lab is an instrument panel: its bar stays
       if(hideBar){
         hud.classList.add('gone');
         const hint=document.createElement('div');hint.className='rad-hint';hint.setAttribute('data-havoc-ignore','');
@@ -1809,7 +1843,7 @@
             return {...t,k,a0,a1,c,cx,cy,dx:Math.cos(c)*push,dy:Math.sin(c)*push,d:wedge(T0,T1,a0+3/T0,a1-3/T0)};});
         }
         const icon=(ic,col,sw,at,halo)=>`<g transform="${at}">${halo?`<path d="${ic.s}" fill="none" stroke="#0b0d0c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`:''}${ic.f?`<path d="${ic.f}" fill="${col}" fill-opacity=".28"/>`:''}<path d="${ic.s}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-        const F=Math.max(1,K/.82), isc=1.25*F;   // text and icons: at least the designed size, bigger on big wheels
+        const F=Math.max(PHONE?.78:1,K/.82), isc=1.25*F;   // text and icons: at least the designed size, bigger on big wheels
         function draw(){
           layout();
           const sel=on();
@@ -1983,7 +2017,7 @@
       }
       S.worldTool=['shoot',1];
       selectGroup(0);
-      if(!PHONE)setupRadial(tools);
+      setupRadial(tools);   // on a phone it opens from the Tool wheel button on the bar
       if(api.settingsPanel)settings.append(api.settingsPanel);
       api.mountSettings=el=>{
         api.settingsPanel=el;
@@ -2038,7 +2072,7 @@
         // a physical tool in hand: it, and its size, stay on the bar so the page can be seen while aiming
         const held = S.worldTool && S.worldName ? `<button data-world="${S.worldName}" class="on" style="--c:${S.worldName==='shoot'?'#ff3b30':'#fff'}" aria-label="${S.worldLabel||S.worldName}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.aim}</svg><span class="nm">${S.worldLabel||S.worldName}</span></button><label class="minisize"><input type="range" min="1" max="16" value="${S.brush}" aria-label="Size"></label>` : '';
         mini.innerHTML = held + (held ? rec.concat(cur ? [cur.id] : []).slice(0, 1) : [cur?.id, ...rec]).filter(id => tt(id)).map((id, k) => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
-          + (held ? '' : '<span class="gap"></span>') + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
+          + (held ? '' : '<span class="gap"></span>') + (api.openRadial ? btn('wheel', 'Tool wheel', '#d9ee9d', '', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/>') : '') + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
       cv?.classList.toggle('aim',S.worldTool?.[0]==='shoot');
       hud.querySelectorAll('[data-world]').forEach(b=>{const k=({dent:'dent',fracture:'fracture',grab:'grab',shoot:'shoot',weight:'weight',ball:'ball',roller:'roller',dig:'dig',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
@@ -2128,7 +2162,10 @@
       addEventListener('resize', onResize);
       if (!AMBIENT) {
         cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='dig'){digToggle(px,py,e);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
-        cv.addEventListener('pointermove', e => { if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
+        // a quick swipe with no button held ploughs settled snow aside
+        let lastPlough=null;
+        cv.addEventListener('pointermove', e => { if(!down&&cfg.materialAware&&!AMBIENT){const [gx,gy]=toGrid(e);if(lastPlough){const ddx=gx-lastPlough[0],ddy=gy-lastPlough[1];if(Math.hypot(ddx,ddy)>=3)q(['plough',gx,gy,ddx,ddy]);}lastPlough=[gx,gy];}
+          if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
           if (down && S.worldTool?.[0]==='cut') { const [x, y] = toGrid(e); if (Math.abs(x - px) + Math.abs(y - py) >= 1) { q(['slice', px, py, x, y]); px = x; py = y; } return; }
           if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
         const up = () => { if(cfg.rigid)q(['worldEffect','letGo',0,0,1,1]); down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -2152,7 +2189,7 @@
       locked.forEach(([el, v]) => { el.style.overflow = v; if (!el.getAttribute('style')) el.removeAttribute('style'); }); locked = [];
       Sound.disable(); S.sound = false;
       watchLedges(false);
-      restoreSources();
+      restoreSources(); showBucket(false); digFull=false;
       textureAtlas=textureMask=textureCanvas=textureOwners=null;
       host && host.remove(); host = null; hud = null; cv = null; comp = null; flakes = []; cinematic.length=0;lensCanvas=null;
       if (port) { port.kill(); port = null; }   // a fresh engine next time

@@ -18,6 +18,8 @@ function ENGINE(env) {
   dens[MUD]=4; dens[GRAVEL]=6; dens[DIRT]=4;
   // soft: a falling body sinks into it and pushes it aside instead of landing on top (snow, and now mud: that's a rut)
   const soft = new Uint8Array(40); soft[SNOW]=soft[MUD]=1;
+  // drawn by the page as smooth shapes in Havoc (the cells still do the physics)
+  const SMOOTH = new Uint8Array(40); SMOOTH[SNOW]=SMOOTH[WATER]=SMOOTH[SAND]=SMOOTH[DIRT]=SMOOTH[GRAVEL]=SMOOTH[MUD]=1;
   // Cadence (2026-11-25): holo glitter. Grains that pile like sand; each frame their colour is read from a foil sheet that
   // holospot rendered (msg 'holo'), at a spot that drifts with time and with tilt, so the pile shimmers
   dens[HOLO]=4; let holoSheet = null, holoSize = 0, holoShift = 0;
@@ -2632,7 +2634,7 @@ function ENGINE(env) {
           s.cl=new Uint8Array(s.n);return s;};
         if(kind==='roller'){
           const dir=x<W/2?1:-1, s=disc(x,y,R0,(u,v,d,lit)=>{const band=d>R0-2?60:(Math.abs(u)<1.2||Math.abs(v)<1.2)?120:96;const l=band+lit*90;return [l+40,l+30,l-20];});
-          s.roller=dir;s.vx=dir*1.5;sprites.push(s);register(s);return;
+          s.roller=dir;s.vx=dir*1.5;sprites.push(s);register(s);events.push(['horn']);return;
         }
         // the wrecking ball: pinned at the top of the screen above where you click, let go from up to the side
         // the ball starts where you click (open space, presumably) and the pivot is up and across from it, so it swings
@@ -2940,7 +2942,13 @@ function ENGINE(env) {
       resolveContacts();
       for(const s of tears)if(registry.has(s.bodyIdentity))fracture(s,1,1,grab ? {x:grab.x,y:grab.y} : undefined);
     }
-    return {cover,solve,effect,bounds,get footprint(){return covered.subarray(0,coveredCount);},remove,get displaced(){return displaced;},get sink(){return sink;}};
+    // the Cut tool through the wrecking ball's chain: the joint it crosses lets go
+    function cutChain(x0,y0,x1,y1){
+      const dx=x1-x0,dy=y1-y0,l2=dx*dx+dy*dy||1;
+      for(let k=links.length-1;k>=0;k--){const c=links[k];if(!c.bodyB)continue;const p=Constraint.pointBWorld(c),t=Math.max(0,Math.min(1,((p.x-x0)*dx+(p.y-y0)*dy)/l2));
+        if(Math.hypot(x0+dx*t-p.x,y0+dy*t-p.y)<4.5){Composite.remove(world,c);links.splice(k,1);events.push(['clank']);}}
+    }
+    return {cutChain,cover,solve,effect,bounds,get footprint(){return covered.subarray(0,coveredCount);},remove,get displaced(){return displaced;},get sink(){return sink;}};
   }
 
   function updateSprites() {
@@ -3246,6 +3254,19 @@ function ENGINE(env) {
       }
       case 'heat': { const [, x, y, t, rad] = ev; for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) { const xx = x + dx * HB, yy = y + dy * HB; if (xx >= 0 && xx < W && yy >= 0 && yy < H) { heatTo(xx, yy, t, 0.5); wakeAt(yy * W + xx); } } break; }
       // Cadence: warmth at the caret melts the snow and ice around it into water that runs off (typing fire)
+      case 'plough': {
+        // a quick swipe of the pointer shoves settled snow aside, in the direction it's moving, and kicks a little up
+        const [, cx, cy, ddx, ddy] = ev, len = Math.hypot(ddx, ddy) || 1, ux = ddx / len, uy = ddy / len, r = 4;
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue;
+          const i = y * W + x; if (grid[i] !== SNOW) continue;
+          let moved = false;
+          for (let k = 2; k <= 6 && !moved; k++) { const nx = Math.round(x + ux * k), ny = Math.round(y + uy * k - 1); if (nx < 0 || nx >= W || ny < 0 || ny >= H) break; const j = ny * W + nx; if (grid[j] === E) { swap(i, j); moved = true; } }
+          if (!moved && y > 0 && grid[i - W] === E && R() < 0.5) swap(i, i - W);
+        }
+        break;
+      }
       case 'melt': {
         const [, cx, cy, r, rx] = ev, w = rx || r;
         for (let dy = -r; dy <= Math.ceil(r / 3); dy++) for (let dx = -w; dx <= w; dx++) {
@@ -3356,7 +3377,7 @@ function ENGINE(env) {
         else if(kind==='heat'&&intensityScale()>0)for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){const xx=Math.round(x+dx),yy=Math.round(y+dy),d2=dx*dx+dy*dy;if(d2<=radius*radius&&xx>=0&&xx<W&&yy>=0&&yy<H){const f=1-d2/(radius*radius);if(!(dx&1)&&!(dy&1))heatTo(xx,yy,Math.max(0,Math.min(1500,power*intensityScale()*(.4+.6*f))),.85);const i=yy*W+xx;if(grid[i]===PAGE){const c=Math.round(85*intensityScale()*f*(.85+.3*R()));if(c>2){char(i,c);pristine[i]=0;}}wakeAt(i);}}   // every cell, fading towards the edge (stepping by two left a grid of dots)
         break;
       }
-      case 'slice': if(opts.materialAware){const [,x0,y0,x1,y1]=ev;if([x0,y0,x1,y1].every(Number.isFinite))slice(x0,y0,x1,y1);} break;
+      case 'slice': if(opts.materialAware){const [,x0,y0,x1,y1]=ev;if([x0,y0,x1,y1].every(Number.isFinite)){rigid?.cutChain?.(x0,y0,x1,y1);slice(x0,y0,x1,y1);}} break;
       case 'singleStep': opts.singleStep=true; break;
       case 'dropAt': { const [,x,y,vx,vy,va]=ev; if(!opts.materialAware||x<0||x>=W||y<0||y>=H)break; const id=owner[y*W+x]; if(!id||!els[id])break; const before=sprites.length; release(id); if(sprites.length>before){const s=sprites[sprites.length-1];s.vx=Math.max(-6,Math.min(6,vx||0));s.vy=Math.max(-6,Math.min(6,vy||0));s.va=Math.max(-.08,Math.min(.08,va||0));} break; }
       case 'clearAt': { const [, cx, cy, r] = ev; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = y * W + x, g = grid[i]; if (g !== SURF && g !== WIRE && g !== BULB && g !== E) { setI(i,E,0); } } break; }
@@ -3706,6 +3727,7 @@ function ENGINE(env) {
                 depth++; liq = 0; continue;
               }
               case WATER: {
+                if (opts.smooth && sharp) { buf[i] = 0; liq++; depth++; continue; }   // drawn as smooth pools by the page
                 const d = Math.min(liq, 50) / 50, f = 1 - d * 0.62;
                 const sh = Math.sin(x * 0.22 + y * 0.13 + fc * 0.07) * 4 + ((shade[i] & 15) - 8) * 0.45;
                 r = (24 + sh * 0.4) * f; g = (125 + sh) * f; b = (188 + sh) * f + 10 * d;
@@ -3761,6 +3783,7 @@ function ENGINE(env) {
                 lbuf[i] = LB(rgb(20, 60, 10)); liq++; depth++; break;
               }
               case MUD: {
+                if (opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }   // drawn as smooth heaps by the page
                 // wet earth: dark brown, glossy on top while it's wet, lighter and duller as it dries
                 const sh = (shade[i] & 15) - 8, wet = life[i] / 255, above = y > 0 ? grid[i - W] : E;
                 r = 92 - wet * 34 + sh; g = 66 - wet * 26 + sh * 0.8; b = 44 - wet * 16 + sh * 0.6;
@@ -3768,6 +3791,7 @@ function ENGINE(env) {
                 depth++; liq = 0; break;
               }
               case DIRT: {
+                if (opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }
                 // dry earth: speckled browns, a little lighter on the top crust
                 const sh = shade[i], n = (sh & 15) - 8, above = y > 0 ? grid[i - W] : E;
                 r = 132 + n * 1.4; g = 98 + n * 1.1; b = 64 + n * 0.8;
@@ -3776,6 +3800,7 @@ function ENGINE(env) {
                 depth++; liq = 0; break;
               }
               case GRAVEL: {
+                if (opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }
                 // loose stones: each grain its own grey or brown, lit on top and shadowed below
                 const sh = shade[i], k = sh >> 6, n = (sh & 15) - 8;
                 const base = k === 0 ? [128, 124, 118] : k === 1 ? [104, 100, 96] : k === 2 ? [146, 136, 120] : [84, 82, 80];
@@ -3786,8 +3811,8 @@ function ENGINE(env) {
                 depth++; liq = 0; break;
               }
               case SNOW: {
-                // Havoc draws settled snow as smooth drifts on top (see snowRuns): the cells only hold the shape
-                if (opts.materialAware && sharp) { buf[i] = 0; depth++; liq = 0; continue; }
+                // Havoc draws settled snow as smooth drifts on top (see smoothRuns): the cells only hold the shape
+                if (opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }
                 // bright crust on top, cool blue-grey further in and along the open sides, so a drift reads as a shape
                 // on a white page as well as a dark one
                 const s = shade[i], n = (s & 15) - 8;
@@ -3861,6 +3886,7 @@ function ENGINE(env) {
                 depth++; liq = 0; break;
               }
               default: {
+                if (m === SAND && !life[i] && opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }   // cool sand: a smooth heap drawn by the page
                 const s = shade[i] & 15;
                 r = PR[m*16+s]; g = PG[m*16+s]; b = PB[m*16+s];
                 if (m === SAND && life[i] > 60) {
@@ -4005,7 +4031,8 @@ function ENGINE(env) {
     }
     bodySequence=0;simulationSteps=0;hissAfter=0;
     const old = msg.remap && grid ? { W, H, grid, life, shade, colR, colG, colB, pristine, owner } : null;
-    opts.materialAware = !!msg.materialAware; gen = msg.gen; W = msg.W; H = msg.H; N = W * H;
+    // smooth: the page draws snow, water and earth as shapes (not in the lab, which reads the cells)
+    opts.materialAware = !!msg.materialAware; opts.smooth = !!msg.smooth; gen = msg.gen; W = msg.W; H = msg.H; N = W * H;
     captured=new Set(msg.captured||[]);
     rigid = msg.rigid && opts.materialAware ? createRigidWorld() : null;
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
@@ -4178,14 +4205,15 @@ function ENGINE(env) {
         }
       }
     }
-    // the snow, as vertical runs per column ([x, top, bottom] …), for the page to draw as smooth drifts
-    let snowRuns;
-    if (opts.materialAware && opts.sharp) {
+    // snow, water and loose earth, as vertical runs per column ([material, x, top, bottom] …), for the page to draw as
+    // smooth shapes (drifts, pools, heaps). Hot sand (glowing) stays as cells.
+    let smoothRuns;
+    if (opts.smooth && opts.sharp) {
       const runs = [];
-      for (let x = 0; x < W; x++) { let y = 0; while (y < H) { if (grid[y * W + x] !== SNOW) { y++; continue; } const y0 = y; while (y < H && grid[y * W + x] === SNOW) y++; runs.push(x, y0, y - 1); if (runs.length > 60000) break; } }
-      snowRuns = Int16Array.from(runs);
+      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } const y0 = y; while (y < H && grid[y * W + x] === m && !(m === SAND && life[y * W + x])) y++; runs.push(m, x, y0, y - 1); } }
+      smoothRuns = Int16Array.from(runs);
     }
-    const out = { snowRuns, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { smoothRuns, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [...(textureDamage?[textureDamage.buffer]:[]),b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }
