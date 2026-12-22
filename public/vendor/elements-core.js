@@ -9,10 +9,15 @@ function ENGINE(env) {
         KELP=26,
         PAD=27, HOLO=28;    // Cadence (2026-11-20): a lily pad, floating on the surface of a deep pool   // Cadence (2026-11-19): weed that grows up from the floor of a deep pool   // Cadence (2026-11-19): a picture's own pixels, as grains that pour (PIXEL) and, melted, a coloured liquid (DRIP)
   const FIREWORK=30, LIGHTNING=31;
-  const fluid = new Uint8Array(32), gas = new Uint8Array(32), dens = new Uint8Array(32);
+  // the construction yard (2026-12-22): wet earth, loose stones, dry earth
+  const MUD=32, GRAVEL=33, DIRT=34;
+  const fluid = new Uint8Array(40), gas = new Uint8Array(40), dens = new Uint8Array(40);
   fluid[WATER]=fluid[OIL]=fluid[LAVA]=fluid[ACID]=1; gas[STEAM]=gas[FIRE]=gas[SMOKE]=gas[FUME]=1;
   dens[OIL]=1; dens[WATER]=2; dens[ACID]=2; dens[LAVA]=3; dens[SAND]=4; dens[ASH]=4; dens[POWDER]=4; dens[SNOW]=1;
   fluid[DRIP]=1; dens[PIXEL]=4; dens[DRIP]=3;
+  dens[MUD]=4; dens[GRAVEL]=6; dens[DIRT]=4;
+  // soft: a falling body sinks into it and pushes it aside instead of landing on top (snow, and now mud: that's a rut)
+  const soft = new Uint8Array(40); soft[SNOW]=soft[MUD]=1;
   // Cadence (2026-11-25): holo glitter. Grains that pile like sand; each frame their colour is read from a foil sheet that
   // holospot rendered (msg 'holo'), at a spot that drifts with time and with tilt, so the pile shimmers
   dens[HOLO]=4; let holoSheet = null, holoSize = 0, holoShift = 0;
@@ -588,8 +593,8 @@ function ENGINE(env) {
   }
 
   // ---------- one simulation step ----------
-  const KEEP = new Uint8Array(32);
-  KEEP[FIRE] = KEEP[EMBER] = KEEP[STEAM] = KEEP[SMOKE] = KEEP[FUME] = KEEP[BOLT] = KEEP[LAVA] = KEEP[BULB] = KEEP[PLANT] = KEEP[ACID] = 1;
+  const KEEP = new Uint8Array(40);
+  KEEP[FIRE] = KEEP[EMBER] = KEEP[STEAM] = KEEP[SMOKE] = KEEP[FUME] = KEEP[BOLT] = KEEP[LAVA] = KEEP[BULB] = KEEP[PLANT] = KEEP[ACID] = KEEP[MUD] = 1;
   // Cadence (2026-11-19, user: "black holes should suck up fire and stuff just everything"): Havoc's black holes pull
   // every loose cell (fire, smoke, sand, water, ash, a picture's pixels, burnt page) and every flying spark round and
   // into the middle, where it's gone. Untouched page and the hidden ledges stay.
@@ -923,7 +928,7 @@ function ENGINE(env) {
           if (j < 0 || j >= N) continue;
           const t = grid[j];
           if (t === ICE) { if (!iceSeen[j]) { iceSeen[j] = 1; lump.push(j); } }
-          else if (t !== E && !gas[t] && (j === i + W || !(fluid[t] || t === SNOW))) held = true;
+          else if (t !== E && !gas[t] && (j === i + W || !(fluid[t] || soft[t]))) held = true;
         }
       }
       if (!held) lumps.push(lump);
@@ -943,7 +948,7 @@ function ENGINE(env) {
   // Cadence (2026-11-20): Havoc's fan. A cone of air from (x, y) along (dx, dy): loose matter in it (fire, smoke, snow,
   // sand, water, ash, pixels, burnt page) is pushed a cell along, more often near the fan; flying sparks speed up.
   let gusts = [];
-  const STILL = new Uint8Array(32);
+  const STILL = new Uint8Array(40);
   function gustStep() {
     STILL[E] = STILL[SURF] = STILL[WIRE] = STILL[BULB] = STILL[STONE] = STILL[WOOD] = STILL[GLASS] = STILL[KELP] = STILL[PLANT] = 1;
     for (const g of gusts) {
@@ -999,9 +1004,44 @@ function ENGINE(env) {
               powder(i, x, y, m); break;
             }
             case ASH: powder(i, x, y, m); break;
+            case DIRT: {
+              // dry earth: piles like sand, and soaks up water it touches into mud
+              const j = randN(x, y);
+              if (j >= 0 && grid[j] === WATER && R() < 0.25) { if (R() < 0.7) setI(j, E); set(x, y, MUD, 255); break; }
+              // damp from wet mud next to it: rain soaks in a few cells, not just the top crust
+              if (j >= 0 && grid[j] === MUD && life[j] > 200 && R() < 0.02) { set(x, y, MUD, life[j] - 70); break; }
+              powder(i, x, y, m); break;
+            }
+            case GRAVEL: {
+              // loose stones: heavy, sink through water, and pile steeper than sand because they lock together
+              if (fall(i, m, x, y + 1)) break;
+              if (R() < 0.45) break;
+              const d = leanDir(); if (fall(i, m, x + d, y + 1)) break; fall(i, m, x - d, y + 1); break;
+            }
+            case MUD: {
+              // wet earth: life is how wet it is. Water keeps it wet, warmth and time dry it back to earth.
+              const j = randN(x, y), t = j >= 0 ? grid[j] : E;
+              if (t === WATER) {
+                life[i] = 255;
+                // it drinks the water and passes it down: the dirt under a wet patch turns to mud too, so rain soaks in
+                if (R() < 0.06) { setI(j, E); for (let k = 1; k <= 4 && y + k < H; k++) { const jj = i + k * W, tt = grid[jj]; if (tt === DIRT) { setI(jj, MUD, 230); break; } if (tt !== MUD) break; } }
+              }
+              else if (t === FIRE || t === LAVA || t === EMBER) { life[i] = life[i] > 12 ? life[i] - 12 : 0; }
+              else if (R() < 0.06) { const warm = tAt(x, y); life[i] = life[i] > 0 ? life[i] - (warm > 40 ? 3 : 1) : 0; }
+              if (life[i] === 0) { set(x, y, DIRT, 0); break; }
+              // thick: it falls, slumps slowly, and only creeps sideways while it's really wet
+              if (R() < 0.35) break;
+              if (fall(i, m, x, y + 1)) break;
+              const d = leanDir();
+              if (R() < 0.3 && fall(i, m, x + d, y + 1)) break;
+              if (life[i] > 170 && R() < 0.05 && y + 1 < H && grid[i + W] !== E) fall(i, m, x + d, y);
+              break;
+            }
             case WATER: {
               // over a burnt-through patch of a wall, water seeps out the back of the page
               if (opts.materialAware && burntAt[i] && layer[i] === 1 && wallBox[boxOf[i]] && R() < 0.015) { set(x, y, E); break; }
+              // water soaks into dry earth it touches (from this side too: a settled heap of dirt is asleep)
+              { const j = randN(x, y); if (j >= 0 && grid[j] === DIRT && R() < 0.2) { setI(j, MUD, 255); if (R() < 0.7) { set(x, y, E); break; } } }
               const t = tAt(x, y);
               // A lot of water beats a fire: in the playground each cell soaks up heat as it falls, so a stream
               // cools the air ahead of it and lands, instead of boiling away at the first touch.
@@ -1495,11 +1535,11 @@ function ENGINE(env) {
   }
 
   // ---------- light that casts shadows ----------
-  const OPQ = new Float32Array(32);
+  const OPQ = new Float32Array(40);
   OPQ[HOLO] = 1;
-  OPQ[PAGE] = OPQ[STONE] = OPQ[WOOD] = OPQ[SAND] = OPQ[POWDER] = OPQ[PIXEL] = OPQ[DRIP] = 1; OPQ[ASH] = 0.9; OPQ[SNOW] = 0.85; OPQ[PLANT] = 0.75; OPQ[OIL] = 0.6;
+  OPQ[MUD] = OPQ[GRAVEL] = OPQ[DIRT] = OPQ[PAGE] = OPQ[STONE] = OPQ[WOOD] = OPQ[SAND] = OPQ[POWDER] = OPQ[PIXEL] = OPQ[DRIP] = 1; OPQ[ASH] = 0.9; OPQ[SNOW] = 0.85; OPQ[PLANT] = 0.75; OPQ[OIL] = 0.6;
   OPQ[WIRE] = 0.5; OPQ[SMOKE] = 0.4; OPQ[ICE] = 0.35; OPQ[WATER] = OPQ[ACID] = 0.3; OPQ[GLASS] = OPQ[STEAM] = OPQ[FUME] = 0.12;
-  const EMS = new Float32Array(32 * 3);
+  const EMS = new Float32Array(40 * 3);
   const em = (m, r, g, b) => { EMS[m * 3] = r; EMS[m * 3 + 1] = g; EMS[m * 3 + 2] = b; };
   em(FIRE, 0.12, 0.066, 0.018); em(EMBER, 0.1, 0.04, 0.01); em(LAVA, 0.1, 0.035, 0.005); em(BOLT, 0.7, 0.75, 0.9); em(ACID, 0.004, 0.012, 0.003);
   function sweepLight() {
@@ -1784,7 +1824,7 @@ function ENGINE(env) {
       const contacts=new Map();links.set(id,contacts);
       for(const i of e.cells){if(grid[i]!==PAGE||owner[i]!==id)continue;const j=i+W,t=grid[j],other=owner[j];
         if(j>=N){contacts.set(0,(contacts.get(0)||0)+1);continue;}
-        if(other===id||t===E||gas[t]||fluid[t]||t===SNOW)continue;
+        if(other===id||t===E||gas[t]||fluid[t]||soft[t])continue;
         const key=els[other]?.dynamicBody?other:0;contacts.set(key,(contacts.get(key)||0)+1);
       }
     }
@@ -1811,7 +1851,7 @@ function ENGINE(env) {
         for(const i of part){
           const x=i%W;sum+=x;
           const j=i+W,t=grid[j];
-          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW&&(!els[owner[j]]?.dynamicBody||grounded.has(owner[j])))){
+          if(j>=N||(owner[j]!==id&&t!==E&&!gas[t]&&!fluid[t]&&!soft[t]&&(!els[owner[j]]?.dynamicBody||grounded.has(owner[j])))){
             min=Math.min(min,x);max=Math.max(max,x);
           }
         }
@@ -2113,7 +2153,7 @@ function ENGINE(env) {
       if (py >= H || px < 0 || px >= W) return true;
       if (py < 0) continue;
       const t = grid[py * W + px];
-      if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && t===SNOW)) return true;
+      if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && soft[t])) return true;
     }
     return false;
   }
@@ -2125,7 +2165,7 @@ function ENGINE(env) {
       const px=Math.round(x+rx),py=Math.round(y+ry);
       if(px<0||px>=W||py<0)continue;
       const t=py>=H?STONE:grid[py*W+px];
-      if(t!==E&&!gas[t]&&!fluid[t]&&t!==SNOW){sum+=rx;n++;}
+      if(t!==E&&!gas[t]&&!fluid[t]&&!soft[t]){sum+=rx;n++;}
     }
     return n?sum/n:0;
   }
@@ -2134,7 +2174,7 @@ function ENGINE(env) {
     for(let q=0;q<s.edge.length;q+=stride){
       const k=s.edge[q],x=Math.round(s.x+co*s.dx[k]-si*s.dy[k]),y=Math.round(s.y+si*s.dx[k]+co*s.dy[k]);
       if(x<0||x>=W||y<0||y>=H)continue;
-      const i=y*W+x;if(!fluid[grid[i]]&&grid[i]!==SNOW)continue;
+      const i=y*W+x;if(!fluid[grid[i]]&&!soft[grid[i]])continue;
       const side=s.dx[k]<0?-1:1;
       for(const [dx,dy] of [[side,0],[side*2,0],[0,-1],[-side,0]]){
         const nx=x+dx,ny=y+dy;if(nx<0||nx>=W||ny<0||ny>=H)continue;
@@ -2237,7 +2277,7 @@ function ENGINE(env) {
           while (x<W) {
             const i=y*W+x, m=grid[i];
             if (m===PAGE) { const k=ownerKind[owner[i]]; if (!(k===1 || (k===2 && layer[i]===2 && !boxGone[boxOf[i]]))) break; }
-            else if (!(m===STONE || m===ICE || m===GLASS || m===WOOD || m===SURF)) break;
+            else if (!(m===STONE || m===ICE || m===GLASS || m===WOOD || m===SURF || m===DIRT || m===GRAVEL)) break;   // packed earth and stones hold a body up; mud doesn't, so it sinks in
             x++;
           }
           if (start===x) { x++; continue; }
@@ -3007,8 +3047,8 @@ function ENGINE(env) {
       const x = samples?samples[q][1]:Math.round(s.x + c * s.dx[k] - sn * s.dy[k]), y = samples?samples[q][2]:Math.round(s.y + sn * s.dx[k] + c * s.dy[k]);
       if (x < 0 || x >= W || y < 0 || y >= H) continue;
       const i = y * W + x, t = grid[i];
-      if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && t===SNOW)) continue;
-      if(opts.materialAware && (fluid[t]||t===SNOW)) { let dest=-1; for(let d=1;d<=4&&dest<0;d++){for(const [dx,dy] of [[-d,0],[d,0],[0,-d],[0,d]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===E){dest=ny*W+nx;break;}}} if(dest<0)continue;swap(i,dest); }
+      if (t !== E && !gas[t] && !fluid[t] && !(opts.materialAware && soft[t])) continue;
+      if(opts.materialAware && (fluid[t]||soft[t])) { let dest=-1; for(let d=1;d<=4&&dest<0;d++){for(const [dx,dy] of [[-d,0],[d,0],[0,-d],[0,d]]){const nx=x+dx,ny=y+dy;if(nx>=0&&nx<W&&ny>=0&&ny<H&&grid[ny*W+nx]===E){dest=ny*W+nx;break;}}} if(dest<0)continue;swap(i,dest); }
       if(textureSource)textureSource[i]=s.uv?.[k]??-1;
       grid[i] = s.cm[k]; life[i] = s.cl[k]; colR[i] = s.cr[k]; colG[i] = s.cg[k]; colB[i] = s.cb[k]; shade[i] = (R() * 256) | 0;
       owner[i] = id < 65536 ? id : 0; pristine[i] = 0; stamp[i] = tick; wakeAt(i);
@@ -3046,7 +3086,7 @@ function ENGINE(env) {
         continue;
       }
       const solidT = tool === WOOD || tool === STONE || tool === ICE;
-      if (solidT || R() < (tool === SNOW || tool === PLANT ? 0.5 : 0.35)) set(x, y, tool, tool === STEAM ? rr(150, 250) : tool === PLANT ? 24 : 0);
+      if (solidT || R() < (tool === SNOW || tool === PLANT ? 0.5 : 0.35)) set(x, y, tool, tool === STEAM ? rr(150, 250) : tool === PLANT ? 24 : tool === MUD ? 255 : 0);
     }
   }
   function line(x0, y0, x1, y1, tool, brush) {
@@ -3246,7 +3286,8 @@ function ENGINE(env) {
   function advanceTick() {
     opts.singleStep=false;simulationSteps++;
     if (opts.storm && view.top < H) {
-      for (let n = 0; n < 2; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E && R() < 0.5) set(x, view.top, WATER); }
+      // rain starts at the first open cell from the top, so a site header across the top doesn't keep it all off the page
+      for (let n = 0; n < 3; n++) { if (R() < 0.5) continue; const x = (R() * W) | 0; let y = view.top; const lim = Math.min(H - 1, view.top + (H >> 1)); while (y < lim && grid[y * W + x] !== E) y++; if (grid[y * W + x] === E) set(x, y, WATER); }
       if (R() < 0.006) strike((R() * W) | 0, Math.min(H - 1, view.top + rr(60, Math.max(61, view.viewH))));
     }
     if (opts.rain > 0 && view.top < H) for (let n = 0; n < opts.rain; n++) { const x = (R() * W) | 0, i = view.top * W + x; if (grid[i] === E) set(x, view.top, WATER); }
@@ -3601,9 +3642,17 @@ function ENGINE(env) {
                       if (((x * 5 + (fc >> 1)) % 37) === 0) { r = g = b = 255; }
                     }
                   } else if (liq === 1) { r += 22; g += 26; b += 14; }
-                  const dark=cr>=0 && cr+cg+cb<150;
+                  const dark=cr>=0 && cr+cg+cb<150, pale=!falling && (cr<0 || cr+cg+cb>540);
                   if(dark){r*=.55;g*=.9;b=Math.min(255,b*1.18+24);}   // over black, a pale see-through blue reads as grey: lean it bluer
-                  const alpha=(falling ? (thin ? .26 : .22) : !side ? .21 : liq===0 ? (below===WATER ? .39 : .24) : .19+.32*d)*(dark ? 1.9 : 1);   // over the page a jet stays see-through; over black it needs body
+                  let alpha=(falling ? (thin ? .26 : .22) : !side ? .21 : liq===0 ? (below===WATER ? .39 : .24) : .19+.32*d)*(dark ? 1.9 : 1);   // over the page a jet stays see-through; over black it needs body
+                  if(pale){
+                    // standing water on a light page: a faint pale blue looked like smoke drifting over the text. Give it a real
+                    // blue, more body, and a darker line where it meets what holds it, so a puddle reads as a puddle
+                    r=r*.72; g=g*.93; b=Math.min(255,b*1.06+12);
+                    alpha=Math.max(alpha*1.8, liq===0 ? .58 : .46+.3*d);
+                    if(below!==WATER && below!==E && !gas[below]){ r*=.62; g*=.74; b*=.86; alpha=Math.min(.9,alpha+.2); }
+                    else if(!side && liq>0){ alpha*=.8; }
+                  }
                   const light=inR[(y>>2)*HW+(x>>2)];
                   buf[i]=over(r+70*light,g+30*light,b+12*light,alpha,cr,cg,cb);
                   liq++; depth++; continue;
@@ -3620,6 +3669,31 @@ function ENGINE(env) {
                 r = (90 + sh) * f; g = (225 + sh) * f; b = 60 * f;
                 if (liq === 0) { r += 60; g += 30; b += 50; }
                 lbuf[i] = LB(rgb(20, 60, 10)); liq++; depth++; break;
+              }
+              case MUD: {
+                // wet earth: dark brown, glossy on top while it's wet, lighter and duller as it dries
+                const sh = (shade[i] & 15) - 8, wet = life[i] / 255, above = y > 0 ? grid[i - W] : E;
+                r = 92 - wet * 34 + sh; g = 66 - wet * 26 + sh * 0.8; b = 44 - wet * 16 + sh * 0.6;
+                if (above !== MUD && above !== WATER) { r += 18 + wet * 30; g += 14 + wet * 24; b += 10 + wet * 22; if (wet > 0.6 && ((x * 3 + (fc >> 2)) % 23) === 0) { r += 60; g += 55; b += 50; } }
+                depth++; liq = 0; break;
+              }
+              case DIRT: {
+                // dry earth: speckled browns, a little lighter on the top crust
+                const sh = shade[i], n = (sh & 15) - 8, above = y > 0 ? grid[i - W] : E;
+                r = 132 + n * 1.4; g = 98 + n * 1.1; b = 64 + n * 0.8;
+                if ((sh >> 4) === 0) { r -= 34; g -= 28; b -= 20; } else if ((sh >> 4) === 15) { r += 22; g += 18; b += 12; }
+                if (above !== DIRT && above !== MUD) { r += 14; g += 12; b += 8; }
+                depth++; liq = 0; break;
+              }
+              case GRAVEL: {
+                // loose stones: each grain its own grey or brown, lit on top and shadowed below
+                const sh = shade[i], k = sh >> 6, n = (sh & 15) - 8;
+                const base = k === 0 ? [128, 124, 118] : k === 1 ? [104, 100, 96] : k === 2 ? [146, 136, 120] : [84, 82, 80];
+                r = base[0] + n; g = base[1] + n; b = base[2] + n;
+                const above = y > 0 ? grid[i - W] : E, below = y + 1 < H ? grid[i + W] : STONE;
+                if (above !== GRAVEL) { r += 26; g += 26; b += 24; } else if (below !== GRAVEL) { r -= 22; g -= 22; b -= 20; }
+                if (((x + y * 3) & 3) === 0) { r -= 16; g -= 16; b -= 14; }
+                depth++; liq = 0; break;
               }
               case SNOW: {
                 // bright crust on top, cool blue-grey further in and along the open sides, so a drift reads as a shape
@@ -3845,7 +3919,7 @@ function ENGINE(env) {
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
     boxCol = msg.boxCol; bodyBg = msg.bodyBg; back = msg.back || null;
     life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N); textureSource = opts.materialAware ? new Int32Array(N).fill(-1) : null;
-    for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } }
+    for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } else if (grid[i] === MUD) life[i] = 255; }
     buriedLayers=new Map(msg.buriedLayers||[]);exposedLayers=new Map();
     if (rigid) growFuel();
     initGrid = grid.slice();
@@ -3876,8 +3950,8 @@ function ENGINE(env) {
     awake.fill(1); awakeNext.fill(1);
   }
   function remap(o, map) {
-    const LOOSE = new Uint8Array(32);
-    for (const m of [SNOW, WATER, ICE, SAND, GLASS, PLANT, ASH, OIL, STONE, WOOD, POWDER, ACID, LAVA, STEAM, SMOKE]) LOOSE[m] = 1;
+    const LOOSE = new Uint8Array(40);
+    for (const m of [SNOW, WATER, ICE, SAND, MUD, GRAVEL, DIRT, GLASS, PLANT, ASH, OIL, STONE, WOOD, POWDER, ACID, LAVA, STEAM, SMOKE]) LOOSE[m] = 1;
     if (map.same) {
       // same layout, only shifted sideways: carry everything over exactly, page damage included
       const mapX = x => x < map.oL ? Math.round(x * map.nL / Math.max(1, map.oL))

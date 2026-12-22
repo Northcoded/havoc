@@ -15,8 +15,8 @@
   if (window.ElementsWorld) return;
   const R = Math.random;
   const M = { E: 0, SAND: 1, WATER: 2, ICE: 3, FIRE: 4, WOOD: 5, STEAM: 6, STONE: 7, OIL: 8, LAVA: 9, EMBER: 10, ASH: 11, SMOKE: 12, SNOW: 13,
-    PAGE: 14, GLASS: 15, WIRE: 16, BULB: 17, PLANT: 18, ACID: 19, FUME: 20, POWDER: 21, BOLT: 22, SURF: 23, PIXEL: 24, DRIP: 25, KELP: 26, PAD: 27, HOLO: 28, FIREWORK: 30, LIGHTNING: 31 };
-  const { E, SAND, WATER, ICE, FIRE, WOOD, STEAM, STONE, OIL, LAVA, SNOW, PLANT, ACID, POWDER, FIREWORK, LIGHTNING, HOLO } = M;
+    PAGE: 14, GLASS: 15, WIRE: 16, BULB: 17, PLANT: 18, ACID: 19, FUME: 20, POWDER: 21, BOLT: 22, SURF: 23, PIXEL: 24, DRIP: 25, KELP: 26, PAD: 27, HOLO: 28, FIREWORK: 30, LIGHTNING: 31, MUD: 32, GRAVEL: 33, DIRT: 34 };
+  const { E, SAND, WATER, ICE, FIRE, WOOD, STEAM, STONE, OIL, LAVA, SNOW, PLANT, ACID, POWDER, FIREWORK, LIGHTNING, HOLO, MUD, GRAVEL, DIRT } = M;
   const here = (document.currentScript && document.currentScript.src) || new URL('vendor/elements-engine.js', location.href).href;
   const CORE = here.replace(/elements-engine\.js(\?.*)?$/, 'elements-core.js$1');
 
@@ -441,9 +441,25 @@
       const idOf = new Map(), area = innerWidth * innerHeight;
       const boxAbove = el => { for (let e = el && el.parentElement; e; e = e.parentElement) if (idOf.has(e)) return idOf.get(e); return 0; };
 
+      // 0. loose ground: an element marked data-havoc-fill="dirt" (or mud, gravel, sand, snow, water) is the real material
+      // from the start, not a picture of it, so a demo yard's mounds pile, wash into mud and take ruts. "mound" shapes it as a heap.
+      if (cfg.materialAware) {
+        const FILL = { dirt: M.DIRT, mud: M.MUD, gravel: M.GRAVEL, sand: M.SAND, snow: M.SNOW, water: M.WATER };
+        for (const el of document.querySelectorAll('[data-havoc-fill]')) {
+          const m = FILL[el.dataset.havocFill]; if (!m || ours(el)) continue;
+          const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) continue;
+          const b = cellBox(r, clipOf(el.parentElement)), mound = el.dataset.havocShape === 'mound', w = b.rx1 - b.rx0, h = b.ry1 - b.ry0;
+          for (let y = b.y0; y < b.y1; y++) for (let x = b.x0; x < b.x1; x++) {
+            if (mound) { const u = (x + 0.5 - b.rx0) / w * 2 - 1, v = (b.ry1 - y - 0.5) / h; if (v > Math.sqrt(Math.max(0, 1 - u * u))) continue; }
+            const i = y * W + x; if (grid[i]) continue; grid[i] = m; layer[i] = 0;
+          }
+          if (!hiddenSources.has(el)) { hiddenSources.set(el, el.style.visibility); el.style.visibility = 'hidden'; }
+        }
+      }
       // 1. panels: a visible background or border, smaller than most of the screen (the big ones are the backdrop)
       for (const el of document.body.querySelectorAll('*')) {
         if (ours(el) || /^(SCRIPT|STYLE|SVG|PATH|IMG|CANVAS|BR|HTML|BODY)$/i.test(el.tagName)) continue;
+        if (el.closest('[data-havoc-fill]')) continue;
         // Native controls are captured by their dedicated silhouette pass, not their UA background rectangle.
         if (cfg.materialAware && el.matches('input[type=range], input[type=checkbox], input[type=radio]')) continue;
         const r = el.getBoundingClientRect();
@@ -1209,6 +1225,9 @@
       T_(WOOD, '', 'Wood', 'Chars, then burns as embers', '#9a6a40', '<path d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7H17ZM12 22v-3"/>'),
       T_(STEAM, '', 'Steam', 'Rises, then comes back down as rain', '#c9ced8', '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>'),
       T_(STONE, '', 'Stone', 'Walls and floors', '#8c8f98', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 9v6M16 15v6M16 3v6M3 15h18M3 9h18M8 15v6M8 3v6"/>'),
+      T_(DIRT, '', 'Dirt', 'Piles up; turns to mud in water and rain', '#8a6440', '<path d="M3 20h18M4.5 20c1.5-5 4-8 7.5-8s6 3 7.5 8"/>'),
+      T_(MUD, '', 'Mud', 'Thick and slow; heavy things sink in; dries back to dirt', '#5a3e28', '<path d="M3 17c2.2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 2 1 3 1.5M5 20.5h14"/>'),
+      T_(GRAVEL, '', 'Gravel', 'Heavy loose stones; piles steep, sinks in water', '#8f8a82', '<path d="M4 19.5h16M6 19.5a2.5 2.5 0 0 1 5 0M10.5 19.5a3 3 0 0 1 6 0M8 15a2.2 2.2 0 0 1 4.4 0"/>'),
       T_(E, '=', 'Eraser', 'Clears anything', '#ffffff', '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7M5 11l9 9"/>'),
     ];
 
@@ -1404,7 +1423,10 @@
         sound:{ s:'M4 9h3.5L12 5v14l-4.5-4H4zM16 9a4.2 4.2 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11', f:'M4 9h3.5L12 5v14l-4.5-4H4z' },
         pause:{ s:'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', f:'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' },
         rebuild:{ s:'M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5' },
-        exit:{ s:'M6 6l12 12M18 6L6 18' }
+        exit:{ s:'M6 6l12 12M18 6L6 18' },
+        dirt:{ s:'M3 20.5h18M4.5 20.5c1.5-5 4-8 7.5-8s6 3 7.5 8M9 17h.01M14 16h.01M12 18.5h.01', f:'M4.5 20.5c1.5-5 4-8 7.5-8s6 3 7.5 8z' },
+        mud:{ s:'M3 17c2.2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 2 1 3 1.5M5 20.5h14M10 12.5c0-2 2-3.5 2-6 1.5 1.5 2.2 3.2 2 5', f:'M3 17c2.2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 2 1 3 1.5v3.5H3z' },
+        gravel:{ s:'M4 19.5h16M6 19.5a2.5 2.5 0 0 1 5 0M10.5 19.5a3 3 0 0 1 6 0M8 15a2.2 2.2 0 0 1 4.4 0M14.5 15.5a2 2 0 0 1 4 0', f:'M6 19.5a2.5 2.5 0 0 1 5 0M10.5 19.5a3 3 0 0 1 6 0' }
       };
       const CELL = 2;   // finer grain reads as texture, not blocks
       const R = Math.random;
@@ -1623,7 +1645,7 @@
       'Ice':['ice','#a8e6ff','ice','Freezes solid'], 'Sand':['sand','#e8c37a','sand','Piles up'], 'Holly':['leaf','#5fd17a','holly','Grows'],
       'Acid':['acid','#9cff57','acid','Eats through'], 'Gunpowder':['powder','#b9bfc9','powder','Explodes in fire','Powder'], 'Holo':['holo','#b48cff','holo','Glows'],
       'Oil':['oil','#c9a868','oil','Floats and burns'], 'Wood':['wood','#d09a64','wood','Builds a beam'], 'Steam':['steam','#d6dee2','steam','Rises and cools'],
-      'Stone':['stone','#aab0b6','stone','Builds a wall'], 'Eraser':['eraser','#eae9df','eraser','Clears matter'],
+      'Stone':['stone','#aab0b6','stone','Builds a wall'], 'Dirt':['dirt','#b08456','sand','Turns to mud when wet'], 'Mud':['mud','#8a6040','oil','Heavy things sink in'], 'Gravel':['gravel','#b4aea4','sand','Piles steep'], 'Eraser':['eraser','#eae9df','eraser','Clears matter'],
       'Snowfall':['environment','#e8f2ff','snow','Snow from above'], 'Storm':['storm','#9fb7ff','storm','Rain and wind'], 'Wind':['wind','#cfe8ff','wind','Blows sideways: tap to change'],
       'Black hole':['hole','#e0a8ff','hole','Swallows everything'], 'Gravity':['gravity','#c6a8ff','gravity','Pulls to the pointer'],
       'Heat view':['thermo','#ff9a7a',null,'Shows temperature'], 'Look: sharp or pixel':['eye','#cfe8ff',null,'Sharp or pixel','Look'], 'Sound':['sound','#d9ee9d',null,'On or off'],
@@ -1836,7 +1858,7 @@
         if(mode==='elements')continue;
         if(mode==='physics'){b.textContent='Classic Physics';settings.append(b);continue;}
         let group=maps[world];
-        if(id?.startsWith('t') && /^t\d+$/.test(id))group=2;
+        if(id?.startsWith('t') && /^t\d+$/.test(id))group=['t32','t33','t34'].includes(id)?3:2;   // earth goes with the weather, in World
         if(['snowfall','storm','lights','settle','tilt'].includes(id))group=3;
         if(id==='ignite')group=1;
         if(group==null)continue;

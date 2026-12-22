@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hardhat Hill Building Co. — a made-up construction site for Havoc</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(#bcd7ea,#e9eef0 55%,#e2d9c8);color:#1f1d1a;font:16px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif;min-height:100vh;overflow-x:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px;background:#1f1d1a;color:#f6c343}
+  header b{font:900 22px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.02em}
+  header nav{display:flex;gap:18px;font-weight:700;font-size:14px;color:#f3efe6}
+  .tape{height:18px;background:repeating-linear-gradient(-45deg,#f6c343 0 16px,#1f1d1a 16px 32px)}
+  .site{position:relative;height:calc(100vh - 82px);min-height:560px}
+  .sign{position:absolute;left:4%;top:5%;width:min(420px,40vw);background:#fffdf6;border:4px solid #1f1d1a;border-radius:10px;padding:18px 22px;box-shadow:0 10px 0 #0002}
+  .sign h1{margin:0 0 6px;font:900 clamp(22px,2.6vw,34px)/1.05 ui-sans-serif,system-ui,sans-serif}
+  .sign p{margin:0 0 4px}
+  .sign small{color:#6b655c}
+  .office{position:absolute;right:5%;top:12%;width:min(300px,30vw);height:150px;background:#e9e2d4;border:3px solid #6b655c;border-radius:6px;padding:14px 16px}
+  .office h2{margin:0 0 6px;font-size:18px}
+  .office .win{display:inline-block;width:56px;height:38px;margin:6px 8px 0 0;background:#9fc4dc;border:3px solid #6b655c}
+  .safety{position:absolute;right:calc(5% + min(300px,30vw) + 24px);top:16%;width:150px;background:#2f8a4a;color:#fff;border-radius:8px;padding:10px 12px;font-weight:800;text-align:center;font-size:14px}
+  .safety span{display:block;font-size:34px;line-height:1.1}
+  .scaffold{position:absolute;left:47%;bottom:30%;width:150px;height:200px}
+  .scaffold i{position:absolute;background:#8d949a}
+  .wall{position:absolute;left:26%;bottom:22%;display:grid;grid-template-columns:repeat(5,46px);gap:3px}
+  .wall i{display:block;height:24px;background:#b8b2a8;border:2px solid #8f887d;border-radius:2px}
+  .wall i:nth-child(10n+6){margin-left:-24px}
+  .beam{position:absolute;left:44%;bottom:calc(30% + 200px);width:240px;height:22px;background:#c7472e;border-radius:3px}
+  .pallet{position:absolute;left:66%;bottom:22%;width:120px;height:26px;background:repeating-linear-gradient(90deg,#b58552 0 18px,#8c6038 18px 24px);border-radius:2px}
+  .cone{position:absolute;bottom:22%;width:0;height:0;border-left:18px solid transparent;border-right:18px solid transparent;border-bottom:44px solid #f2752b}
+  .ground{position:absolute;left:0;right:0;bottom:0;height:22%;background:#6f5236}
+  .mound{position:absolute;bottom:22%}
+  .puddle{position:absolute;bottom:22%;height:18px}
+  .hint{position:absolute;left:4%;top:calc(5% + 250px);max-width:300px;background:#fffdf6e6;border-radius:8px;padding:8px 12px;font-size:13px;border:2px solid #1f1d1a}
+</style>
+</head>
+<body>
+<header><b>HARDHAT HILL BUILDING CO.</b><nav><span>Projects</span><span>Equipment</span><span>Safety</span><span>Contact</span></nav></header>
+<div class="tape"></div>
+<main class="site">
+  <section class="sign" data-havoc-material="wood">
+    <h1>Coming soon: a building.</h1>
+    <p>Phase one: dig a hole. Phase two: worry about the hole.</p>
+    <small>A made-up construction site for Havoc. Nobody is building anything.</small>
+  </section>
+  <div class="safety" data-havoc-material="metal"><span>0</span>days since<br>something fell over</div>
+  <section class="office" data-havoc-material="metal">
+    <h2>Site office</h2>
+    <div>Hard hats past this point.</div>
+    <span class="win" data-havoc-material="glass"></span><span class="win" data-havoc-material="glass"></span>
+  </section>
+
+  <div class="scaffold" aria-hidden="true">
+    <i data-havoc-material="metal" style="left:0;top:0;width:8px;height:200px"></i>
+    <i data-havoc-material="metal" style="right:0;top:0;width:8px;height:200px"></i>
+    <i data-havoc-material="wood" style="left:0;top:60px;width:150px;height:10px;background:#a77a48"></i>
+    <i data-havoc-material="wood" style="left:0;top:130px;width:150px;height:10px;background:#a77a48"></i>
+  </div>
+  <div class="beam" data-havoc-material="metal" aria-hidden="true"></div>
+  <div class="wall" aria-hidden="true">
+    <i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i>
+    <i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i>
+    <i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i><i data-havoc-material="stone"></i>
+  </div>
+  <div class="pallet" data-havoc-material="wood" aria-hidden="true"></div>
+  <div class="cone" data-havoc-material="plastic" style="left:60%" aria-hidden="true"></div>
+  <div class="cone" data-havoc-material="plastic" style="left:85%" aria-hidden="true"></div>
+
+  <!-- the ground is real material: dirt and gravel heaps, and a puddle of mud -->
+  <div class="mound" data-havoc-fill="dirt" data-havoc-shape="mound" style="left:2%;width:24%;height:150px;background:#8a6440"></div>
+  <div class="mound" data-havoc-fill="gravel" data-havoc-shape="mound" style="left:72%;width:18%;height:110px;background:#8f8a82"></div>
+  <div class="puddle" data-havoc-fill="mud" style="left:38%;width:20%;background:#5a3e28"></div>
+  <div class="ground" data-havoc-fill="dirt"></div>
+  <p class="hint">Try <b>Storm</b> on the dirt, drop a <b>Weight</b> in the mud, or knock the beam off the scaffold.</p>
+</main>
+<script src="bar.js"></script>
+</body>
+</html>
