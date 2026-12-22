@@ -34,7 +34,10 @@ The first tagged release of Havoc, a physics playground that turns a webpage int
 - The container image is `linux/amd64` only.
 - No authentication; don't expose it publicly without a proxy in front.
 - CPU-heavy on large windows and older phones.
-- No licence yet (decide before tagging).
+
+### Licence
+
+MIT. Matter.js and the sample photos keep their own terms (see THIRD_PARTY_NOTICES.md).
 
 ### Install
 

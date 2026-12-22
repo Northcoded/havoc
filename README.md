@@ -6,6 +6,7 @@
   <a href="https://github.com/Northcoded/havoc/actions/workflows/image.yml"><img alt="Build" src="https://github.com/Northcoded/havoc/actions/workflows/image.yml/badge.svg"></a>
   <img alt="Container image: ghcr.io/northcoded/havoc" src="https://img.shields.io/badge/container-ghcr.io%2Fnorthcoded%2Fhavoc-2b3137?logo=docker&logoColor=white">
   <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-0-73F2BD">
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-73F2BD"></a>
 </p>
 
 **Havoc turns a webpage into a physical world.** Shoot the headline and the letters fall. Set a photo alight and it burns from a glowing edge. Pour water and it pools on the cards below. When you're done, press Escape and the page comes back exactly as it was.
@@ -180,7 +181,7 @@ Havoc is developed with a lot of help from AI coding assistants. Every change is
 
 ## Licence
 
-Havoc doesn't have a licence yet. Until one is added, the code is publicly visible but all rights are reserved, so please ask before reusing it. The sample photos in `public/assets/photos` are CC0 or public domain, credited on the page.
+Havoc is released under the [MIT licence](LICENSE): use it, change it and share it, commercially or not, as long as the copyright notice comes along. Matter.js (MIT) and the sample photos (CC0 and public domain) keep their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 

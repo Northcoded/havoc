@@ -62,4 +62,4 @@ Havoc is built with a lot of help from AI coding assistants, and contributions m
 
 ## Licence
 
-Havoc doesn't have a licence yet, so please hold off on substantial contributions until one is chosen, or say in your PR that you're happy for your change to be released under whatever licence the project adopts.
+Havoc is MIT licensed. By sending a pull request you agree that your contribution is released under the same [licence](LICENSE).

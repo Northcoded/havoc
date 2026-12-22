@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Launch preparation (21 December 2026)
 
+- **Licensed under MIT**, with third-party notices for Matter.js and the sample photos.
 - **Tool ring:** on a computer the playground hides its toolbar. Right-click (or the menu key, or Shift+F10) opens a ring of tool groups around the pointer, with the group's tools fanned out around it, and the scroll wheel sets the size. Escape closes the ring first. **Controls → Toolbar** brings the full bar back. Phones and the lab keep their bars, and the right mouse button no longer fires the tool in hand.
 
 - New README with banner, demo recording, screenshots, Docker Compose quick start and a privacy section.

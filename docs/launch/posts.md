@@ -37,7 +37,7 @@ services:
 
 There's also a lab page with 13 repeatable experiments (a bridge that sags then cracks, wood vs metal in a pool, heated glass) that I use to check the physics hasn't regressed.
 
-Honest caveats: it's a toy, it leans on your CPU, the image is amd64 only for now, and there's no login, so don't put it on the open internet without your proxy's auth. I build it with a lot of help from AI coding assistants, and test every change in a real browser.
+MIT licensed. Honest caveats: it's a toy, it leans on your CPU, the image is amd64 only for now, and there's no login, so don't put it on the open internet without your proxy's auth. I build it with a lot of help from AI coding assistants, and test every change in a real browser.
 
 Repo, compose file and docs: https://github.com/Northcoded/havoc
 
@@ -84,7 +84,7 @@ Havoc turns the page you're looking at into materials you can wreck. Text and im
 
 Some details I enjoyed working out: paper wicks water and damp edges stop burning; pictures break into their own pixels, which keep their colour as they fall; beams sag before they crack; water only shows reflections once a pool is still.
 
-It's plain JS with no build step and no runtime dependencies beyond Matter.js. There's a lab with 13 repeatable experiments and browser tests that play them. You can self-host it as a single read-only container that stores nothing.
+It's MIT-licensed plain JS with no build step and no runtime dependencies beyond Matter.js. There's a lab with 13 repeatable experiments and browser tests that play them. You can self-host it as a single read-only container that stores nothing.
 
 No hosted demo yet, sorry. `docker run -p 127.0.0.1:8797:8797 ghcr.io/northcoded/havoc` or `npm start` from a clone.
 
