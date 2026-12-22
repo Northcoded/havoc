@@ -407,9 +407,20 @@
     let run = 0, pictures = 0, foreign = 0;   // last read: images/icons turned into material, and how many came from other sites   // bumped on every start and stop, so callbacks from a closed run do nothing
 
     const fragmentCache=new Map(),hiddenSources=new Map();
+    // A letter that has fallen out of the page: hide that one character of the real text with a CSS highlight, so the gap
+    // shows whatever is really behind it (a gradient, a photo) instead of a patch of flat colour that leaves an outline.
+    const goneText = (window.CSS && window.CSS.highlights && typeof window.Highlight === 'function') ? new window.Highlight() : null;   // window.CSS: this file has its own CSS string
+    let glyphRanges = new Map(), goneShown = new Set();
+    if (goneText && cfg.materialAware) {
+      window.CSS.highlights.set('havoc-gone', goneText);
+      const st = document.createElement('style'); st.setAttribute('data-havoc-ignore', '');
+      st.textContent = '::highlight(havoc-gone){color:transparent;text-shadow:none;text-decoration-color:transparent}';
+      document.head.append(st);
+    }
     function restoreSources(){
       for(const [el,value] of hiddenSources)el.style.visibility=value;
       hiddenSources.clear();fragmentCache.clear();
+      if (goneText) goneText.clear(); goneShown.clear();
     }
     async function rasterize(my) {
       restoreSources();
@@ -422,7 +433,19 @@
       let found = null; for (let e = document.elementFromPoint(innerWidth * 0.6, innerHeight * 0.5); e && !found; e = e.parentElement) found = pick(e);
       const bodyBg = (cfg.materialAware ? (pick(document.body) || pick(document.documentElement) || found || [255,255,255]) : (found || pick(document.body) || pick(document.documentElement) || [255,255,255])).slice(0,3);
       const back = new Uint8Array(N * 3); for (let i = 0; i < N; i++) { back[i * 3] = bodyBg[0]; back[i * 3 + 1] = bodyBg[1]; back[i * 3 + 2] = bodyBg[2]; }
-      const L = { under: new Map(), textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg, back };
+      // a gradient on the page itself (a sky, say): sample it, so a gap shows the sky and not a flat white
+      if (cfg.materialAware) for (const el of [document.documentElement, document.body]) {
+        const csb = getComputedStyle(el); if (!gradLayers(csb).length) continue;
+        const r = el === document.documentElement ? { left: 0, top: -scrollY, width: innerWidth, height: Math.max(innerHeight, document.documentElement.scrollHeight) } : (() => { const q = el.getBoundingClientRect(); return { left: q.left, top: q.top, width: q.width, height: Math.max(q.height, innerHeight - q.top) }; })();
+        try {
+          const bc = document.createElement('canvas'); bc.width = W; bc.height = H;
+          const bx = bc.getContext('2d', { willReadFrequently: true }); bx.fillStyle = `rgb(${bodyBg.join(',')})`; bx.fillRect(0, 0, W, H);
+          bx.scale(1 / CELL, 1 / CELL); paintBackground(bx, csb, r.left, r.top, r.width, r.height);
+          const d = bx.getImageData(0, 0, W, H).data; for (let i = 0; i < N; i++) { back[i * 3] = d[i * 4]; back[i * 3 + 1] = d[i * 4 + 1]; back[i * 3 + 2] = d[i * 4 + 2]; }
+        } catch {}
+      }
+      let glyphRange = null;
+      const L = { glyphRanges: new Map(), under: new Map(), textures: [], W, H, N, grid, colR, colG, colB, owner, layer, boxOf, els, boxCol, bodyBg, back };
       if (AMBIENT) return L;
       const materialOf = (el, fallback) => {
         if (!cfg.materialAware) return 'legacy';
@@ -615,6 +638,7 @@
           const hi=document.createElement('canvas');hi.width=Math.ceil(cw*CELL*DPR);hi.height=Math.ceil(ch*CELL*DPR);
           const hx=hi.getContext('2d');hx.scale(DPR,DPR);hx.font=tx.font;hx.fillStyle=cs.color;if('letterSpacing' in hx)hx.letterSpacing=tx.letterSpacing;hx.fillText(text,r.left-x0*CELL,r.top-y0*CELL+asc);
           els[id-1].glyph = words + 1;
+          if (glyphRange) L.glyphRanges.set(id, glyphRange.cloneRange());
           L.textures.push({id,canvas:hi,x:x0,y:y0,w:cw,h:ch});
         }
         const cx0 = Math.max(0, Math.floor(clip.l / CELL)), cx1 = Math.min(W, Math.ceil(clip.r / CELL)), cy0 = Math.max(0, Math.floor(clip.t / CELL)), cy1 = Math.min(H, Math.ceil(clip.b / CELL));
@@ -635,7 +659,7 @@
         const re = /\S+/g; let mt;
         while ((mt = re.exec(n.nodeValue))) { range.setStart(n, mt.index); range.setEnd(n, mt.index + mt[0].length); const r = range.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue; if(cfg.materialAware&&glyphCount<2400){
           // Match original Physics: capture each visible character using its DOM Range geometry.
-          let offset=mt.index;for(const glyph of mt[0]){range.setStart(n,offset);offset+=glyph.length;range.setEnd(n,offset);const gr=range.getBoundingClientRect();if(gr.width&&gr.height){drawWord(glyph,gr,el,cs);glyphCount++;}}
+          let offset=mt.index;for(const glyph of mt[0]){range.setStart(n,offset);offset+=glyph.length;range.setEnd(n,offset);const gr=range.getBoundingClientRect();if(gr.width&&gr.height){glyphRange=range;drawWord(glyph,gr,el,cs);glyphRange=null;glyphCount++;}}
         }else drawWord(mt[0], r, el, cs); words++; }
       }
       for (const el of document.body.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), textarea')) {
@@ -756,9 +780,9 @@
     function sendInit(L, remapFrom) {
       gen++;
       fray.clear();
-      textureAtlas=L.textures; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
+      textureAtlas=L.textures; glyphRanges=L.glyphRanges; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
-      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg, back: L.back };
+      const msg = { t: 'init', profiles, captured:cfg.rigid?L.textures.map(t=>t.id):[], rigid: !!cfg.rigid, materialAware: !!cfg.materialAware, buriedLayers: Array.from(L.buried||[]), gen, W: L.W, H: L.H, grid: L.grid, colR: L.colR, colG: L.colG, colB: L.colB, owner: L.owner, layer: L.layer, boxOf: L.boxOf, els: L.els, boxCol: L.boxCol, bodyBg: L.bodyBg, back: L.back, hideGone: !!goneText };
       if (remapFrom) { msg.remap = true; msg.map = { same: false }; }
       lay = { W: L.W, H: L.H };
       W = L.W; H = L.H; HW = Math.ceil(W / 4); HH = Math.ceil(H / 4);
@@ -802,6 +826,7 @@
       mask.clearRect(0,0,textureMask.width,textureMask.height);
       if(!cfg.rigid && frame.textureDamage){mask.fillStyle='#fff';for(let i=0;i<frame.textureDamage.length;i++)if(frame.textureDamage[i]===1&&textureOwners[i])mask.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);}
       const byId=new Map(textureAtlas.map(t=>[t.id,t]));
+      if(goneText)for(const id of frame.detached||[]){const r=glyphRanges.get(id);if(r&&!goneShown.has(id)){goneShown.add(id);goneText.add(r);}}
       for(const id of frame.detached||[]){
         const el=byId.get(id)?.element;
         if(el && !hiddenSources.has(el)){
@@ -1206,6 +1231,15 @@
       }
     }
 
+    // the digger: one click scoops the loose ground under the pointer into the bucket, the next tips it out
+    let digFull=false;
+    function digToggle(x,y,e){
+      if(!digFull){q(['dig',x,y,Math.max(5,Math.round(S.brush*2.4))]);digFull=true;}
+      else{q(['dump',x,y]);digFull=false;}
+      const n=document.createElement('div');n.className='rad-hint';n.setAttribute('data-havoc-ignore','');
+      n.innerHTML=digFull?'Bucket full · <kbd>click</kbd> to tip it out':'Tipped out · <kbd>click</kbd> to dig again';
+      root.querySelectorAll('.dig-note').forEach(o=>o.remove());n.classList.add('dig-note');root.append(n);setTimeout(()=>{n.style.opacity='0';setTimeout(()=>n.remove(),600);},1400);
+    }
     /* ---------------- Havoc's toolbar ---------------- */
     const T_ = (id, key, name, hint, color, icon) => ({ id, key, name, hint, color, icon });
     const TOOLS = [
@@ -1424,6 +1458,9 @@
         pause:{ s:'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', f:'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' },
         rebuild:{ s:'M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5' },
         exit:{ s:'M6 6l12 12M18 6L6 18' },
+        ball:{ s:'M12 2.5v8M16.5 15a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0M10.5 4h3M10.5 7h3', f:'M16.5 15a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0' },
+        roller:{ s:'M3 20.5h18M13.5 14a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0M9 14h.01M13 10.5l6-4.5h2v8h-7', f:'M13.5 14a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0' },
+        digger:{ s:'M4 4l7 5M11 9l4-1M15 8l5 5-3 5H10l1-6z', f:'M15 8l5 5-3 5H10l1-6z' },
         dirt:{ s:'M3 20.5h18M4.5 20.5c1.5-5 4-8 7.5-8s6 3 7.5 8M9 17h.01M14 16h.01M12 18.5h.01', f:'M4.5 20.5c1.5-5 4-8 7.5-8s6 3 7.5 8z' },
         mud:{ s:'M3 17c2.2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 2 1 3 1.5M5 20.5h14M10 12.5c0-2 2-3.5 2-6 1.5 1.5 2.2 3.2 2 5', f:'M3 17c2.2 0 3-1.5 5-1.5s3 1.5 5 1.5 3-1.5 5-1.5 2 1 3 1.5v3.5H3z' },
         gravel:{ s:'M4 19.5h16M6 19.5a2.5 2.5 0 0 1 5 0M10.5 19.5a3 3 0 0 1 6 0M8 15a2.2 2.2 0 0 1 4.4 0M14.5 15.5a2 2 0 0 1 4 0', f:'M6 19.5a2.5 2.5 0 0 1 5 0M10.5 19.5a3 3 0 0 1 6 0' }
@@ -1647,7 +1684,7 @@
       'Oil':['oil','#c9a868','oil','Floats and burns'], 'Wood':['wood','#d09a64','wood','Builds a beam'], 'Steam':['steam','#d6dee2','steam','Rises and cools'],
       'Stone':['stone','#aab0b6','stone','Builds a wall'], 'Dirt':['dirt','#b08456','sand','Turns to mud when wet'], 'Mud':['mud','#8a6040','oil','Heavy things sink in'], 'Gravel':['gravel','#b4aea4','sand','Piles steep'], 'Eraser':['eraser','#eae9df','eraser','Clears matter'],
       'Snowfall':['environment','#e8f2ff','snow','Snow from above'], 'Storm':['storm','#9fb7ff','storm','Rain and wind'], 'Wind':['wind','#cfe8ff','wind','Blows sideways: tap to change'],
-      'Black hole':['hole','#e0a8ff','hole','Swallows everything'], 'Gravity':['gravity','#c6a8ff','gravity','Pulls to the pointer'],
+      'Black hole':['hole','#e0a8ff','hole','Swallows everything'], 'Wrecking ball':['ball','#d4d8de','weight','Swings on a chain','Ball'], 'Roller':['roller','#f2c14a','weight','Drives along, flattens ground'], 'Digger':['digger','#f2a33a','sand','Click to scoop, again to dump'], 'Gravity':['gravity','#c6a8ff','gravity','Pulls to the pointer'],
       'Heat view':['thermo','#ff9a7a',null,'Shows temperature'], 'Look: sharp or pixel':['eye','#cfe8ff',null,'Sharp or pixel','Look'], 'Sound':['sound','#d9ee9d',null,'On or off'],
       'Pause':['pause','#eae9df',null,'Freezes time'], 'Rebuild the page':['rebuild','#9fe0d0',null,'Puts the page back','Rebuild'], 'Exit (Esc)':['exit','#ff8a7a',null,'Leaves the world','Exit'],
       'Toolbar':['controls','#d9ee9d',null,'Shows the full toolbar']
@@ -1842,7 +1879,7 @@
       const groups=['Physical tools','Destruction','Materials','Environment','Experimental forces'];
       const status=document.createElement('output');
       status.className='selection';
-      const maps={shoot:0,weight:0,grab:0,drop:0,dent:0,fracture:1,blast:1,cut:1,heat:1,pull:4,sink:4};
+      const maps={shoot:0,weight:0,ball:3,roller:3,dig:3,grab:0,drop:0,dent:0,fracture:1,blast:1,cut:1,heat:1,pull:4,sink:4};
       const selectGroup=index=>{
         for(const b of categories.children)b.setAttribute('aria-pressed',String(+b.dataset.group===index));
         for(const b of tools.children)b.hidden=+b.dataset.group!==index;
@@ -1915,7 +1952,7 @@
       if (PHONE) hud.classList.add('phone');
       hud.innerHTML = (PHONE ? `<div class="grab" aria-hidden="true"></div><div class="mini"></div>` : '') + `<div class="full"><div class="brand"><i></i>ELEMENTS</div>`
         + `<div class="modes" role="group" aria-label="Mode"><button data-mode="physics" aria-pressed="false">Physics</button><button data-mode="elements" class="on" aria-pressed="true">Elements</button></div><div class="sep"></div>`
-        + (cfg.materialAware?'<div class="modes" style="flex-wrap:wrap">'+(cfg.rigid?'<button data-world="shoot">Shoot</button><button data-world="weight">Weight</button><button data-world="grab">Grab</button><button data-world="dent">Dent</button><button data-world="fracture">Fracture</button><button data-world="sink">Black hole</button>':'')+'<button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
+        + (cfg.materialAware?'<div class="modes" style="flex-wrap:wrap">'+(cfg.rigid?'<button data-world="shoot">Shoot</button><button data-world="weight">Weight</button><button data-world="grab">Grab</button><button data-world="dent">Dent</button><button data-world="fracture">Fracture</button><button data-world="sink">Black hole</button><button data-world="ball">Wrecking ball</button><button data-world="roller">Roller</button><button data-world="dig">Digger</button>':'')+'<button data-world="blast">Blast</button><button data-world="pull">Gravity</button><button data-world="heat">Laser heat</button><button data-world="cut">Cut</button><button data-world="drop">Release</button></div>':'')
         + TOOLS.map(t => btn('t' + t.id, t.name, t.color, t.key, t.icon)).join('')
         + `<div class="sep"></div><label class="size">Size <input type="range" min="1" max="16" value="${S.brush}" aria-label="Brush size"></label><label class="size">Wind <input class="wind" type="range" min="-20" max="20" value="${Math.round(S.windBase * 10)}" aria-label="Wind"></label>`
         + (TILT_OK ? btn('tilt', 'Tilt to pour', '#9fd3c7', '', ICONS.tilt) : '') + btn('ignite', 'Ignite', '#ff7a1f', 'I', ICONS.ignite) + btn('snowfall', 'Snowfall', '#dfe8f7', 'S', ICONS.snowfall) + btn('storm', 'Storm', '#9fb4ff', 'T', ICONS.storm) + btn('heat', 'Heat view', '#ff6b3d', 'V', ICONS.heat) + btn('look', 'Look: sharp or pixel', '#fff', 'P', ICONS.look)
@@ -1931,7 +1968,7 @@
         if (hud.classList.contains('tucked') && !e.target.closest('.tuck')) { act('tuck'); e.stopPropagation(); return; }   // tucked: a click anywhere on the tab brings it back
         const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
         if (b.dataset.mode) { if (b.dataset.mode === 'physics') { if(api.settingsPanel)api.settingsPanel.querySelector('[data-restore]').click();else stop(); dispatchEvent(new CustomEvent('havoc:mode', { detail: 'physics' })); } return; }
-        if(b.dataset.world){S.worldName=b.dataset.world;S.worldLabel=b.textContent.trim()||S.worldLabel;if(PHONE)hud.classList.remove('open');S.worldTool=({dent:['dent',1],fracture:['fracture',1],grab:['grab',1],shoot:['shoot',1],weight:['weight',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
+        if(b.dataset.world){S.worldName=b.dataset.world;S.worldLabel=b.textContent.trim()||S.worldLabel;if(PHONE)hud.classList.remove('open');S.worldTool=({dent:['dent',1],fracture:['fracture',1],grab:['grab',1],shoot:['shoot',1],weight:['weight',1],ball:['ball',1],roller:['roller',1],dig:['dig',1],sink:['sink',1],blast:['blast',1],pull:['force',-6],heat:['heat',1000],cut:['cut',1],drop:['drop',1]})[b.dataset.world];syncHud();return;}
         if(/^t\d+$/.test(b.dataset.id)){S.worldTool=null;hud.querySelectorAll('[data-world]').forEach(n=>n.classList.remove('on'));}
         act(b.dataset.id);
       });
@@ -1959,7 +1996,7 @@
           + (held ? '' : '<span class="gap"></span>') + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
       cv?.classList.toggle('aim',S.worldTool?.[0]==='shoot');
-      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({dent:'dent',fracture:'fracture',grab:'grab',shoot:'shoot',weight:'weight',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+      hud.querySelectorAll('[data-world]').forEach(b=>{const k=({dent:'dent',fracture:'fracture',grab:'grab',shoot:'shoot',weight:'weight',ball:'ball',roller:'roller',dig:'dig',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
       hud.querySelectorAll('button[data-id]').forEach(b => {
         const id = b.dataset.id;
         b.classList.toggle('on', (!S.worldTool && id === 't' + S.tool) || (id === 'snowfall' && S.snowing) || (id === 'pause' && S.paused) || (id === 'lights' && S.lightMode !== 3) || (id === 'look' && !S.sharp) || (id === 'storm' && S.storm) || (id === 'heat' && S.heatView) || (id === 'settle' && !S.snowEverywhere) || (id === 'sound' && S.sound) || (id === 'tilt' && window.CadenceTilt && window.CadenceTilt.wanted()));
@@ -2045,7 +2082,7 @@
       addEventListener('pointermove', onMouse, { passive: true });
       addEventListener('resize', onResize);
       if (!AMBIENT) {
-        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
+        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='dig'){digToggle(px,py,e);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
         cv.addEventListener('pointermove', e => { if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
           if (down && S.worldTool?.[0]==='cut') { const [x, y] = toGrid(e); if (Math.abs(x - px) + Math.abs(y - py) >= 1) { q(['slice', px, py, x, y]); px = x; py = y; } return; }
           if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });

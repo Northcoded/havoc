@@ -31,7 +31,10 @@ function ENGINE(env) {
 
   let W = 0, H = 0, N = 0, gen = 0;
   let grid, life, shade, stamp, owner, colR, colG, colB, pristine, layer, boxOf, initGrid;
+  const bucket = [];   // what the digger is carrying: material, life, material, life…
   let back = null;   // the backdrop's colour per cell (big page containers included)
+  // when the page hides a fallen letter's own text (a CSS highlight), its empty cells are drawn see-through, not covered
+  let hideGone = false, origOwner = null, glyphEl = null;
   let els = [null], boxCol = [], boxGone = new Uint8Array(0), bodyBg = [12, 17, 28];
   const HB = 4; let HW = 0, HH = 0, T, T2;
   let spR, spG, spB, emR, emG, emB, opq, trn, inR, inG, inB, outR, outG, outB;
@@ -62,7 +65,7 @@ function ENGINE(env) {
   let inWall = new Uint16Array(1);
   // a cell knocked out of a box: show the wall behind if the box sits in one, otherwise a hole
   // (a wall's own open background has nothing to knock out: only its rim makes a hole)
-  const knock = i => { if (layer[i] === 1 && wallBox[boxOf[i]]) { if (rimCell[i]) hole[i] = 1; } else if (layer[i] === 1) vacate(i); else hole[i] = 1; };
+  const knock = i => { if (layer[i] === 1 && wallBox[boxOf[i]]) { if (rimCell[i]) hole[i] = 1; } else if (layer[i] === 1) vacate(i); else if (!(layer[i] === 2 && wallBox[boxOf[i]] && !boxGone[boxOf[i]])) hole[i] = 1; };   // a letter shot off a wall leaves the wall, not a hole
   let rimCell = new Uint8Array(1);
   const vacate = i => { const w = inWall[boxOf[i]]; if (w && !boxGone[w]) { boxOf[i] = w; layer[i] = 1; } else hole[i] = 1; };
   function set(x, y, m, l) {
@@ -253,7 +256,7 @@ function ENGINE(env) {
     x = Math.round(x); y = Math.round(y);
     if (x < 0 || x >= W || y < 0 || y >= H) return;
     const i = y * W + x;
-    if (grid[i] !== PAGE || els[owner[i]]?.material === 'metal') { if (grid[i] === E && layer[i] === 2) hole[i] = 1; return; }
+    if (grid[i] !== PAGE || els[owner[i]]?.material === 'metal') { if (grid[i] === E && layer[i] === 2) knock(i); return; }
     const mat=els[owner[i]]?.material, soft=SOFT[mat];
     // every cell that comes out falls as its own colour: near the hit it flies, further off it lets go a moment later
     const far = Math.hypot(x - lastShot.x, y - lastShot.y);
@@ -2236,7 +2239,8 @@ function ENGINE(env) {
   function createRigidWorld() {
     if (!globalThis.Matter && typeof importScripts === 'function') importScripts('matter.min.js', 'glyph-physics.js');
     const Matter = globalThis.Matter;
-    const { Engine, Bodies, Body, Composite } = Matter;
+    const { Engine, Bodies, Body, Composite, Constraint } = Matter;
+    const links = [];   // the wrecking ball's chain: joints between bodies, dropped once either end has left the world
     const engine = Engine.create();
     engine.gravity.scale = .00042;
     const world = engine.world, registry = new Map(), terrain = new Map();
@@ -2337,7 +2341,11 @@ function ENGINE(env) {
         boxes=HavocGlyph.outline(mask,cols,rows,left-.5,top-.5,cols,rows);
       }
       const b=s.glyph ? HavocGlyph.body(Matter,s.x,s.y,w,h,s.a,feel,boxes)
+        : s.round ? Bodies.circle(s.x,s.y,s.round,{...feel,angle:s.a})
         : Bodies.rectangle(s.x,s.y,w,h,{...feel,angle:s.a});
+      if(s.chainGroup)b.collisionFilter.group=s.chainGroup;
+      if(s.roller)b.roller=s.roller;
+      if(s.wrecker)b.wrecker=true;
       if(!s.glyph && (s.parentIdentity || s.shard) && s.edge.length>=3){
         const co=Math.cos(s.a),sn=Math.sin(s.a);
         const hull=Matter.Vertices.hull(Array.from(s.edge,k=>({x:s.x+s.dx[k]*co-s.dy[k]*sn,y:s.y+s.dx[k]*sn+s.dy[k]*co})));
@@ -2614,6 +2622,40 @@ function ENGINE(env) {
         else deform(s,x,y,energy*3);
         return;
       }
+      if (kind==='ball' || kind==='roller') {
+        // a disc of metal cells: the wrecking ball (on a chain from the top of the screen) or the roller (a drum that drives itself)
+        const R0=kind==='ball'?10:9, disc=(cx,cy,rad,shade)=>{
+          const s={x:cx,y:cy,n:0,material:'metal',bodyIdentity:++bodySequence,a:0,va:0,vx:0,vy:0,dx:[],dy:[],edge:[],cr:[],cg:[],cb:[],maxR:rad,round:rad};
+          for(let v=-rad;v<=rad;v++)for(let u=-rad;u<=rad;u++){const d=Math.hypot(u,v);if(d>rad+.3)continue;
+            s.dx.push(u);s.dy.push(v);if(d>rad-1)s.edge.push(s.n);
+            const lit=Math.max(0,1-Math.hypot(u+rad*.35,v+rad*.35)/(rad*1.3)),l=shade(u,v,d,lit);s.cr.push(l[0]);s.cg.push(l[1]);s.cb.push(l[2]);s.n++;}
+          s.cl=new Uint8Array(s.n);return s;};
+        if(kind==='roller'){
+          const dir=x<W/2?1:-1, s=disc(x,y,R0,(u,v,d,lit)=>{const band=d>R0-2?60:(Math.abs(u)<1.2||Math.abs(v)<1.2)?120:96;const l=band+lit*90;return [l+40,l+30,l-20];});
+          s.roller=dir;s.vx=dir*1.5;sprites.push(s);register(s);return;
+        }
+        // the wrecking ball: pinned at the top of the screen above where you click, let go from up to the side
+        // the ball starts where you click (open space, presumably) and the pivot is up and across from it, so it swings
+        // down and through towards the middle of the screen
+        const py=3, side=x<W/2?1:-1, drop=Math.max(20,y-py), px=Math.max(4,Math.min(W-4,x+side*drop*0.9));
+        const L=Math.hypot(x-px,y-py), th=Math.atan2(x-px,y-py);
+        const bx=x, by=y, group=-(bodySequence+1);
+        const ball=disc(bx,by,R0,(u,v,d,lit)=>{const l=40+lit*150+(d>R0-1?-12:0);return [l,l+4,l+10];});ball.chainGroup=group;ball.wrecker=true;
+        const n=Math.max(4,Math.floor((L-R0)/5)), dxu=Math.sin(th), dyu=Math.cos(th), step=(L-R0)/n;
+        const bodies=[];
+        for(let k=0;k<n;k++){
+          const cx=px+dxu*step*(k+.5), cy=py+dyu*step*(k+.5), s={x:cx,y:cy,n:0,material:'metal',bodyIdentity:++bodySequence,a:-th,va:0,vx:0,vy:0,dx:[],dy:[],edge:[],cr:[],cg:[],cb:[],maxR:3,chainGroup:group,front:true};   // the chain hangs in front of the page; the ball hits it
+          for(let v=-2;v<=2;v++)for(let u=-1;u<=1;u++){s.dx.push(u);s.dy.push(v);if(Math.abs(u)===1||Math.abs(v)===2)s.edge.push(s.n);const l=(k%2?92:120)+(u===-1?24:0);s.cr.push(l);s.cg.push(l+3);s.cb.push(l+8);s.n++;}
+          s.cl=new Uint8Array(s.n);sprites.push(s);bodies.push(register(s));
+        }
+        sprites.push(ball);const bb=register(ball);
+        const half={x:dxu*step/2,y:dyu*step/2};
+        const join=(o)=>{const c=Constraint.create({stiffness:.95,damping:.05,...o});Composite.add(world,c);links.push(c);};
+        join({pointA:{x:px,y:py},bodyB:bodies[0],pointB:{x:-half.x,y:-half.y},length:0});
+        for(let k=0;k+1<n;k++)join({bodyA:bodies[k],pointA:{x:half.x,y:half.y},bodyB:bodies[k+1],pointB:{x:-half.x,y:-half.y},length:.3});
+        join({bodyA:bodies[n-1],pointA:{x:half.x,y:half.y},bodyB:bb,pointB:{x:-dxu*R0,y:-dyu*R0},length:.3});
+        return;
+      }
       if (kind==='weight') {
         // Keep mass predictable. Vary machining marks and the brushed finish.
         const w=24,h=14,n=w*h, finish=bodySequence%3;
@@ -2864,6 +2906,31 @@ function ENGINE(env) {
       });
       sprites=kept.concat(sprites);
       // Short steps keep heavy loads on thin pieces from being thrown off again.
+      if(links.length && simulationSteps%20===0){const live=new Set(world.bodies);for(let k=links.length-1;k>=0;k--){const c=links[k];if((c.bodyA&&!live.has(c.bodyA))||(c.bodyB&&!live.has(c.bodyB))){Composite.remove(world,c);links.splice(k,1);}}}
+      // the roller drives itself along
+      for(const b of world.bodies)if(b.roller){
+        Body.setAngularVelocity(b,b.roller*.09);if(Math.abs(b.velocity.x)<1.2)Body.setVelocity(b,{x:b.velocity.x+b.roller*.08,y:b.velocity.y});
+        // and flattens the ground in front of it: loose earth above where the drum touches down is cut off and pressed into
+        // the dips just ahead, and snow under it packs into ice
+        const r=b.circleRadius||9, cx=Math.round(b.position.x), bot=Math.round(b.position.y+r), dir=b.roller;
+        let carry=[];
+        for(let dx=r-2;dx<=r+1;dx++){const x=cx+dir*dx;if(x<0||x>=W)continue;
+          for(let y=Math.max(0,bot-2*r);y<bot-1&&y<H;y++){const i=y*W+x,m=grid[i];if(m===DIRT||m===MUD||m===SAND||m===GRAVEL||m===SNOW||m===ASH){carry.push([m,life[i]]);set(x,y,E);}}}
+        for(let dx=r;dx<=r+6&&carry.length;dx++){const x=cx+dir*dx;if(x<0||x>=W)continue;
+          for(let y=bot;y<Math.min(H,bot+4)&&carry.length;y++){const i=y*W+x;if(grid[i]===E){const [m,l]=carry.pop();set(x,y,m,l);}}}
+        for(let dx=-r+2;dx<=r-2;dx++){const x=cx+dx;if(x<0||x>=W||bot>=H)continue;const i=bot*W+x;if(grid[i]===SNOW)set(x,bot,ICE);}
+      }
+      // the wrecking ball breaks what it hits: small things come loose and fly, big panels crumble where it strikes
+      for(const b of world.bodies)if(b.wrecker){
+        const sp=Math.hypot(b.velocity.x,b.velocity.y);if(sp<1.1)continue;
+        const r=(b.circleRadius||10)+2, cx=b.position.x, cy=b.position.y, hit=new Set();
+        for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(H-1,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(W-1,Math.ceil(cx+r));x++){
+          if((x-cx)**2+(y-cy)**2>r*r)continue;const i=y*W+x;if(grid[i]!==PAGE)continue;const id=owner[i],e=els[id];if(!e||e.structure)continue;
+          if(e.total<1500&&!e.wall)hit.add(id);else if(R()<Math.min(.9,sp*.25))grain(i);
+        }
+        for(const id of hit){const before=sprites.length;release(id);for(let k=before;k<sprites.length;k++){const p=sprites[k];const dx=p.x-cx,dy=p.y-cy,d=Math.hypot(dx,dy)||1;p.vx=b.velocity.x*.8+dx/d*sp*.6;p.vy=b.velocity.y*.8+dy/d*sp*.6-.5;p.va=(R()-.5)*.1;}}
+        if(hit.size)events.push(['crack']);
+      }
       for(let k=0;k<4;k++)Engine.update(engine,1000/240);
       for(const s of sprites){
         const b=registry.get(s.bodyIdentity);
@@ -3145,6 +3212,28 @@ function ENGINE(env) {
       case 'strike': strike(ev[1], ev[2]); break;
       case 'ignite': ignite(); break;
       case 'snow': for (let k = 1; k < ev.length; k += 2) landSnow(ev[k], ev[k + 1]); break;
+      case 'dig': {
+        // the digger's bucket: scoop up the loose earth (and whatever's in it) under the click, keep it until the next click
+        const [, x, y, r] = ev, rad = Math.max(3, Math.min(24, r | 0));
+        for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) {
+          if (dx * dx + dy * dy > rad * rad || bucket.length >= 2500) continue;
+          const xx = x + dx, yy = y + dy; if (xx < 0 || xx >= W || yy < 0 || yy >= H) continue;
+          const i = yy * W + xx, m = grid[i];
+          if (m === DIRT || m === MUD || m === GRAVEL || m === SAND || m === SNOW || m === ASH || m === WATER || m === POWDER || m === HOLO) { bucket.push(m, life[i]); set(xx, yy, E); }
+        }
+        break;
+      }
+      case 'dump': {
+        // tip it out: a heap that falls from where you click, widest at the bottom
+        const [, x, y] = ev;
+        for (let ring = 0; ring < 40 && bucket.length; ring++) for (let dy = -ring; dy <= ring && bucket.length; dy++) for (let dx = -ring; dx <= ring && bucket.length; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+          const xx = x + dx, yy = y + dy; if (xx < 0 || xx >= W || yy < 0 || yy >= H || grid[yy * W + xx] !== E) continue;
+          const l = bucket.pop(), m = bucket.pop(); set(xx, yy, m, l);
+        }
+        bucket.length = 0;
+        break;
+      }
       // Cadence: drop matter at a cell ([x, y, material, radius, chance, lifeLo, lifeHi])
       case 'spawn': {
         const [, cx, cy, m, r, chance, lo, hi] = ev;
@@ -3542,6 +3631,7 @@ function ENGINE(env) {
             let cr = -1, cg = 0, cb = 0;
             if (Ly) {
               if (m === PAGE && sharp && (opts.materialAware ? life[i] < toast && textureSource[i] === i : pristine[i] && life[i] === 0)) { buf[i] = 0; lbuf[i] = 0xff000000; depth++; liq = 0; continue; }   // untouched: the real page shows
+              if (m === E && hideGone && !hole[i] && glyphEl[origOwner[i]] && !els[origOwner[i]] && !(rigid && burntAt[i])) { buf[i] = 0; depth = 0; liq = 0; continue; }
               if (Ly === 1 && wallBox[boxOf[i]] && !hole[i] && !boxGone[boxOf[i]]) {
                 // an empty bit of a back wall: the real panel shows through; anything in front is drawn over its colour
                 if (m === E && !(rigid && burntAt[i])) { buf[i] = 0; depth = 0; liq = 0; continue; }
@@ -3917,7 +4007,7 @@ function ENGINE(env) {
     captured=new Set(msg.captured||[]);
     rigid = msg.rigid && opts.materialAware ? createRigidWorld() : null;
     grid = msg.grid; colR = msg.colR; colG = msg.colG; colB = msg.colB; owner = msg.owner; layer = msg.layer; boxOf = msg.boxOf;
-    boxCol = msg.boxCol; bodyBg = msg.bodyBg; back = msg.back || null;
+    boxCol = msg.boxCol; bodyBg = msg.bodyBg; back = msg.back || null; hideGone = !!msg.hideGone;
     life = new Uint8Array(N); shade = new Uint8Array(N); stamp = new Uint8Array(N); pristine = new Uint8Array(N); fv = new Uint8Array(N); moisture = new Uint8Array(N); textureSource = opts.materialAware ? new Int32Array(N).fill(-1) : null;
     for (let i = 0; i < N; i++) { shade[i] = (R() * 256) | 0; if (grid[i] === PAGE) { pristine[i] = 1; if(textureSource) textureSource[i]=i; } else if (grid[i] === MUD) life[i] = 255; }
     buriedLayers=new Map(msg.buriedLayers||[]);exposedLayers=new Map();
@@ -3928,6 +4018,7 @@ function ENGINE(env) {
     for (let i = 0; i < N; i++) { const o = owner[i]; if (o && els[o]) els[o].cells.push(i); }
     for (let id = 1; id < els.length; id++) {const e=els[id];e.total=e.cells.length;e.supportY=e.cells.reduce((y,c)=>Math.max(y,(c/W)|0),-1);}
     boxGone = new Uint8Array(els.length + 1);
+    origOwner = owner.slice(); glyphEl = new Uint8Array(els.length + 1); for (let id = 1; id < els.length; id++) if (els[id]?.glyph) glyphEl[id] = 1;
     wallBox = new Uint8Array(els.length + 1); inWall = new Uint16Array(els.length + 1); for (let id = 1; id < els.length; id++) { if (els[id]?.wall) wallBox[id] = 1; inWall[id] = els[id]?.inWall || 0; }
     rimCell = new Uint8Array(N); for (let i = 0; i < N; i++) if (grid[i] === PAGE && layer[i] === 1 && wallBox[boxOf[i]]) rimCell[i] = 1;
     initFields();
