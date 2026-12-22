@@ -72,10 +72,25 @@ function guardedLookup(hostname, options, cb) {
 }
 
 let busy = 0;
+const waiting = [];
+const QUEUE_MAX = 300, QUEUE_WAIT = 20000;
+// A page asks for all its pictures at once. Only BUSY fetches run together; the rest wait their turn (up to a limit)
+// instead of failing, so a page with fifty pictures gets all fifty.
+function slot() {
+  if (busy < BUSY) { busy++; return Promise.resolve(); }
+  if (waiting.length >= QUEUE_MAX) return Promise.reject(new UserError('Havoc is busy fetching other pages. Try again in a moment.'));
+  return new Promise((res, rej) => {
+    const w = { res, t: setTimeout(() => { const k = waiting.indexOf(w); if (k >= 0) waiting.splice(k, 1); rej(new UserError('Havoc is busy fetching other pages. Try again in a moment.')); }, QUEUE_WAIT) };
+    waiting.push(w);
+  });
+}
+function release() {
+  const w = waiting.shift();
+  if (w) { clearTimeout(w.t); w.res(); } else busy--;
+}
 // Fetch one URL with the guard, following a few redirects. Resolves { url, type, body }.
-export function fetchGuarded(start, { max, accept }) {
-  if (busy >= BUSY) return Promise.reject(new UserError('Havoc is busy fetching other pages. Try again in a moment.'));
-  busy++;
+export async function fetchGuarded(start, { max, accept }) {
+  await slot();
   return new Promise((resolve, reject) => {
     const go = (u, hops) => {
       const mod = u.protocol === 'https:' ? https : http;
@@ -99,7 +114,7 @@ export function fetchGuarded(start, { max, accept }) {
       req.end();
     };
     go(start, 0);
-  }).finally(() => { busy--; });
+  }).finally(release);
 }
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

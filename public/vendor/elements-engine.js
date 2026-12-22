@@ -1643,8 +1643,8 @@
     .rad.in{transform:none;opacity:1}
     .rad svg,.rad canvas{position:absolute;inset:0;pointer-events:none}
     .rad .lift{transition:transform .16s cubic-bezier(.2,.9,.3,1.25)}
-    .rad .tring.enter{animation:radIn .24s cubic-bezier(.2,.9,.3,1.15) both;transform-origin:center}
-    @keyframes radIn{from{opacity:0;transform:scale(.92) rotate(-4deg)}}
+    .rad .tring.enter{animation:radIn .3s cubic-bezier(.22,.8,.3,1) both;transform-box:view-box;transform-origin:50% 50%}
+    @keyframes radIn{from{opacity:0;transform:scale(.97) rotate(var(--spin,-5deg))}}
     .rad button{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);border-radius:50%;border:0;background:transparent;color:transparent;font-size:1px;cursor:pointer;padding:0;overflow:hidden}
     .rad button:focus-visible{outline:2px solid #d9ee9d;outline-offset:2px}
     .rad-hint{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);padding:9px 15px;border-radius:12px;background:#0f1110e6;border:1px solid #ffffff1f;color:#eae9df;font:600 13px ui-sans-serif,system-ui,sans-serif;pointer-events:none;transition:opacity .6s;box-shadow:0 6px 18px #0007}
@@ -1720,11 +1720,13 @@
           under.innerHTML=u;
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel))||st.tiles[0];
           let o=`<defs><filter id="rglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs><g class="tring${st.enter?' enter':''}">`;
-          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k,ink=s?'#e4f6b5':'#f0f1ea';
+          // labels fit their tile: a crowded ring (Materials has 17) gets smaller type instead of words running into each other
+          const arcW=(T0+T1)/2*(TAU/Math.max(1,st.tiles.length))*.86, tisc=st.tiles.length>12?1.08*F:isc;
+          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k,ink=s?'#e4f6b5':'#f0f1ea',fs=Math.max(10*F,Math.min(13.5*F,arcW/(t.name.length*.6)));
             o+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})">${s?`<path d="${t.d}" fill="none" stroke="#d9ee9d" stroke-width="6" stroke-opacity=".35" filter="url(#rglow)"/>`:''}<path d="${t.d}" fill="none" stroke="${s?'#d9ee9d':h?'#ffffff38':'#ffffff14'}" stroke-width="${s?2:1}"/>`
               +`<path d="${arc(T1-7*K,t.a0+14/T1,t.a1-14/T1)}" fill="none" stroke="${t.color}" stroke-width="3" stroke-linecap="round" opacity="${s?1:h?.9:.45}"/>`
-              +icon(t.icon,t.color,2,`translate(${f(t.cx-12*isc)} ${f(t.cy-24*isc)}) scale(${f(isc)})`,true)
-              +`<text x="${f(t.cx)}" y="${f(t.cy+20*F)}" text-anchor="middle" font-size="${f(13.5*F)}" font-weight="700" fill="${ink}" stroke="#0b0d0c" stroke-width="4" stroke-opacity=".85" paint-order="stroke" stroke-linejoin="round">${t.name}</text></g>`;}
+              +icon(t.icon,t.color,2,`translate(${f(t.cx-12*tisc)} ${f(t.cy-22*tisc)}) scale(${f(tisc)})`,true)
+              +`<text x="${f(t.cx)}" y="${f(t.cy+18*F)}" text-anchor="middle" font-size="${f(fs)}" font-weight="700" fill="${ink}" stroke="#0b0d0c" stroke-width="4" stroke-opacity=".85" paint-order="stroke" stroke-linejoin="round">${t.name}</text></g>`;}
           o+='</g>';
           // the hub: what's in hand (or under the pointer), and the size as 16 ticks
           for(let k=0;k<16;k++){const a=-Math.PI/2+k/16*TAU+.12,[x0,y0]=pt(100*K,a),[x1,y1]=pt(106*K,a);o+=`<path d="M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}" stroke="${k<S_brush()?'#d9ee9d':'#ffffff1f'}" stroke-width="4" stroke-linecap="round"/>`;}
@@ -1739,21 +1741,26 @@
           if(st.btnHot===st.hot)return; st.btnHot=st.hot;   // buttons only change with the group, so hovering never swaps them under the pointer
           for(const b of el.querySelectorAll('button'))b.remove();
           NAMES.forEach((n,i)=>{const [bx,by]=pt((R0+R1)/2,ang(i)),b=document.createElement('button');b.className='g';b.textContent=n;b.setAttribute('aria-haspopup','menu');
-            Object.assign(b.style,{left:bx+'px',top:by+'px',width:70*K+'px',height:70*K+'px'});b.onfocus=()=>show_(i);b.onpointerenter=()=>show_(i);b.onclick=e=>{e.stopPropagation();show_(i);};el.append(b);});
+            Object.assign(b.style,{left:bx+'px',top:by+'px',width:70*K+'px',height:70*K+'px'});b.onfocus=()=>show_(i);b.onpointerenter=()=>aim(i);b.onclick=e=>{e.stopPropagation();show_(i);};el.append(b);});
           for(const t of st.tiles){const b=document.createElement('button');b.className='t';b.setAttribute('role','menuitem');b.setAttribute('aria-label',t.full);b.title=t.desc?t.full+': '+t.desc:t.full;
             Object.assign(b.style,{left:t.cx+'px',top:t.cy+'px',width:76*K+'px',height:76*K+'px'});
             b.onpointerenter=()=>hover(t.k);b.onfocus=()=>hover(t.k);b.onclick=e=>{e.stopPropagation();select(t.src);};
             b.onpointerup=e=>{if(e.button===2){e.stopPropagation();select(t.src);}};el.append(b);}
         }
         const S_brush=()=>S.brush;
-        function show_(i){if(st.hot===i)return;st.hot=i;st.hover=null;st.enter=true;draw();}
+        function show_(i){clearTimeout(st.intent);st.want=null;if(st.hot===i)return;
+          // the new ring swings in from the side the group is on, and the little worlds fade up with it
+          const turn=((i-st.hot+9)%6)-3;el.style.setProperty('--spin',(turn<0?8:-8)+'deg');
+          st.hot=i;st.hover=null;st.enter=true;st.switched=performance.now();draw();}
+        // passing over a group on the way out to a tool shouldn't swap the ring: only a pause on it does
+        function aim(i){if(st.hot===i||st.want===i){if(st.hot===i){clearTimeout(st.intent);st.want=null;}return;}clearTimeout(st.intent);st.want=i;st.intent=setTimeout(()=>{if(radial&&radial.el===el&&st.want===i)show_(i);},170);}
         function hover(k){if(st.hover===k)return;st.hover=k;draw();}
         // pointing anywhere inside a wedge counts, not just at its button
         el.addEventListener('pointermove',e=>{
           const r=el.getBoundingClientRect(),dx=e.clientX-r.left-C,dy=e.clientY-r.top-C,d=Math.hypot(dx,dy);
           let a=Math.atan2(dy,dx);
-          if(d>=R0&&d<=R1){let g=Math.round((a+Math.PI/2)/span);g=((g%6)+6)%6;show_(g);}
-          else if(d>=T0&&d<=T1+10*K){const t=st.tiles.find(t=>{let x=a;while(x<t.a0)x+=TAU;while(x>t.a0+TAU)x-=TAU;return x<=t.a1;});hover(t?t.k:null);}
+          if(d>=R0&&d<=R1){let g=Math.round((a+Math.PI/2)/span);g=((g%6)+6)%6;aim(g);}
+          else if(d>=T0&&d<=T1+10*K){clearTimeout(st.intent);st.want=null;const t=st.tiles.find(t=>{let x=a;while(x<t.a0)x+=TAU;while(x>t.a0+TAU)x-=TAU;return x<=t.a1;});hover(t?t.k:null);}
           else if(st.hover!=null)hover(null);
         });
         el.addEventListener('click',e=>{if(e.target.tagName!=='BUTTON'&&st.hover!=null)select(st.tiles[st.hover].src);});
@@ -1781,7 +1788,7 @@
             const arcLen=(t.a1-t.a0)*(T0+T1)/2, w=Math.max(56,Math.min(150,Math.round(arcLen*.8/(cell*1.25)))), h=52, s=world(st.hot+':'+t.k+':'+w,t.kind,w,h,t.color);
             for(let n=0;n<steps;n++)stepSim(s);paintSim(s,s.img);s.can.getContext('2d').putImageData(s.img,0,0);
             const W=w*cell*1.25,H=h*cell*1.25;soften(s,Math.round(W),Math.round(H),.55);
-            const al=st.hover===t.k?1:sel===t.src?.55:.26;
+            const al=(st.hover===t.k?1:sel===t.src?.55:.26)*Math.min(1,(performance.now()-(st.switched||0))/300);
             ctx.save();ctx.translate(t.dx,t.dy);ctx.clip(new Path2D(t.d));
             // big tiles: turn the world with the tile, so its floor sits on the outer rim all the way round
             if(arcLen>220){ctx.translate(t.cx,t.cy);ctx.rotate(t.c+Math.PI/2);ctx.translate(-t.cx,-t.cy);}
