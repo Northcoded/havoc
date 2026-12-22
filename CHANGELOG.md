@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Demo sites:** a newspaper, an online shop, a social feed, an encyclopedia article and a 90s homepage, all made up and served by Havoc, each with an Unleash button. Linked from the playground as **Pages to wreck**.
 - **Havoc this page:** a bookmark that loads Havoc onto the site you're visiting. It needs Havoc on an https address to work on https sites.
 - **Open any page** (off unless `HAVOC_PROXY=1`): the server fetches a page and serves a copy without its scripts, under a strict content security policy. Private and local addresses are refused on every connection and redirect; only pictures, stylesheets and fonts pass through. Tests cover the address checks and the clean-up.
+- Gradient backgrounds are captured as panels (striped hazard tape too), and big inset banners count as panels, so holes no longer show white ghosts of what broke off.
+- Right-click on a demo site starts the world instead of opening the browser's menu.
 - The tool wheel: groups with few tools spread them round the whole ring, bigger text and icons, a tidier centre that names the tool's own group, and effects that fill big tiles.
 
 ### Tool wheel (22 December 2026)

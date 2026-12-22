@@ -23,6 +23,12 @@
     try { await load(); await window.Havoc.start('elements'); bar.querySelector('.hv-bar').classList.add('live'); }
     catch (e) { go.textContent = 'Unleash world'; console.error(e); }
   };
+  // right-click before the world is running starts it, so the browser's own menu doesn't pop up on a page made for wrecking
+  addEventListener('contextmenu', e => {
+    if (window.__elements?.active || bar.contains(e.target)) return;
+    e.preventDefault();
+    if (!bar.querySelector('.hv-bar').classList.contains('live') && go.textContent !== 'Loading…') go.click();
+  });
   // when the world closes (Escape), the button comes back
   addEventListener('keydown', e => { if (e.key === 'Escape') setTimeout(() => { if (!window.__elements?.active) { bar.querySelector('.hv-bar').classList.remove('live'); go.textContent = 'Unleash world'; } }, 300); });
   document.body.append(bar);

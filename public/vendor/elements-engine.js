@@ -325,6 +325,57 @@
       if (/^color\(/.test(s)) return [m[0] * 255, m[1] * 255, m[2] * 255, m[3] === undefined ? 1 : +m[3]];
       return [+m[0], +m[1], +m[2], m[3] === undefined ? 1 : +m[3]];
     }
+    // CSS gradient backgrounds, drawn with the canvas's own gradients, so a gradient panel is captured as itself
+    // and a hole in it shows the gradient's colour, not the page behind. Repeating, conic and tiled layers fall back to their average colour.
+    function splitTop(s){const out=[];let d=0,cur='';for(const ch of s){if(ch==='(')d++;if(ch===')')d--;if(ch===','&&!d){out.push(cur.trim());cur='';}else cur+=ch;}if(cur.trim())out.push(cur.trim());return out;}
+    function gradLayers(cs){
+      const bi=cs.backgroundImage;if(!bi||bi==='none'||!/gradient\(/.test(bi))return [];
+      const sizes=splitTop(cs.backgroundSize||'auto');
+      return splitTop(bi).map((layer,i)=>{
+        const m=layer.match(/^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/);if(!m)return null;
+        const parts=splitTop(m[3]);let head=null;if(!/^(rgb|hsl|#|color\(|transparent)/.test(parts[0]))head=parts.shift();
+        const stops=[];for(const p of parts){const cm=p.match(/^((?:rgba?|hsla?|color)\([^)]*\)|#[0-9a-f]+|transparent)\s*(.*)$/i);if(!cm)continue;const c=cm[1]==='transparent'?[0,0,0,0]:parseColor(cm[1]);const pos=(cm[2]||'').split(/\s+/).filter(Boolean);stops.push({c,pos:pos.map(v=>v.endsWith('%')?{pct:parseFloat(v)}:{px:parseFloat(v)})});}
+        if(stops.length<2)return null;
+        const sz=(sizes[i]||sizes[0]||'auto').trim();
+        return {rep:!!m[1],kind:m[2],head,stops,tiled:!(sz==='auto'||sz==='auto auto'||sz==='100% 100%'||sz==='cover')};
+      }).filter(Boolean);
+    }
+    function avgOf(g){let r=0,gg=0,b=0,a=0;for(const s of g.stops){const w=s.c[3];r+=s.c[0]*w;gg+=s.c[1]*w;b+=s.c[2]*w;a+=w;}return a?[r/a,gg/a,b/a,a/g.stops.length]:[0,0,0,0];}
+    function paintBackground(ctx,cs,x,y,w,h){
+      ctx.fillStyle=cs.backgroundColor;ctx.fillRect(x,y,w,h);
+      const layers=gradLayers(cs);
+      for(let li=layers.length-1;li>=0;li--){const g=layers[li];
+        if(g.rep&&g.kind==='linear'&&!g.tiled&&g.stops.every(st=>st.pos.every(v=>v.px!=null))){
+          // repeating stripes (hazard tape and the like): lay the stops out again and again along the line
+          let ang=180;const hd=(g.head||'').trim();if(/deg$/.test(hd))ang=parseFloat(hd);
+          const a=ang*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),len=Math.abs(w*dx)+Math.abs(h*dy),cx=x+w/2,cy=y+h/2;
+          const flat=[];for(const st of g.stops)for(const v of st.pos)flat.push([v.px,st.c]);
+          const p0=flat[0][0],per=flat[flat.length-1][0]-p0;
+          if(per>=2&&len/per<400){const grad=ctx.createLinearGradient(cx-dx*len/2,cy-dy*len/2,cx+dx*len/2,cy+dy*len/2);
+            for(let o=p0;o<len;o+=per)for(const [px,c] of flat){const t=(o+px-p0)/len;if(t>=0&&t<=1)grad.addColorStop(t,`rgba(${c[0]},${c[1]},${c[2]},${c[3]})`);}
+            ctx.fillStyle=grad;ctx.fillRect(x,y,w,h);continue;}
+        }
+        if(g.rep||g.kind==='conic'||g.tiled){const c=avgOf(g);ctx.fillStyle=`rgba(${c[0]},${c[1]},${c[2]},${c[3]})`;ctx.fillRect(x,y,w,h);continue;}
+        let grad,len;
+        if(g.kind==='linear'){
+          let ang=180;const hd=(g.head||'').trim();
+          if(/deg$/.test(hd))ang=parseFloat(hd);else if(/turn$/.test(hd))ang=parseFloat(hd)*360;else if(/rad$/.test(hd))ang=parseFloat(hd)*180/Math.PI;
+          else if(/^to /.test(hd)){const v=hd.includes('top')?-1:hd.includes('bottom')?1:0,u=hd.includes('left')?-1:hd.includes('right')?1:0;ang=Math.atan2(u*h,-v*w)*180/Math.PI;if(!u&&!v)ang=180;}
+          const a=ang*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a);len=Math.abs(w*dx)+Math.abs(h*dy);
+          const cx=x+w/2,cy=y+h/2;grad=ctx.createLinearGradient(cx-dx*len/2,cy-dy*len/2,cx+dx*len/2,cy+dy*len/2);
+        }else{
+          const at=(g.head||'').match(/at\s+([\d.]+)%\s+([\d.]+)%/),px=x+w*(at?at[1]/100:.5),py=y+h*(at?at[2]/100:.5);
+          len=Math.hypot(Math.max(px-x,x+w-px),Math.max(py-y,y+h-py));grad=ctx.createRadialGradient(px,py,0,px,py,len);
+        }
+        const n=g.stops.length;let last=0;
+        g.stops.forEach((s,i)=>{let t=s.pos[0]?(s.pos[0].pct!=null?s.pos[0].pct/100:s.pos[0].px/len):(i===0?0:i===n-1?1:null);
+          if(t==null){let j=i+1;while(j<n&&!g.stops[j].pos[0])j++;const end=j<n?(g.stops[j].pos[0].pct!=null?g.stops[j].pos[0].pct/100:g.stops[j].pos[0].px/len):1;t=last+(end-last)/(j-i+1);}
+          t=Math.min(1,Math.max(last,t));last=t;grad.addColorStop(t,`rgba(${s.c[0]},${s.c[1]},${s.c[2]},${s.c[3]})`);
+          if(s.pos[1]){const t2=Math.min(1,Math.max(last,s.pos[1].pct!=null?s.pos[1].pct/100:s.pos[1].px/len));last=t2;grad.addColorStop(t2,`rgba(${s.c[0]},${s.c[1]},${s.c[2]},${s.c[3]})`);}});
+        ctx.fillStyle=grad;ctx.fillRect(x,y,w,h);
+      }
+      return layers.length>0;
+    }
     // the part of an element you can actually see: inside the window and inside every scrolling/clipping ancestor
     const clipCache = new Map();
     function clipOf(el) {
@@ -396,8 +447,17 @@
         if (cfg.materialAware && el.matches('input[type=range], input[type=checkbox], input[type=radio]')) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
-        if (r.width * r.height > area * 0.55) continue;
-        const cs = getComputedStyle(el), bgc = parseColor(cs.backgroundColor);
+        // big ones are the backdrop, except a card that sits wholly on screen with a margin round it (a hero banner):
+        // that is still a panel, so holes in it show its own colour
+        if (r.width * r.height > area * 0.55 && !(r.width * r.height <= area * 0.92 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 8 && r.right <= innerWidth - 8)) continue;
+        const cs = getComputedStyle(el); let bgc = parseColor(cs.backgroundColor);
+        // a gradient background: sample it per cell, and treat the panel as having a solid colour (its average) for everything else
+        let gradCells=null;const glayers=gradLayers(cs);
+        if(glayers.length){const r0=el.getBoundingClientRect(),cw=Math.max(1,Math.ceil(r0.width/CELL)),ch=Math.max(1,Math.ceil(r0.height/CELL));
+          try{const gc=document.createElement('canvas');gc.width=cw;gc.height=ch;const gx=gc.getContext('2d',{willReadFrequently:true});gx.scale(cw/r0.width,ch/r0.height);paintBackground(gx,cs,0,0,r0.width,r0.height);
+            gradCells={d:gx.getImageData(0,0,cw,ch).data,cw,ch,left:r0.left,top:r0.top};
+            let R=0,G=0,B=0,A=0;for(let k=0;k<gradCells.d.length;k+=4){const a=gradCells.d[k+3]/255;R+=gradCells.d[k]*a;G+=gradCells.d[k+1]*a;B+=gradCells.d[k+2]*a;A+=a;}
+            if(A>cw*ch*.02)bgc=[R/A,G/A,B/A,Math.min(1,A/(cw*ch))];else gradCells=null;}catch{gradCells=null;}}
         const sides = ['Top', 'Right', 'Bottom', 'Left'].map(s => ({ w: Math.max(0, Math.round(parseFloat(cs['border' + s + 'Width']) / CELL)) * (cs['border' + s + 'Style'] === 'none' ? 0 : 1), c: parseColor(cs['border' + s + 'Color']) }));
         if (bgc[3] < 0.02 && !sides.some(s => s.w && s.c[3] > 0.08)) continue;
         if (!seen(el)) continue;
@@ -412,7 +472,7 @@
             const hx=hi.getContext('2d');hx.scale(DPR,DPR);
             const rect=el.getBoundingClientRect(),x=rect.left-b.rx0*CELL,y=rect.top-b.ry0*CELL;
             hx.beginPath();hx.roundRect(x,y,rect.width,rect.height,Math.max(0,parseFloat(cs.borderTopLeftRadius)||0));hx.clip();
-            hx.fillStyle=cs.backgroundColor;hx.fillRect(x,y,rect.width,rect.height);
+            paintBackground(hx,cs,x,y,rect.width,rect.height);
             for(const [side,xx,yy,ww,hh] of [['Top',x,y,rect.width,parseFloat(cs.borderTopWidth)||0],['Bottom',x,y+rect.height-(parseFloat(cs.borderBottomWidth)||0),rect.width,parseFloat(cs.borderBottomWidth)||0],['Left',x,y,parseFloat(cs.borderLeftWidth)||0,rect.height],['Right',x+rect.width-(parseFloat(cs.borderRightWidth)||0),y,parseFloat(cs.borderRightWidth)||0,rect.height]]){hx.fillStyle=cs['border'+side+'Color'];hx.fillRect(xx,yy,ww,hh);}
             L.textures.push({id,canvas:hi,x:b.rx0,y:b.ry0,w,h,element:el,sourceRect:[rect.left,rect.top,rect.width,rect.height]});
           }
@@ -426,7 +486,9 @@
           if (y < b.ry0 + sides[0].w) c = sides[0].c; else if (y >= b.ry1 - sides[2].w) c = sides[2].c;
           else if (x < b.rx0 + sides[3].w) c = sides[3].c; else if (x >= b.rx1 - sides[1].w) c = sides[1].c;
           const i = y * W + x;
-          if (c && c[3] > 0.08) put(i, id, c[0], c[1], c[2], c[3]); else if (bgc[3] >= 0.02) put(i, id, bgc[0], bgc[1], bgc[2], bgc[3]); else continue;
+          if (c && c[3] > 0.08) put(i, id, c[0], c[1], c[2], c[3]);
+          else if (gradCells) { const gx = Math.min(gradCells.cw - 1, Math.max(0, x - Math.floor(gradCells.left / CELL))), gy = Math.min(gradCells.ch - 1, Math.max(0, y - Math.floor(gradCells.top / CELL))), k = (gy * gradCells.cw + gx) * 4, a = gradCells.d[k + 3] / 255; if (a < 0.02) continue; put(i, id, gradCells.d[k], gradCells.d[k + 1], gradCells.d[k + 2], a); }
+          else if (bgc[3] >= 0.02) put(i, id, bgc[0], bgc[1], bgc[2], bgc[3]); else continue;
           layer[i] = 1; boxOf[i] = id;
         }
       }
