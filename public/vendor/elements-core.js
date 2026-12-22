@@ -1050,9 +1050,12 @@ function ENGINE(env) {
               }
               if (R() < 0.35 && fall(i, m, x + d, y + 1)) break;
               if (fall(i, m, x, y + 1)) break;
-              // Snow sloughs down either exposed slope, not just the windward side.
-              if (R() < 0.45 && fall(i, m, x + d, y + 1)) break;
-              if (R() < 0.35 && fall(i, m, x - d, y + 1)) break;
+              // Snow sloughs down either exposed slope, not just the windward side, but it's sticky: packed in by
+              // neighbours it holds a steeper face than sand, so it caps ledges and builds drifts instead of flattening
+              const packed = (x > 0 && grid[i - 1] === SNOW) + (x + 1 < W && grid[i + 1] === SNOW);
+              const slump = packed === 2 ? 0.02 : packed === 1 ? 0.12 : 0.45;
+              if (R() < slump && fall(i, m, x + d, y + 1)) break;
+              if (R() < slump * 0.8 && fall(i, m, x - d, y + 1)) break;
               if (life[i] === 1 && !opts.snowEverywhere && y > lightsBottom) { grid[i] = E; break; }
               const wy = wireY[x];
               if (wy > 0 && y < wy && wy - y > (opts.snowEverywhere ? 9 : 5) && R() < 0.15) {
@@ -3583,13 +3586,16 @@ function ENGINE(env) {
                 lbuf[i] = LB(rgb(20, 60, 10)); liq++; depth++; break;
               }
               case SNOW: {
-                const s = shade[i];
-                r = 228 + (s & 15) - 8; g = 234 + (s & 15) - 8; b = 245;
+                // bright crust on top, cool blue-grey further in and along the open sides, so a drift reads as a shape
+                // on a white page as well as a dark one
+                const s = shade[i], n = (s & 15) - 8;
                 const above = y > 0 ? grid[i - W] : E;
-                if (above !== SNOW) { r += 18; g += 16; b += 10; }
-                if (s > 250 && above !== SNOW) { r = g = b = 255; }
-                const a = 1 - Math.min(depth, 30) / 30 * 0.22;
-                r *= a; g *= a * 1.01; b *= a * 1.04;
+                const l = x > 0 ? grid[i - 1] : E, rr2 = x + 1 < W ? grid[i + 1] : E;
+                if (above !== SNOW) { r = 250 + (n >> 1); g = 252 + (n >> 1); b = 255; if (s > 246) r = g = b = 255; }
+                else { const d = Math.min(depth, 14) / 14; r = 236 - d * 40 + n; g = 242 - d * 30 + n; b = 252 - d * 10; }
+                if (above === SNOW && (l === E || rr2 === E)) { r -= 22; g -= 16; b -= 6; }
+                const below = y + 1 < H ? grid[i + W] : STONE;
+                if (below !== SNOW && above === SNOW) { r -= 18; g -= 12; b -= 4; }
                 depth++; liq = 0; break;
               }
               case ICE: {

@@ -953,7 +953,7 @@
         pass: R() < (S.snowEverywhere ? 0.55 : 0.35) };
     }
     function updateAir(dt) {
-      const want = S.snowing && !S.paused ? (reduced ? 50 : (cfg.flakes || 170)) : 0;
+      const want = S.snowing && !S.paused ? (reduced ? 50 : (cfg.flakes || 220)) : 0;
       const landed = [];
       mouse.vx *= 0.9; mouse.vy *= 0.9;
       const mspd = Math.hypot(mouse.vx, mouse.vy);
@@ -974,8 +974,11 @@
           const cx = Math.floor(f.x / CELL), cy = Math.floor(f.y / CELL);
           if (cx >= 0 && cx < W && cy >= 1 && cy < H) {
             const v = solidCopy[cy * W + cx];
-            if (v && !(v === 2 && f.pass)) {
-              if (S.snowEverywhere || cy <= lightsBottom) { landed.push(cx, cy - 1); if (f.r > 2.2 && cx + 1 < W) landed.push(cx + 1, cy - 1); }
+            // only a top surface catches it: with something solid just above (a full-width header, the inside of a
+            // banner), the flake is falling in front of the page and keeps going until it reaches a ledge with air over it
+            if (v && !(v === 2 && f.pass) && !solidCopy[(cy - 1) * W + cx]) {
+              // each flake is a small clump: it settles as a few cells, so a ledge whitens over in a minute, not ten
+              if (S.snowEverywhere || cy <= lightsBottom) { landed.push(cx, cy - 1, cx, cy - 2); if (cx + 1 < W) landed.push(cx + 1, cy - 1); if (cx > 0) landed.push(cx - 1, cy - 1); if (f.r > 1.8 && cx + 2 < W) landed.push(cx + 2, cy - 1); if (f.r > 2.2) landed.push(cx + 1, cy - 2); }
               flakes.splice(i, 1); continue;
             }
           }
