@@ -2642,6 +2642,9 @@ function ENGINE(env) {
         // the wrecking ball: pinned at the top of the screen above where you click, let go from up to the side
         // the ball starts where you click (open space, presumably) and the pivot is up and across from it, so it swings
         // down and through towards the middle of the screen
+        // clicked on something solid? start just above it instead, or the ball begins stuck inside a panel
+        const solidAt=(cx,cy)=>{for(let v=-R0;v<=R0;v+=2)for(let u=-R0;u<=R0;u+=2){if(u*u+v*v>R0*R0)continue;const xx=Math.round(cx+u),yy=Math.round(cy+v);if(xx<0||xx>=W||yy<0||yy>=H)return true;const t=grid[yy*W+xx];if(t===PAGE||t===STONE||t===WOOD||t===GLASS||t===ICE)return true;}return false;};
+        if(solidAt(x,y)){let best=null;for(let r=2;r<80&&!best;r+=2)for(let k=0;k<16&&!best;k++){const a=k/16*Math.PI*2,cx=Math.round(x+Math.cos(a)*r),cy=Math.round(y+Math.sin(a)*r);if(cy>R0+8&&cy<H-R0-2&&cx>R0&&cx<W-R0&&!solidAt(cx,cy))best=[cx,cy];}if(best){x=best[0];y=best[1];}}
         const py=3, side=x<W/2?1:-1, drop=Math.max(20,y-py), px=Math.max(4,Math.min(W-4,x+side*drop*0.9));
         const L=Math.hypot(x-px,y-py), th=Math.atan2(x-px,y-py);
         const bx=x, by=y, group=-(bodySequence+1);
@@ -3235,11 +3238,11 @@ function ENGINE(env) {
         break;
       }
       case 'dump': {
-        // tip it out: a heap that falls from where you click, widest at the bottom
-        const [, x, y] = ev;
-        for (let ring = 0; ring < 40 && bucket.length; ring++) for (let dy = -ring; dy <= ring && bucket.length; dy++) for (let dx = -ring; dx <= ring && bucket.length; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-          const xx = x + dx, yy = y + dy; if (xx < 0 || xx >= W || yy < 0 || yy >= H || grid[yy * W + xx] !== E) continue;
+        // tip it out: a loose, lumpy spill that pours down from where you click (a solid square of it hung in the air)
+        const [, x, y] = ev, total = bucket.length / 2, rad = Math.max(3, Math.round(Math.sqrt(total / 1.4)));
+        for (let tries = 0; tries < total * 6 && bucket.length; tries++) {
+          const a = R() * Math.PI * 2, d = Math.sqrt(R()) * rad * (1 + tries / (total * 3)), xx = Math.round(x + Math.cos(a) * d), yy = Math.round(y + Math.sin(a) * d * 1.4);
+          if (xx < 0 || xx >= W || yy < 0 || yy >= H || grid[yy * W + xx] !== E) continue;
           const l = bucket.pop(), m = bucket.pop(); set(xx, yy, m, l);
         }
         bucket.length = 0;

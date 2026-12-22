@@ -851,7 +851,8 @@
         const m=air[k],x=air[k+1],y0=air[k+2],y1=air[k+3],st=SMOOTH_STYLE[m],cx=(x+.5)*unit;
         if(m===WATER){g.strokeStyle='rgba(120,185,240,.55)';g.lineWidth=unit*.9;g.lineCap='round';g.beginPath();g.moveTo(cx,(y0+.3)*unit);g.lineTo(cx,(y1+.7)*unit);g.stroke();continue;}
         g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[(x+y0)&3].join(',')})`:st.top);
-        for(let y=y0;y<=y1;y++){g.beginPath();g.arc(cx,(y+.5)*unit,unit*(m===SNOW?.55:.5),0,6.3);g.fill();}
+        // a falling column is a few loose flakes, not a solid line: every other cell, nudged sideways a little
+        for(let y=y0;y<=y1;y+=(m===SNOW&&y1>y0+2)?2:1){g.beginPath();g.arc(cx+(((x*7+y*13)%5)-2)*unit*.12,(y+.5)*unit,unit*(m===SNOW?.5:.5),0,6.3);g.fill();}
       }
     }
     function shapes(g,runs,unit,st,m){
@@ -873,25 +874,33 @@
         for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];minY=Math.min(minY,y0);maxY=Math.max(maxY,y1+1);const t=topOf.get(x);if(t===undefined||y0<t)topOf.set(x,y0);}
         if(ks.length===1&&runs[ks[0]*3+2]===runs[ks[0]*3+1]){const k=ks[0];g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[0].join(',')})`:st.top);g.beginPath();g.arc((runs[k*3]+.5)*unit,(runs[k*3+1]+.5)*unit,unit*.6,0,6.3);g.fill();continue;}
         const fill=st.tile?tileFor(m,unit):(()=>{const gr=g.createLinearGradient(0,minY*unit,0,maxY*unit);gr.addColorStop(0,st.top);gr.addColorStop(.45,st.mid);gr.addColorStop(1,st.bot);return gr;})();
-        // the body
-        g.beginPath();for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit,y0*unit,unit,(y1-y0+1)*unit);}
+        // the top surface: neighbouring columns make stretches, and each stretch gets a smoothed crest. The body is drawn
+        // clipped under the crests (so the stair steps of a slope are shaved off) and the notches up to it are filled in.
+        const xs=[...topOf.keys()].sort((p,q)=>p-q), segs=[];
+        let s0=0;
+        for(let e=1;e<=xs.length;e++){
+          if(e<xs.length&&xs[e]===xs[e-1]+1&&Math.abs(topOf.get(xs[e])-topOf.get(xs[e-1]))<=8)continue;
+          const seg=xs.slice(s0,e);s0=e;const top=seg.map(x=>topOf.get(x)),reach=st.flat?3:2;
+          const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-reach;d<=reach;d++){const v=top[k+d];if(v===undefined)continue;const wt=reach+1-Math.abs(d);s2+=v*wt;w+=wt;}return s2/w;});
+          // keep the very ends where they are, so a heap meets the ledge it sits on instead of floating off its edge
+          segs.push({seg,top,sm});
+        }
+        const crestPath=(sg,move)=>{const {seg,sm}=sg,X=k=>(seg[k]+.5)*unit,last=seg.length-1;
+          if(move)g.moveTo(seg[0]*unit,sm[0]*unit);else g.lineTo(seg[0]*unit,sm[0]*unit);
+          g.lineTo(X(0),sm[0]*unit);for(let k=1;k<seg.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
+          g.lineTo(X(last),sm[last]*unit);g.lineTo((seg[last]+1)*unit,sm[last]*unit);};
+        g.save();
+        g.beginPath();for(const sg of segs){crestPath(sg,true);const l=sg.seg.length-1;g.lineTo((sg.seg[l]+1)*unit,(maxY+1)*unit);g.lineTo(sg.seg[0]*unit,(maxY+1)*unit);g.closePath();}
+        g.clip();
+        g.beginPath();
+        for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit,y0*unit,unit,(y1-y0+1)*unit);}
+        for(const sg of segs)sg.seg.forEach((x,k)=>{if(sg.sm[k]<sg.top[k])g.rect(x*unit,Math.floor(sg.sm[k])*unit,unit,(sg.top[k]-Math.floor(sg.sm[k])+1)*unit);});
         if(st.shadow){g.shadowColor=st.shadow;g.shadowBlur=3*DPR;g.shadowOffsetY=.8*DPR;}
         g.fillStyle=fill;g.fill();g.shadowColor='transparent';
         if(st.tile){const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
-        // the crest: along each stretch of neighbouring columns, smooth the top and fill the notches under it
-        const xs=[...topOf.keys()].sort((p,q)=>p-q);
-        let s0=0;
-        for(let e=1;e<=xs.length;e++){
-          if(e<xs.length&&xs[e]===xs[e-1]+1&&Math.abs(topOf.get(xs[e])-topOf.get(xs[e-1]))<=3)continue;
-          const seg=xs.slice(s0,e);s0=e;if(seg.length<2)continue;
-          const top=seg.map(x=>topOf.get(x)),reach=st.flat?3:2;
-          const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-reach;d<=reach;d++){const v=top[k+d];if(v===undefined)continue;const wt=reach+1-Math.abs(d);s2+=v*wt;w+=wt;}return Math.min(t+.6,s2/w);});
-          const X=k=>(seg[k]+.5)*unit,last=seg.length-1;
-          const crest=()=>{g.moveTo(X(0),sm[0]*unit);for(let k=1;k<seg.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}g.lineTo(X(last),sm[last]*unit);};
-          g.beginPath();crest();for(let k=last;k>=0;k--)g.lineTo(X(k),(top[k]+1)*unit);g.closePath();
-          g.fillStyle=fill;g.fill();
-          g.beginPath();crest();g.strokeStyle=st.crest;g.lineWidth=Math.max(1,unit*st.crestW);g.stroke();
-        }
+        g.restore();
+        g.beginPath();for(const sg of segs)if(sg.seg.length>1)crestPath(sg,true);
+        g.strokeStyle=st.crest;g.lineWidth=Math.max(1,unit*st.crestW);g.stroke();
       }
       g.restore();
     }
