@@ -1092,7 +1092,7 @@ function ENGINE(env) {
                 if (t === WATER && R() < 0.004) { set(x, y, WATER); break; }
               }
               { const t = tAt(x, y); if (t > 2 && R() < (t - 2) * 0.0004) { set(x, y, WATER); break; } }
-              if (y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < (opts.materialAware&&tAt(x,y)<0?0.001:0.00025)) { set(x, y, ICE); break; }
+              if (!opts.materialAware && y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < 0.00025) { set(x, y, ICE); break; }   // Havoc draws snow as smooth drifts: ice specks inside them looked like stubble
               if (R() < 0.45) break;
               if (life[i] === 1 && y + 1 < H && (grid[i + W] === WIRE || grid[i + W] === BULB) && R() < (opts.snowEverywhere ? 0.85 : 0.35)) {
                 let moved = false;
@@ -3786,6 +3786,8 @@ function ENGINE(env) {
                 depth++; liq = 0; break;
               }
               case SNOW: {
+                // Havoc draws settled snow as smooth drifts on top (see snowRuns): the cells only hold the shape
+                if (opts.materialAware && sharp) { buf[i] = 0; depth++; liq = 0; continue; }
                 // bright crust on top, cool blue-grey further in and along the open sides, so a drift reads as a shape
                 // on a white page as well as a dark one
                 const s = shade[i], n = (s & 15) - 8;
@@ -4176,7 +4178,14 @@ function ENGINE(env) {
         }
       }
     }
-    const out = { t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    // the snow, as vertical runs per column ([x, top, bottom] …), for the page to draw as smooth drifts
+    let snowRuns;
+    if (opts.materialAware && opts.sharp) {
+      const runs = [];
+      for (let x = 0; x < W; x++) { let y = 0; while (y < H) { if (grid[y * W + x] !== SNOW) { y++; continue; } const y0 = y; while (y < H && grid[y * W + x] === SNOW) y++; runs.push(x, y0, y - 1); if (runs.length > 60000) break; } }
+      snowRuns = Int16Array.from(runs);
+    }
+    const out = { snowRuns, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [...(textureDamage?[textureDamage.buffer]:[]),b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }

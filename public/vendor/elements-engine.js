@@ -818,6 +818,50 @@
       ctx.fillRect(x,y,size,size);
     };
     let wetCv=null,wetImg=null,wetShown=false;
+    // Settled snow as smooth drifts: the engine sends each column's runs of snow; runs that touch in neighbouring columns
+    // make one drift, drawn as a single soft shape: a rounded top, a flat bottom where it rests, white fading to a cool
+    // blue-grey, a faint shadow so it reads on a white page, and a bright line along the crest.
+    function drawDrifts(g,runs,unit){
+      const n=runs.length/3, parent=new Int32Array(n);for(let k=0;k<n;k++)parent[k]=k;
+      const find=k=>{while(parent[k]!==k){parent[k]=parent[parent[k]];k=parent[k];}return k;};
+      // runs come column by column: join each run with the ones it overlaps in the next column
+      let a=0,b=0;
+      while(a<n){
+        const x=runs[a*3];b=Math.max(b,a);while(b<n&&runs[b*3]<=x)b++;
+        for(let j=b;j<n&&runs[j*3]===x+1;j++){if(runs[j*3+1]<=runs[a*3+2]+1&&runs[j*3+2]>=runs[a*3+1]-1){const ra=find(a),rb=find(j);if(ra!==rb)parent[rb]=ra;}}
+        a++;
+      }
+      const groups=new Map();
+      for(let k=0;k<n;k++){const r=find(k);let gr=groups.get(r);if(!gr){gr=new Map();groups.set(r,gr);}const x=runs[k*3],c=gr.get(x);if(c){c[0]=Math.min(c[0],runs[k*3+1]);c[1]=Math.max(c[1],runs[k*3+2]);}else gr.set(x,[runs[k*3+1],runs[k*3+2]]);}
+      g.save();
+      for(const gr of groups.values()){
+        const xs=[...gr.keys()].sort((p,q)=>p-q);
+        if(xs.length===1&&gr.get(xs[0])[1]-gr.get(xs[0])[0]<1){   // a lone flake-sized cell: a soft dot
+          const [y0]=gr.get(xs[0]);g.fillStyle='rgba(246,249,255,.9)';g.beginPath();g.arc((xs[0]+.5)*unit,(y0+.5)*unit,unit*.6,0,Math.PI*2);g.fill();continue;}
+        // the crest, softened: each column's top averaged with its neighbours
+        const top=xs.map(x=>gr.get(x)[0]), bot=xs.map(x=>gr.get(x)[1]+1);
+        const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-2;d<=2;d++){const v=top[k+d];if(v===undefined||Math.abs(xs[k+d]-xs[k]-d)>0)continue;const wt=3-Math.abs(d);s2+=v*wt;w+=wt;}return s2/w;});
+        const minY=Math.min(...sm), maxY=Math.max(...bot);
+        g.beginPath();
+        const X=k=>(xs[k]+.5)*unit, x0=xs[0]*unit, x1=(xs[xs.length-1]+1)*unit;
+        g.moveTo(x0,bot[0]*unit);
+        g.quadraticCurveTo(x0,sm[0]*unit,X(0),sm[0]*unit);
+        for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
+        const last=xs.length-1;g.quadraticCurveTo(X(last),sm[last]*unit,X(last),sm[last]*unit);
+        g.quadraticCurveTo(x1,sm[last]*unit,x1,bot[last]*unit);
+        for(let k=last;k>=0;k--)g.lineTo((xs[k]+(k===last?1:0))*unit,bot[k]*unit);
+        g.closePath();
+        const grad=g.createLinearGradient(0,minY*unit,0,maxY*unit);
+        grad.addColorStop(0,'#ffffff');grad.addColorStop(.45,'#f1f5fb');grad.addColorStop(1,'#d3ddea');
+        g.shadowColor='rgba(30,48,78,.28)';g.shadowBlur=3*DPR;g.shadowOffsetY=.8*DPR;
+        g.fillStyle=grad;g.fill();
+        g.shadowColor='transparent';
+        // the crest catches the light
+        g.beginPath();g.moveTo(X(0),sm[0]*unit);for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
+        g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=Math.max(1,unit*.45);g.stroke();
+      }
+      g.restore();
+    }
     function drawTextureFragments(frame){
       for(let k=0;k<(frame.fray?.length||0);k+=2)if(!fray.has(frame.fray[k]) || frame.fray[k+1]>=6)fray.set(frame.fray[k],frame.fray[k+1]);
       if(!textureCanvas||!textureMask||!textureAtlas)return;
@@ -1016,6 +1060,7 @@
         g.fillStyle='rgba('+(c&255)+','+(c>>8&255)+','+(c>>16&255)+','+((c>>>24)/255).toFixed(2)+')';
         g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);
       }
+      if(frame.snowRuns&&frame.snowRuns.length)drawDrifts(g,frame.snowRuns,unit);
       api.textureStats={overlapCells:textureUnder?.size||0,revealedCells:revealed,emptyCells:frame.textureEmpty?.length||0,captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
     }
     function onEngine(msg) {
