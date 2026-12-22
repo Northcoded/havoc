@@ -843,46 +843,55 @@
       return tiles[key]=x.createPattern(c,'repeat');
     }
     function drawSmooth(g,runs,unit){
-      const by=new Map();
-      for(let k=0;k<runs.length;k+=4){const m=runs[k];let a=by.get(m);if(!a)by.set(m,a=[]);a.push(runs[k+1],runs[k+2],runs[k+3]);}
+      const by=new Map(), air=[];
+      for(let k=0;k<runs.length;k+=4){const m=runs[k];if(m&64){air.push(m&63,runs[k+1],runs[k+2],runs[k+3]);continue;}let a=by.get(m);if(!a)by.set(m,a=[]);a.push(runs[k+1],runs[k+2],runs[k+3]);}
       for(const m of [DIRT,GRAVEL,SAND,MUD,WATER,SNOW]){const a=by.get(m);if(a)shapes(g,a,unit,SMOOTH_STYLE[m],m);}
+      // still in the air: falling grains and flakes as dots, falling water as a thin see-through stream
+      for(let k=0;k<air.length;k+=4){
+        const m=air[k],x=air[k+1],y0=air[k+2],y1=air[k+3],st=SMOOTH_STYLE[m],cx=(x+.5)*unit;
+        if(m===WATER){g.strokeStyle='rgba(120,185,240,.55)';g.lineWidth=unit*.9;g.lineCap='round';g.beginPath();g.moveTo(cx,(y0+.3)*unit);g.lineTo(cx,(y1+.7)*unit);g.stroke();continue;}
+        g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[(x+y0)&3].join(',')})`:st.top);
+        for(let y=y0;y<=y1;y++){g.beginPath();g.arc(cx,(y+.5)*unit,unit*(m===SNOW?.55:.5),0,6.3);g.fill();}
+      }
     }
     function shapes(g,runs,unit,st,m){
+      // Group the runs that touch (in the same or the next column) into one body of material. The body is filled run by
+      // run, so two drifts stacked in one column keep the gap between them; then its exposed top is softened into one
+      // smooth crest, with the notches between columns filled in.
       const n=runs.length/3, parent=new Int32Array(n);for(let k=0;k<n;k++)parent[k]=k;
       const find=k=>{while(parent[k]!==k){parent[k]=parent[parent[k]];k=parent[k];}return k;};
-      // runs come column by column: join each run with the ones it overlaps in the next column
-      let a=0,b=0;
-      while(a<n){
-        const x=runs[a*3];b=Math.max(b,a);while(b<n&&runs[b*3]<=x)b++;
+      let b=0;
+      for(let a=0;a<n;a++){
+        const x=runs[a*3];if(b<=a)b=a+1;while(b<n&&runs[b*3]<=x)b++;
         for(let j=b;j<n&&runs[j*3]===x+1;j++){if(runs[j*3+1]<=runs[a*3+2]+1&&runs[j*3+2]>=runs[a*3+1]-1){const ra=find(a),rb=find(j);if(ra!==rb)parent[rb]=ra;}}
-        a++;
       }
       const groups=new Map();
-      for(let k=0;k<n;k++){const r=find(k);let gr=groups.get(r);if(!gr){gr=new Map();groups.set(r,gr);}const x=runs[k*3],c=gr.get(x);if(c){c[0]=Math.min(c[0],runs[k*3+1]);c[1]=Math.max(c[1],runs[k*3+2]);}else gr.set(x,[runs[k*3+1],runs[k*3+2]]);}
+      for(let k=0;k<n;k++){const r=find(k);let gr=groups.get(r);if(!gr)groups.set(r,gr=[]);gr.push(k);}
       g.save();
-      const fillOf=(minY,maxY)=>{if(st.tile)return tileFor(m,unit);const grad=g.createLinearGradient(0,minY*unit,0,maxY*unit);grad.addColorStop(0,st.top);grad.addColorStop(.45,st.mid);grad.addColorStop(1,st.bot);return grad;};
-      for(const gr of groups.values()){
-        const xs=[...gr.keys()].sort((p,q)=>p-q);
-        if(xs.length===1&&gr.get(xs[0])[1]-gr.get(xs[0])[0]<1){   // a lone grain or drop: a soft dot
-          const [y0]=gr.get(xs[0]);g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[0].join(',')})`:st.top);g.beginPath();g.arc((xs[0]+.5)*unit,(y0+.5)*unit,unit*.6,0,Math.PI*2);g.fill();continue;}
-        // the top, softened: each column averaged with its neighbours (water more, so a pool lies flat)
-        const top=xs.map(x=>gr.get(x)[0]), bot=xs.map(x=>gr.get(x)[1]+1), reach=st.flat?3:2;
-        const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-reach;d<=reach;d++){const v=top[k+d];if(v===undefined||xs[k+d]-xs[k]!==d)continue;const wt=reach+1-Math.abs(d);s2+=v*wt;w+=wt;}return s2/w;});
-        const minY=Math.min(...sm), maxY=Math.max(...bot);
-        const X=k=>(xs[k]+.5)*unit, x0=xs[0]*unit, x1=(xs[xs.length-1]+1)*unit, last=xs.length-1;
-        const crest=()=>{g.moveTo(X(0),sm[0]*unit);for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}g.lineTo(X(last),sm[last]*unit);};
-        g.beginPath();
-        g.moveTo(x0,bot[0]*unit);g.quadraticCurveTo(x0,sm[0]*unit,X(0),sm[0]*unit);
-        for(let k=1;k<xs.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
-        g.lineTo(X(last),sm[last]*unit);g.quadraticCurveTo(x1,sm[last]*unit,x1,bot[last]*unit);
-        for(let k=last;k>=0;k--)g.lineTo((xs[k]+(k===last?1:0))*unit,bot[k]*unit);
-        g.closePath();
+      for(const ks of groups.values()){
+        let minY=1e9,maxY=-1;const topOf=new Map();
+        for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];minY=Math.min(minY,y0);maxY=Math.max(maxY,y1+1);const t=topOf.get(x);if(t===undefined||y0<t)topOf.set(x,y0);}
+        if(ks.length===1&&runs[ks[0]*3+2]===runs[ks[0]*3+1]){const k=ks[0];g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[0].join(',')})`:st.top);g.beginPath();g.arc((runs[k*3]+.5)*unit,(runs[k*3+1]+.5)*unit,unit*.6,0,6.3);g.fill();continue;}
+        const fill=st.tile?tileFor(m,unit):(()=>{const gr=g.createLinearGradient(0,minY*unit,0,maxY*unit);gr.addColorStop(0,st.top);gr.addColorStop(.45,st.mid);gr.addColorStop(1,st.bot);return gr;})();
+        // the body
+        g.beginPath();for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit,y0*unit,unit,(y1-y0+1)*unit);}
         if(st.shadow){g.shadowColor=st.shadow;g.shadowBlur=3*DPR;g.shadowOffsetY=.8*DPR;}
-        g.fillStyle=fillOf(minY,maxY);g.fill();
-        g.shadowColor='transparent';
-        if(st.tile){   // a heap is lit from above: lighter at the crest, darker into the pile
-          const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
-        g.beginPath();crest();g.strokeStyle=st.crest;g.lineWidth=Math.max(1,unit*st.crestW);g.stroke();
+        g.fillStyle=fill;g.fill();g.shadowColor='transparent';
+        if(st.tile){const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
+        // the crest: along each stretch of neighbouring columns, smooth the top and fill the notches under it
+        const xs=[...topOf.keys()].sort((p,q)=>p-q);
+        let s0=0;
+        for(let e=1;e<=xs.length;e++){
+          if(e<xs.length&&xs[e]===xs[e-1]+1&&Math.abs(topOf.get(xs[e])-topOf.get(xs[e-1]))<=3)continue;
+          const seg=xs.slice(s0,e);s0=e;if(seg.length<2)continue;
+          const top=seg.map(x=>topOf.get(x)),reach=st.flat?3:2;
+          const sm=top.map((t,k)=>{let s2=0,w=0;for(let d=-reach;d<=reach;d++){const v=top[k+d];if(v===undefined)continue;const wt=reach+1-Math.abs(d);s2+=v*wt;w+=wt;}return Math.min(t+.6,s2/w);});
+          const X=k=>(seg[k]+.5)*unit,last=seg.length-1;
+          const crest=()=>{g.moveTo(X(0),sm[0]*unit);for(let k=1;k<seg.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}g.lineTo(X(last),sm[last]*unit);};
+          g.beginPath();crest();for(let k=last;k>=0;k--)g.lineTo(X(k),(top[k]+1)*unit);g.closePath();
+          g.fillStyle=fill;g.fill();
+          g.beginPath();crest();g.strokeStyle=st.crest;g.lineWidth=Math.max(1,unit*st.crestW);g.stroke();
+        }
       }
       g.restore();
     }

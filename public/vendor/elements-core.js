@@ -1095,6 +1095,9 @@ function ENGINE(env) {
               }
               { const t = tAt(x, y); if (t > 2 && R() < (t - 2) * 0.0004) { set(x, y, WATER); break; } }
               if (!opts.materialAware && y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < 0.00025) { set(x, y, ICE); break; }   // Havoc draws snow as smooth drifts: ice specks inside them looked like stubble
+              // a pillar with open air three cells down beside it always slides, whatever the dice say: a tall column of
+              // snow used to stand forever, because a pile that isn't moving goes to sleep before a rare slump comes up
+              { let slid = false; for (const dd of [1, -1]) { const nx = x + dd; if (nx >= 0 && nx < W && y + 4 < H && grid[i + dd] === E && grid[i + W + dd] === E && grid[i + 2 * W + dd] === E && grid[i + 3 * W + dd] === E && grid[i + W] !== E && fall(i, m, nx, y + 1)) { slid = true; break; } } if (slid) break; }
               if (R() < 0.45) break;
               if (life[i] === 1 && y + 1 < H && (grid[i + W] === WIRE || grid[i + W] === BULB) && R() < (opts.snowEverywhere ? 0.85 : 0.35)) {
                 let moved = false;
@@ -1111,7 +1114,7 @@ function ENGINE(env) {
               // Snow sloughs down either exposed slope, not just the windward side, but it's sticky: packed in by
               // neighbours it holds a steeper face than sand, so it caps ledges and builds drifts instead of flattening
               const packed = (x > 0 && grid[i - 1] === SNOW) + (x + 1 < W && grid[i + 1] === SNOW);
-              const slump = packed === 2 ? 0.02 : packed === 1 ? 0.12 : 0.45;
+              const slump = packed === 2 ? 0.07 : packed === 1 ? 0.2 : 0.45;
               if (R() < slump && fall(i, m, x + d, y + 1)) break;
               if (R() < slump * 0.8 && fall(i, m, x - d, y + 1)) break;
               if (life[i] === 1 && !opts.snowEverywhere && y > lightsBottom) { grid[i] = E; break; }
@@ -4210,7 +4213,8 @@ function ENGINE(env) {
     let smoothRuns;
     if (opts.smooth && opts.sharp) {
       const runs = [];
-      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } const y0 = y; while (y < H && grid[y * W + x] === m && !(m === SAND && life[y * W + x])) y++; runs.push(m, x, y0, y - 1); } }
+      // a run with nothing under it is still falling: sent with +64, the page draws it as loose bits, not as part of a heap
+      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } const y0 = y; while (y < H && grid[y * W + x] === m && !(m === SAND && life[y * W + x])) y++; const rest = true; const below = y < H ? grid[y * W + x] : STONE; runs.push(!rest || below === E || gas[below] ? m | 64 : m, x, y0, y - 1); } }
       smoothRuns = Int16Array.from(runs);
     }
     const out = { smoothRuns, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
