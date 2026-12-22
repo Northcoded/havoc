@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Big fires (22 December 2026)
+
+- **Water beats fire.** A stream soaks up heat as it falls instead of boiling away in hot air, flames that touch water go out while most of the water stays, and burning edges go out at corners too. Over dark backgrounds, like a burnt-out hole, water is drawn bluer and more solid so it reads as water rather than grey specks.
+- **Char instead of black holes.** Where the page burns out it leaves mottled char with flecks of ash and embers that glow and fade over about 15 seconds.
+- **Smoother big fires.** Rebuilding the collision walls was the biggest single cost of a large fire. It now uses a lookup table, numeric keys and a single pass to remove old walls, and during a big fire it runs every other step. Measured here, that cut the wall cost from 4–7 ms to about 1 ms per step.
+- The tool ring stays readable over fire: solid buttons, a dark halo, bigger tools and full names.
+
 ### Launch preparation (21 December 2026)
 
 - **Licensed under MIT**, with third-party notices for Matter.js and the sample photos.

@@ -30,7 +30,7 @@ function ENGINE(env) {
   const HB = 4; let HW = 0, HH = 0, T, T2;
   let spR, spG, spB, emR, emG, emB, opq, trn, inR, inG, inB, outR, outG, outB;
   const CS = 5, CSZ = 32; let CW = 0, CH = 0, awake, awakeNext;
-  let depthA, liqA, depthB, liqB, rendered, mark, hole;
+  let depthA, liqA, depthB, liqB, rendered, mark, hole, burntAt;   // burntAt: the step a cell of the page burnt out (0: never)
   let tick = 1, fc = 0, wind = 0, gust = 0, gustT = 0, gustTarget = 0;
   let parts = [], sprites = [], flash = 0, shake = 0, events = [], view = { top: 0, viewH: 400 }, fireCount = 0;
   let buf, lbuf, ovb, heatb, solid;
@@ -404,7 +404,7 @@ function ENGINE(env) {
     for (const [dx, dy] of N8) {
       const nx = x + dx, ny = y + dy; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
       const j = ny * W + nx, t = grid[j];
-      if (t === WATER && (!dx || !dy)) { quench(i); return; }
+      if (t === WATER && (opts.materialAware || !dx || !dy)) { quench(i); return; }   // in the playground water at a corner counts too: it no longer boils off first
       if (t === PAGE) feeding ||= burns(j);
       else if (R() < 0.05) {
         if (t === WOOD || t === PLANT || t === POWDER || t === PIXEL) heat(j, t, 2);
@@ -415,7 +415,7 @@ function ENGINE(env) {
     if (feeding) life[i] = 24;
     else if (life[i] <= 1) {
       if (R() < 0.16) setI(i, PIXEL, rr(120, 215)); else setI(i, E);
-      edge[i] = 0; hole[i] = 1;
+      edge[i] = 0; hole[i] = 1; burntAt[i] = (simulationSteps & 0xffff) || 1;   // what's left is char, not a hole
       // where a letter or a crumb has already left, the paper behind it has gone too
       for (const j of [i - 1, i + 1, i - W, i + W, i - 2, i + 2, i - 2 * W, i + 2 * W]) if (j >= 0 && j < N && grid[j] !== PAGE) hole[j] = 1;
       if (R() < 0.3) spark(x, y, (R() - 0.5) * 0.4, -0.2 - R() * 0.5, R() < 0.5 ? [74, 70, 68] : [38, 35, 34], rr(50, 130), 7);
@@ -990,7 +990,10 @@ function ENGINE(env) {
             case ASH: powder(i, x, y, m); break;
             case WATER: {
               const t = tAt(x, y);
-              if (t > 100 && R() < 0.06) { set(x, y, STEAM, rr(120, 220)); heatTo(x, y, t - 60, 0.2); break; }
+              // A lot of water beats a fire: in the playground each cell soaks up heat as it falls, so a stream
+              // cools the air ahead of it and lands, instead of boiling away at the first touch.
+              if (t > 100 && opts.materialAware) { heatTo(x, y, 70, 0.22); if (R() < 0.012) { set(x, y, STEAM, rr(120, 220)); break; } }
+              else if (t > 100 && R() < 0.06) { set(x, y, STEAM, rr(120, 220)); heatTo(x, y, t - 60, 0.2); break; }
               if (t > 30) heatTo(x, y, 20, 0.004);
               if (t < -3 && R() < 0.01) { const j = randN(x, y); if (j >= 0 && (grid[j] === ICE || grid[j] === SNOW)) { set(x, y, ICE); break; } }
               if (!rigid?.sealed && y > 0 && grid[i - W] === E && R() < 0.0004) { grid[i] = E; break; }
@@ -1079,6 +1082,7 @@ function ENGINE(env) {
                 else if (t === ICE && R() < 0.05) set(nx, ny, WATER);
                 else if (t === SAND) melt(j, 12);
                 else if (t === SNOW && R() < 0.15) set(nx, ny, WATER);
+                else if (t === WATER && opts.materialAware) { if (R() < 0.05) { set(nx, ny, STEAM, rr(150, 250)); heatTo(nx, ny, 100, 0.12); } out = true; break; }   // the playground: water wins, the flame goes out and most of the water stays
                 else if (t === WATER && R() < (opts.compact ? 0.03 : 0.25)) { set(nx, ny, STEAM, rr(150, 250)); heatTo(nx, ny, 100, 0.12); out = true; break; }   // ambient (compact): meltwater runs off instead of boiling
               }
               if (out) { if (opts.materialAware) hiss(); set(x, y, STEAM, rr(60, 120)); break; }
@@ -2175,8 +2179,15 @@ function ENGINE(env) {
     // Merge identical horizontal runs vertically. Reconcile changed spans
     // before every solve so a released support cannot leave a collider.
     let rowSpans=[];
+    // What each owner is to the walls, looked up once instead of per cell: 1 solid, 2 a glyph (solid only
+    // while its box stands), 0 a divider. Burning pages rescan many rows every step, so this matters.
+    let ownerKind=null;
     function syncTerrain() {
       if(rowSpans.length!==H)rowSpans=Array(H).fill(null);
+      // During a big fire the walls follow the page every other step: a burning page changes rows every step,
+      // and rebuilding the walls was the biggest single cost of a big fire. A piece meets a new hole one step late at most.
+      if((simulationSteps&1) && fireCount>250 && rowSpans[0]!==null)return;   // only while a big fire is changing rows everywhere
+      if(!ownerKind||ownerKind.length!==els.length){ownerKind=new Uint8Array(els.length);for(let k=0;k<els.length;k++){const e=els[k];ownerKind[k]=!e?1:e.divider?0:e.glyph?2:1;}}
       let same=true;
       for (let y=0; y<H; y++) {
         const old=rowSpans[y];
@@ -2190,7 +2201,8 @@ function ENGINE(env) {
           const start=x;
           while (x<W) {
             const i=y*W+x, m=grid[i];
-            if (!(m===PAGE && !els[owner[i]]?.divider && (!els[owner[i]]?.glyph || (layer[i]===2 && !boxGone[boxOf[i]])) || m===STONE || m===ICE || m===GLASS || m===WOOD || m===SURF)) break;
+            if (m===PAGE) { const k=ownerKind[owner[i]]; if (!(k===1 || (k===2 && layer[i]===2 && !boxGone[boxOf[i]]))) break; }
+            else if (!(m===STONE || m===ICE || m===GLASS || m===WOOD || m===SURF)) break;
             x++;
           }
           if (start===x) { x++; continue; }
@@ -2213,7 +2225,7 @@ function ENGINE(env) {
       }
       const keep=new Set();
       for (const rows of spans.values()) for (const {start,x,y,end} of rows) {
-        const key=[start,x,y,end].join(',');
+        const key=((y*W+start)*W+x)*(H+1)+end;   // a number: string keys were a cost of their own
         keep.add(key);
         if (terrain.has(key)) continue;
         const b=wall((start+x-1)/2,(y+end-1)/2,x-start,end-y);
@@ -2221,10 +2233,10 @@ function ENGINE(env) {
         terrain.set(key,b);
         Composite.add(world,b);
       }
-      for (const [key,b] of terrain) if (!keep.has(key)) {
-        Composite.remove(world,b);
-        terrain.delete(key);
-      }
+      // One pass over the world's bodies, rather than a search of the whole list for each wall that goes.
+      const gone=new Set();
+      for (const [key,b] of terrain) if (!keep.has(key)) { gone.add(b); terrain.delete(key); }
+      if (gone.size) { world.bodies=world.bodies.filter(b=>!gone.has(b)); Composite.setModified(world,true,true,false); }
     }
 
     function register(s) {
@@ -3458,7 +3470,22 @@ function ENGINE(env) {
             }
             let r, g, b;
             switch (m) {
-              case E: case SURF: buf[i] = cr >= 0 ? rgb(cr, cg, cb) : 0; depth = 0; liq = 0; continue;
+              case E: case SURF: {
+                if (rigid && burntAt[i]) {
+                  // Burnt-out page (2026-12-22, user: big fires stay, but leave glowing char and ash, not black holes):
+                  // mottled char with flecks of pale ash, and a few specks that glow on and fade over ~15 seconds.
+                  const sh = shade[i], n = sh & 15, age = (simulationSteps - burntAt[i]) & 0xffff;
+                  let r = 31 + n, g = 27 + n * 0.85, b = 25 + n * 0.7;
+                  if ((sh >> 4) < 1) { r = 76 + n; g = 72 + n; b = 69 + n; }   // ash
+                  else if (age < 900 && (sh & 0x70) === 0 && ((sh >> 3) & 1)) {   // an ember still glowing in the char
+                    const gl = (1 - age / 900) * (0.55 + 0.45 * Math.sin(fc * 0.21 + sh));
+                    r += (255 - r) * gl; g += (118 - g) * gl; b += (36 - b) * gl * 0.5;
+                    lbuf[i] = LB(rgb(150 * gl, 60 * gl, 12 * gl));
+                  }
+                  buf[i] = rgb(r, g, b); depth = 0; liq = 0; continue;
+                }
+                buf[i] = cr >= 0 ? rgb(cr, cg, cb) : 0; depth = 0; liq = 0; continue;
+              }
               case FIRE: {
                 const t = life[i] / 30 + (R() - 0.5) * 0.25;
                 const c = FIREC[t <= 0 ? 0 : t >= 1 ? 63 : (t * 63) | 0];
@@ -3521,12 +3548,12 @@ function ENGINE(env) {
                   // A vertical jet is optically shallow even after falling 50 rows.
                   const falling = fv[i]>1;
                   if(falling){
-                    r=103+sh; g=164+sh; b=187+sh;
+                    r=78+sh; g=160+sh; b=214+sh;
                   }
-                  if (liq === 0 && below !== WATER && !side && grid[i - W] !== WATER) { buf[i] = over(150, 205, 238, below === E || gas[below] ? 0.28 : 0.5, cr, cg, cb); depth = 0; liq = 0; continue; }   // a drop on its own: a soft, see-through bead (bright ones looked like static in spray)
+                  if (liq === 0 && below !== WATER && !side && grid[i - W] !== WATER) { const hi=((x+y+(fc>>2))&7)===0; buf[i] = over(hi?225:110, hi?240:182, hi?252:232, below === E || gas[below] ? 0.62 : 0.66, cr, cg, cb); depth = 0; liq = 0; continue; }   // a drop on its own: a soft, see-through bead (bright ones looked like static in spray)
                   else if (falling) {
                     // falling water: paler the faster, in streaks that run down with it
-                    const k=(thin ? .24 : .08)+.06*Math.sin(x*.71+y*.22-fc*.22);
+                    const k=(thin ? .16 : .05)+.06*Math.sin(x*.71+y*.22-fc*.22);
                     r += (205 - r) * k; g += (235 - g) * k; b += (250 - b) * k;
                   } else if (liq === 0) {
                     r += 85; g += 62; b += 52; if (grid[i - W] === E) surf.push(i);
@@ -3535,7 +3562,9 @@ function ENGINE(env) {
                       if (((x * 5 + (fc >> 1)) % 37) === 0) { r = g = b = 255; }
                     }
                   } else if (liq === 1) { r += 22; g += 26; b += 14; }
-                  const alpha=falling ? (thin ? .26 : .22) : !side ? .21 : liq===0 ? (below===WATER ? .39 : .24) : .19+.32*d;
+                  const dark=cr>=0 && cr+cg+cb<150;
+                  if(dark){r*=.55;g*=.9;b=Math.min(255,b*1.18+24);}   // over black, a pale see-through blue reads as grey: lean it bluer
+                  const alpha=(falling ? (thin ? .26 : .22) : !side ? .21 : liq===0 ? (below===WATER ? .39 : .24) : .19+.32*d)*(dark ? 1.9 : 1);   // over the page a jet stays see-through; over black it needs body
                   const light=inR[(y>>2)*HW+(x>>2)];
                   buf[i]=over(r+70*light,g+30*light,b+12*light,alpha,cr,cg,cb);
                   liq++; depth++; continue;
@@ -3790,7 +3819,7 @@ function ENGINE(env) {
     inR = new Float32Array(HN); inG = new Float32Array(HN); inB = new Float32Array(HN);
     outR = new Float32Array(HN); outG = new Float32Array(HN); outB = new Float32Array(HN);
     depthA = new Int16Array(W); liqA = new Int16Array(W); depthB = new Int16Array(CH * W); liqB = new Int16Array(CH * W); rendered = new Uint8Array(CW * CH);
-    mark = new Uint8Array(N); hole = new Uint8Array(N);
+    mark = new Uint8Array(N); hole = new Uint8Array(N); burntAt = new Uint16Array(N);
     parts = []; sprites = []; loose = []; shield = null; damp.clear(); wetCells = []; wetFresh = true; flash = 0; shake = 0;
     if (old) remap(old, msg.map);
     else if (msg.saved) applySave(msg.saved);
