@@ -65,19 +65,3 @@ If you're hosting your own pages next to the playground, these attributes contro
 
 See [STANDALONE-CORE.md](STANDALONE-CORE.md) for the experimental headless API.
 
-## Your own art for the construction yard
-
-The construction yard demo (`sites/yard.html`) can show extra pixel-art machines and signs, but none ship with Havoc. If you have
-a pack you're licensed to use on your own server, put its PNGs in a `local/yard` folder and mount it into the container:
-
-```yaml
-    volumes:
-      - ./local:/app/public/local:ro,Z
-```
-
-The page looks for files such as `local/yard/machines/excavator.png`, `machines/crane.png`, `machines/dump_truck.png`,
-`machines/wheelbarrow.png`, `machines/generator.png`, `safety/traffic_cone.png`, `safety/barrier.png`,
-`safety/road_work_sign.png`, `safety/hard_hat.png` and `materials/steel_beam.png`. Any that are missing are simply left out.
-They become real materials in the world, so they fall, burn and break like the rest of the page.
-
-`public/local/` is ignored by git: art you put there stays on your server and out of the repository.
