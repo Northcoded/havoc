@@ -832,7 +832,7 @@
     const SMOOTH_STYLE={
       [SNOW]:{top:'#ffffff',mid:'#f4f7fc',bot:'#e1e8f2',span:40,shadow:'rgba(30,48,78,.32)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
       // one even colour: shaded top to bottom per piece, a pool broken up by debris came out in light and dark stripes
-      [WATER]:{top:'rgba(70,146,214,.7)',mid:'rgba(64,140,210,.72)',bot:'rgba(56,128,198,.76)',span:60,crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
+      [WATER]:{top:'rgba(70,146,214,.97)',mid:'rgba(64,140,210,.98)',bot:'rgba(56,128,198,.99)',span:60,crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
       [SAND]:{tile:[[226,196,132],[212,180,116],[238,212,150],[196,164,104]],crest:'rgba(255,240,200,.75)',crestW:.35,shadow:'rgba(60,40,10,.22)'},
       [DIRT]:{tile:[[132,98,64],[112,82,52],[148,112,74],[96,70,44]],crest:'rgba(176,138,96,.8)',crestW:.35,shadow:'rgba(30,18,8,.25)'},
       [GRAVEL]:{tile:[[128,124,118],[104,100,96],[146,136,120],[84,82,80]],stones:1,crest:'rgba(190,186,178,.8)',crestW:.35,shadow:'rgba(20,20,20,.25)'},
@@ -861,8 +861,8 @@
         // scatter rather than a grid of dots (every other cell made a checkerboard, like a badly tuned TV)
         for(let y=y0;y<=y1;y++){
           let h=Math.imul(x,374761393)+Math.imul(y,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;
-          if(m===SNOW&&y1>y0+1&&(h&3)===0)continue;   // a quarter of the cells of a long fall are gaps between flakes
-          const jx=(((h>>>2)&15)/15-.5)*unit*.9,jy=(((h>>>6)&15)/15-.5)*unit*.8,r=unit*(m===SNOW?.32+((h>>>10)&7)/7*.3:.5);
+          if(m===SNOW&&(h&3)!==0)continue;   // falling snow is one flake in four: drawn cell for cell, a blizzard was a wall of TV static
+          const jx=(((h>>>2)&15)/15-.5)*unit*.9,jy=(((h>>>6)&15)/15-.5)*unit*.8,r=unit*(m===SNOW?.38+((h>>>10)&7)/7*.32:.5);
           g.beginPath();g.arc(cx+jx,(y+.5)*unit+jy,r,0,6.3);g.fill();
         }
       }
