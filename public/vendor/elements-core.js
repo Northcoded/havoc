@@ -439,7 +439,21 @@ function ENGINE(env) {
       else if (reach && grid[j]===EMBER && edge[j]) quench(j,reach-1);
     }
   }
+  // Fire needs air. An ember walled in by paper or char with water a cell or two away was still glowing at the bottom of a
+  // flooded page (2026-12-23): water close by and no open air beside it puts it out.
+  function drowned(x, y) {
+    if (!opts.materialAware || ((x * 7 + y * 13 + simulationSteps) & 7)) return false;   // looked at every eighth step: a burning page has thousands of embers
+    let air = false, wet = 0;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const nx = x + dx, ny = y + dy; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+      const t = grid[ny * W + nx], near = dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1;
+      if (t === WATER) { if (dx * dx + dy * dy <= 4) return true; wet++; }
+      else if (near && (t === E || gas[t])) air = true;
+    }
+    return !air && wet >= 3;
+  }
   function burnEdge(i, x, y) {
+    if (drowned(x, y)) { quench(i); return; }
     if (rigid) for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
       if (j >= 0 && j < N && grid[j] === PAGE && moisture[j] > 90) {   // the paper beside it is soaked: out, with a hiss of steam
         edge[i] = 0; hole[i] = 1; setI(i, PIXEL, rr(170, 215)); colR[i] = 70; colG[i] = 62; colB[i] = 56;
@@ -1147,6 +1161,9 @@ function ENGINE(env) {
                 // snow sitting in water goes slushy and melts (slowly), so a drift in a puddle doesn't float about as confetti
                 if (t === WATER && R() < (opts.materialAware ? 0.05 : 0.004)) { set(x, y, WATER, 3); break; }
               }
+              // Havoc: snow piled on a pool sinks into it as slush and melts there, so a drift doesn't stand on the water like a
+              // mountain (2026-12-23)
+              if (opts.materialAware && y + 1 < H && grid[i + W] === WATER) { if (R() < 0.12) { set(x, y, WATER, 3); break; } if (R() < 0.35) { swap(i, i + W); break; } }
               { const t = tAt(x, y); if (t > 2 && R() < (t - 2) * 0.0004) { set(x, y, WATER); break; } }
               if (!opts.materialAware && y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < 0.00025) { set(x, y, ICE); break; }   // Havoc draws snow as smooth drifts: ice specks inside them looked like stubble
               // a pillar with open air three cells down beside it always slides, whatever the dice say: a tall column of
@@ -1251,6 +1268,7 @@ function ENGINE(env) {
             }
             case EMBER: {
               if (rigid && edge[i]) { burnEdge(i, x, y); break; }
+              if (drowned(x, y)) { set(x, y, R() < 0.5 ? ASH : E); if (R() < 0.3 && y > 0 && grid[i - W] === E) set(x, y - 1, STEAM, rr(40, 90)); hiss(); break; }
               fireCount++;
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, ASH); else grid[i] = E; break; }
               life[i]--;
