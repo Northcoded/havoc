@@ -791,6 +791,13 @@ function ENGINE(env) {
     }
     frogs = out;
   }
+  // what a black hole swallows colours its glow: the page draws the disc from the last few things it ate
+  const DIET = { [WATER]: [70, 150, 230], [SNOW]: [235, 242, 255], [SAND]: [214, 182, 112], [FIRE]: [255, 140, 40], [EMBER]: [255, 110, 30], [LAVA]: [255, 90, 20], [ACID]: [140, 255, 70], [OIL]: [90, 70, 40], [STEAM]: [200, 210, 220], [SMOKE]: [90, 90, 95], [ASH]: [110, 105, 100], [PLANT]: [60, 160, 70], [ICE]: [170, 215, 240], [DIRT]: [130, 96, 62], [MUD]: [80, 58, 38], [GRAVEL]: [128, 124, 118], [FUME]: [150, 235, 90] };
+  function eat(h, i) {
+    const g = grid[i], c = g === PAGE || g === PIXEL || g === DRIP ? [colR[i] | 0, colG[i] | 0, colB[i] | 0] : DIET[g] || [190, 180, 255];
+    if (!h.diet) h.diet = []; if ((h.ate & 3) === 0) { h.diet.push(c); if (h.diet.length > 24) h.diet.shift(); }
+    setI(i, E); h.ate++;
+  }
   function sinkStep() {
     for (const h of sinks) {
       h.t++; h.r = Math.min(h.max, h.r + h.grow);
@@ -800,14 +807,14 @@ function ENGINE(env) {
         const i = y * W + x, g = grid[i];
         if (g === E || g === SURF || g === WIRE || g === BULB || stamp[i] === tick || (g === PAGE && pristine[i])) continue;
         const d = Math.sqrt(d2);
-        if (d < 2.5) { setI(i, E); h.ate++; continue; }
+        if (d < 2.5) { eat(h, i); continue; }
         if (R() > 0.3 + 8 / d) continue;   // the pull gets stronger nearer the middle
         const sp = d < 12 ? 1 : d < 40 ? 2 : 3, ux = dx / d, uy = dy / d;
         const tx = Math.round(x + (ux - uy * 0.85) * sp), ty = Math.round(y + (uy + ux * 0.85) * sp);
         if (tx < 0 || tx >= W || ty < 0 || ty >= H) continue;
         const j = ty * W + tx;
         if (grid[j] === E) swap(i, j);
-        else if (R() < 0.08) { setI(i, E); h.ate++; }   // packed in tight: some just vanish on the way
+        else if (R() < 0.08) eat(h, i);   // packed in tight: some just vanish on the way
       }
       for (const p of parts) {
         const dx = h.x - p.x, dy = h.y - p.y, d = Math.hypot(dx, dy) || 1; if (d > h.r) continue;
@@ -2774,7 +2781,9 @@ function ENGINE(env) {
         sprites.push(s);
         return;
       }
-      if(kind==='sink') sink={x,y,r:r*2,life:150};
+      // the black hole pulls the loose world in too (snow, water, fire, debris), not only bodies and words, so what you see
+      // spiralling into it is the page's own matter
+      if(kind==='sink'){sink={x,y,r:r*2,life:150};sinks.push({x,y,r:2,max:Math.min(90,r*2),grow:Math.min(90,r*2)/40,t:0,life:150,ate:0});}
       if(kind!=='shoot' && kind!=='sink')return;
       let nearest=Infinity, word;
       const ids=new Set();
@@ -4357,7 +4366,7 @@ function ENGINE(env) {
         };
       }
     }
-    const out = { smoothRuns, pond: lifeOut, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { holes: sinks.length ? sinks.map(h => ({ x: h.x, y: h.y, r: h.r, ate: h.ate, diet: h.diet ? h.diet.slice() : [] })) : undefined, smoothRuns, pond: lifeOut, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [...(textureDamage?[textureDamage.buffer]:[]),b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }

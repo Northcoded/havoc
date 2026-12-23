@@ -1333,9 +1333,12 @@
     let arsenal=null;
     function makeArsenal(){
       const c=document.createElement('canvas');c.className='arsenal';Object.assign(c.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',pointerEvents:'none'});
-      const g=c.getContext('2d');let mx=innerWidth*.5,my=innerHeight*.5,bloom=0,rec=0,shake=0,flash=0,flashAt=[0,0],gunA=null,autoT=0,held=false,lastShot=0,seen=false;
+      const g=c.getContext('2d');let mx=innerWidth*.5,my=innerHeight*.5,rx=null,ry=null,move=0,focus=1,spin=0,wasOn=false,bloom=0,rec=0,shake=0,flash=0,flashAt=[0,0],gunA=null,autoT=0,held=false,lastShot=0,seen=false;
       const fx=[],casings=[];let hole=null,holeParts=[],collapse=null;
       const size=()=>{const w=Math.round(innerWidth*DPR),h=Math.round(innerHeight*DPR);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}};
+      // the page's solid cells (the same map snowflakes land on): sparks, chips and casings hit what's there
+      const solidAt=(x,y)=>{const cx=x/CELL|0,cy=y/CELL|0;if(cx<0||cy<0||cx>=W||cy>=H)return false;const v=solidCopy[cy*W+cx];return !!v&&v!==3;};
+      let lock=0;
       const gunOn=()=>S.worldTool?.[0]==='shoot'&&cfg.materialAware&&!AMBIENT;
       const GS=Math.max(.8,Math.min(1.3,innerWidth/1300)),anchor=()=>[innerWidth-150*GS,innerHeight-50*GS];
       const muzzle=()=>{const [x0,y0]=anchor(),a=gunA??-2.3,k=-rec;const lx=(236+k)*GS,ly=-11*GS;return [x0+Math.cos(a)*lx-Math.sin(a)*ly,y0+Math.sin(a)*lx+Math.cos(a)*ly];};
@@ -1349,7 +1352,7 @@
         fx.push({k:'hit',x:hx,y:hy,t:now,life:170});
         fx.push({k:'dust',x:hx,y:hy,t:now,life:420,r:6+Math.random()*4});
         for(let n=0;n<12;n++){const a=-Math.PI/2+(Math.random()-.5)*2.6,v=2+Math.random()*5;fx.push({k:'spark',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:220+Math.random()*260});}
-        for(let n=0;n<6;n++){const a=-Math.PI/2+(Math.random()-.5)*2.2,v=1.5+Math.random()*3.5;fx.push({k:'chip',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:700,s:1.5+Math.random()*2.5,spin:Math.random()*6});}
+        for(let n=0;n<6;n++){const a=-Math.PI/2+(Math.random()-.5)*2.2,v=1.5+Math.random()*3.5;fx.push({k:'chip',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:2600,s:1.5+Math.random()*2.5,spin:Math.random()*6});}
         {const [x0,y0]=anchor(),a=gunA??-2.3,lx=(40-rec)*GS,ly=-26*GS;casings.push({x:x0+Math.cos(a)*lx-Math.sin(a)*ly,y:y0+Math.sin(a)*lx+Math.cos(a)*ly,vx:3+Math.random()*2.5,vy:-6-Math.random()*3,r:Math.random()*6,vr:(Math.random()-.5)*.8});}
         if(casings.length>30)casings.shift();
         Sound.event(['gun']);
@@ -1366,15 +1369,19 @@
           drawHole(now);
           // impacts
           for(let i=fx.length-1;i>=0;i--){const e=fx[i],t=(now-e.t)/e.life;if(t>=1){fx.splice(i,1);continue;}
-            if(e.k==='tracer'){const gr=g.createLinearGradient(e.x0,e.y0,e.x1,e.y1);gr.addColorStop(0,`rgba(255,240,200,${.0})`);gr.addColorStop(.6,`rgba(255,226,150,${.7*(1-t)})`);gr.addColorStop(1,`rgba(255,255,255,${1-t})`);g.strokeStyle=gr;g.lineWidth=2.5;g.beginPath();g.moveTo(e.x0,e.y0);g.lineTo(e.x1,e.y1);g.stroke();}
-            else if(e.k==='hit'){const s=8+6*(1-t)*(1-t),gp=5;g.strokeStyle=`rgba(255,255,255,${1-t})`;g.lineWidth=2.2;g.beginPath();for(const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){g.moveTo(e.x+dx*gp,e.y+dy*gp);g.lineTo(e.x+dx*(gp+s),e.y+dy*(gp+s));}g.stroke();}
+            if(e.k==='tracer'){const gr=g.createLinearGradient(e.x0,e.y0,e.x1,e.y1);gr.addColorStop(0,'rgba(255,240,200,0)');gr.addColorStop(.6,`rgba(255,200,120,${.7*(1-t)})`);gr.addColorStop(1,`rgba(255,255,255,${1-t})`);g.save();g.globalCompositeOperation='lighter';g.strokeStyle=gr;g.shadowColor='rgba(255,170,80,.9)';g.shadowBlur=16;g.lineWidth=5*(1-t)+1;g.beginPath();g.moveTo(e.x0,e.y0);g.lineTo(e.x1,e.y1);g.stroke();g.shadowBlur=0;g.lineWidth=1.6;g.stroke();g.restore();}
+            else if(e.k==='hit'){const s=8+6*(1-t)*(1-t),gp=5;g.shadowColor='rgba(255,60,80,.9)';g.shadowBlur=10;g.strokeStyle=`rgba(255,235,235,${1-t})`;g.lineWidth=2.2;g.beginPath();for(const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){g.moveTo(e.x+dx*gp,e.y+dy*gp);g.lineTo(e.x+dx*(gp+s),e.y+dy*(gp+s));}g.stroke();g.shadowBlur=0;}
             else if(e.k==='dust'){g.fillStyle=`rgba(190,180,165,${.35*(1-t)})`;g.beginPath();g.arc(e.x,e.y-t*10,e.r+t*22,0,6.283);g.fill();}
-            else if(e.k==='spark'){e.vy+=.25*k;e.x+=e.vx*k;e.y+=e.vy*k;e.vx*=.97;g.strokeStyle=`rgba(255,${190+60*(1-t)|0},${90*(1-t)|0},${1-t})`;g.lineWidth=1.6;g.beginPath();g.moveTo(e.x,e.y);g.lineTo(e.x-e.vx*2.2,e.y-e.vy*2.2);g.stroke();}
-            else if(e.k==='chip'){e.vy+=.3*k;e.x+=e.vx*k;e.y+=e.vy*k;e.spin+=.3*k;g.save();g.translate(e.x,e.y);g.rotate(e.spin);g.fillStyle=`rgba(70,66,60,${1-t*t})`;g.fillRect(-e.s,-e.s*.6,e.s*2,e.s*1.2);g.restore();}
+            else if(e.k==='spark'){e.vy+=.25*k;const nx=e.x+e.vx*k,ny=e.y+e.vy*k;if(solidAt(nx,ny)){if(!solidAt(e.x,ny)){e.vx*=-.5;}else{e.vy*=-.38;e.vx*=.7;}}else{e.x=nx;e.y=ny;}e.vx*=.97;g.save();g.globalCompositeOperation='lighter';g.shadowColor='rgba(255,150,40,.9)';g.shadowBlur=8;g.strokeStyle=`rgba(255,${190+60*(1-t)|0},${90*(1-t)|0},${1-t})`;g.lineWidth=1.8;g.beginPath();g.moveTo(e.x,e.y);g.lineTo(e.x-e.vx*2.6,e.y-e.vy*2.6);g.stroke();g.restore();}
+            else if(e.k==='chip'){e.vy+=.3*k;const nx=e.x+e.vx*k,ny=e.y+e.vy*k;if(solidAt(nx,ny)){e.vy*=-.25;e.vx*=.5;e.spin*=.5;if(Math.abs(e.vy)<.6){e.vy=0;e.vx*=.8;}}else{e.x=nx;e.y=ny;e.spin+=.3*k;}g.save();g.translate(e.x,e.y);g.rotate(e.spin);g.fillStyle=`rgba(70,66,60,${1-t*t*t})`;g.fillRect(-e.s,-e.s*.6,e.s*2,e.s*1.2);g.restore();}
           }
-          for(let i=casings.length-1;i>=0;i--){const q=casings[i];q.vy+=.5*k;q.x+=q.vx*k;q.y+=q.vy*k;q.r+=q.vr*k;if(q.y>innerHeight+20){casings.splice(i,1);continue;}
-            g.save();g.translate(q.x,q.y);g.rotate(q.r);g.fillStyle='#d9a441';g.fillRect(-5,-2.2,10,4.4);g.fillStyle='#8a6420';g.fillRect(3,-2.2,2,4.4);g.restore();}
-          if(!gunOn())return;
+          for(let i=casings.length-1;i>=0;i--){const q=casings[i];q.age=(q.age||0)+k;q.vy+=.5*k;
+            const nx=q.x+q.vx*k,ny=q.y+q.vy*k;
+            if(solidAt(nx,ny)){if(!solidAt(q.x,ny)){q.vx*=-.45;}else{q.vy*=-.42;q.vx*=.75;q.vr=q.vx*.15;if(Math.abs(q.vy)<1.2){q.vy=0;q.vx*=.85;q.rest=(q.rest||0)+k;}}if(Math.abs(q.vy)>2)Sound.event(['clank']);}else{q.x=nx;q.y=ny;}
+            q.r+=q.vr*k;if(q.y>innerHeight+20||q.age>420){casings.splice(i,1);continue;}
+            g.save();g.globalAlpha=Math.min(1,(420-q.age)/60);g.translate(q.x,q.y);g.rotate(q.r);g.fillStyle='#d9a441';g.fillRect(-5,-2.2,10,4.4);g.fillStyle='#fff3c0';g.fillRect(-5,-2.2,10,1);g.fillStyle='#8a6420';g.fillRect(3,-2.2,2,4.4);g.restore();}
+          if(!gunOn()){wasOn=false;return;}
+          if(!wasOn){wasOn=true;focus=1;}
           // the gun: swings round to the pointer, kicks back along its barrel
           const [x0,y0]=anchor(),want=Math.atan2(my-y0,mx-x0);gunA=gunA==null?want:gunA+(want-gunA)*Math.min(1,.35*k);
           g.save();g.translate(x0,y0);g.rotate(gunA);g.scale(GS,GS);g.translate(-rec,0);
@@ -1391,11 +1398,19 @@
             g.fillStyle=fg;g.beginPath();for(let n=0;n<14;n++){const a=n/14*6.283,r=n&1?L*.35:L*(.7+Math.random()*.5);g.lineTo(Math.cos(a)*r*1.4+L*.3,Math.sin(a)*r*.8);}g.closePath();g.fill();}
           g.restore();
           if(flash>.1){g.save();g.globalCompositeOperation='lighter';const lg=g.createRadialGradient(flashAt[0],flashAt[1],0,flashAt[0],flashAt[1],220);lg.addColorStop(0,`rgba(255,200,120,${.22*flash})`);lg.addColorStop(1,'rgba(255,160,80,0)');g.fillStyle=lg;g.fillRect(flashAt[0]-220,flashAt[1]-220,440,440);g.restore();}
-          // the reticle: blooms open with each shot and tightens back up
-          if(seen){const gp=6+bloom*26,L=8;g.lineCap='round';
-            for(const [w,col] of [[4,'rgba(0,0,0,.55)'],[2,bloom>.5?'#ffd9d3':'#ffffff']]){g.strokeStyle=col;g.lineWidth=w;g.beginPath();
-              g.moveTo(mx-gp,my);g.lineTo(mx-gp-L,my);g.moveTo(mx+gp,my);g.lineTo(mx+gp+L,my);g.moveTo(mx,my-gp);g.lineTo(mx,my-gp-L);g.moveTo(mx,my+gp);g.lineTo(mx,my+gp+L);g.stroke();}
-            g.fillStyle='#ff3b30';g.beginPath();g.arc(mx,my,2,0,6.283);g.fill();}
+          // the reticle: red neon brackets that trail the pointer on a spring, spread when it moves or fires, and close in
+          // on the target when it settles; an outer ring of dashes turns slowly, faster while firing
+          if(seen){if(rx==null){rx=mx;ry=my;}const ox=rx,oy=ry;rx+=(mx-rx)*Math.min(1,.38*k);ry+=(my-ry)*Math.min(1,.38*k);
+            const sp=Math.hypot(rx-ox,ry-oy);move+=(Math.min(1,sp/14)-move)*.25;focus=Math.max(0,focus-.03*k);spin+=(.004+bloom*.05)*k;
+            lock+=((solidAt(rx,ry)?1:0)-lock)*.2;   // over something solid it tightens and burns brighter: locked on
+            const gp=6-lock*2+bloom*30+move*16+focus*30,L=9+lock*2,red=lock>.5?'#ff4258':'#ff2d43';g.save();g.translate(rx,ry);g.lineCap='round';g.lineJoin='round';
+            g.rotate(spin*.6+focus*.8);
+            const brackets=()=>{g.beginPath();for(let q=0;q<4;q++){g.save();g.rotate(q*Math.PI/2);g.moveTo(gp+L,-5);g.lineTo(gp,0);g.lineTo(gp+L,5);g.restore();}g.stroke();};
+            g.strokeStyle='rgba(0,0,0,.5)';g.lineWidth=4.5;brackets();
+            g.globalCompositeOperation='lighter';g.shadowColor=red;g.shadowBlur=14+lock*10;g.strokeStyle=red;g.lineWidth=2.2+lock*.6;brackets();
+            g.shadowBlur=0;g.strokeStyle='rgba(255,190,195,.9)';g.lineWidth=1;brackets();
+            g.rotate(-spin*1.6);g.setLineDash([6,9]);g.strokeStyle=`rgba(255,60,80,${.28+bloom*.4})`;g.lineWidth=1.4;g.beginPath();g.arc(0,0,gp+L+9,0,6.283);g.stroke();g.setLineDash([]);
+            g.shadowColor=red;g.shadowBlur=10;g.fillStyle='#ff5b6b';g.beginPath();g.arc(0,0,2.3,0,6.283);g.fill();g.restore();}
         }};
       // the black hole
       function drawHole(now){
@@ -1403,24 +1418,41 @@
         if(sk){const x=(sk.x+.5)*CELL,y=(sk.y+.5)*CELL;if(!hole){hole={x,y,t:now};holeParts=[];Sound.event(['hole']);}hole.x=x;hole.y=y;hole.last=now;}
         else if(hole&&now-hole.last>120){collapse={x:hole.x,y:hole.y,t:now,R:hole.R||20};hole=null;shake=Math.min(10,shake+6);Sound.event(['collapse']);}
         if(hole){
-          const age=(now-hole.t)/1000,R=hole.R=10+Math.min(1,age/.5)*16,{x,y}=hole;
-          const halo=g.createRadialGradient(x,y,R*.8,x,y,R*5.5);halo.addColorStop(0,'rgba(0,0,0,.85)');halo.addColorStop(.35,'rgba(6,4,14,.45)');halo.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=halo;g.beginPath();g.arc(x,y,R*5.5,0,6.283);g.fill();
-          while(holeParts.length<260){const r=R*(1.3+Math.random()*3.2);holeParts.push({a:Math.random()*6.283,r,w:.4+Math.random()*.6});}
-          g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
-          // light falling in, stretched along its fall
-          for(let n=0;n<18;n++){const a=(n/18)*6.283+age*.6,r0=R*(5+Math.sin(age*3+n)*1.2),r1=R*1.4;const gr=g.createLinearGradient(x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a+.5)*r1,y+Math.sin(a+.5)*r1);gr.addColorStop(0,'rgba(150,110,255,0)');gr.addColorStop(1,'rgba(200,170,255,.35)');g.strokeStyle=gr;g.lineWidth=1.4;g.beginPath();g.moveTo(x+Math.cos(a)*r0,y+Math.sin(a)*r0);g.quadraticCurveTo(x+Math.cos(a+.3)*(r0+r1)*.5,y+Math.sin(a+.3)*(r0+r1)*.5,x+Math.cos(a+.5)*r1,y+Math.sin(a+.5)*r1);g.stroke();}
-          // the accretion disc: hotter and faster nearer in, each mote smeared along its orbit, slowly spiralling down
-          for(const p of holeParts){const sp=2.2*Math.pow(R/p.r,1.5);p.a+=sp*.05;p.r-=.08+.6*(R/p.r)**2;if(p.r<R*1.05){p.r=R*(3+Math.random()*1.5);p.a=Math.random()*6.283;}
-            const heat=Math.min(1,(R*2.2)/p.r),col=`rgba(255,${150+105*heat|0},${60+190*heat*heat|0},${.25+.55*heat*p.w})`;g.strokeStyle=col;g.lineWidth=1+heat*1.6;g.beginPath();g.arc(x,y,p.r,p.a,p.a+.22+sp*.3);g.stroke();}
-          // the photon ring, and the horizon
-          g.strokeStyle='rgba(255,236,190,.9)';g.lineWidth=2.4;g.beginPath();g.arc(x,y,R*1.12,0,6.283);g.stroke();
-          g.strokeStyle='rgba(255,190,120,.35)';g.lineWidth=7;g.beginPath();g.arc(x,y,R*1.2,0,6.283);g.stroke();
-          g.strokeStyle=`rgba(190,170,255,${.12+.06*Math.sin(age*5)})`;g.lineWidth=1.5;g.beginPath();g.arc(x,y,R*2.7,0,6.283);g.stroke();
-          g.restore();g.fillStyle='#000';g.beginPath();g.arc(x,y,R,0,6.283);g.fill();
+          // what it's actually eating: the nearest hole the engine reports, its reach, what it swallowed and how fast
+          const eh=(lastFrame?.holes||[]).reduce((b,h)=>{const d=Math.hypot((h.x+.5)*CELL-hole.x,(h.y+.5)*CELL-hole.y);return !b||d<b.d?{h,d}:b;},null)?.h;
+          if(eh){const fed=Math.max(0,eh.ate-(hole.ate??eh.ate));hole.ate=eh.ate;hole.feed=(hole.feed||0)*.9+fed*.1;hole.diet=eh.diet;hole.reach=eh.r*CELL;}
+          const feast=Math.min(1,(hole.feed||0)/6);
+          const age=(now-hole.t)/1000,R=hole.R=10+Math.min(1,age/.5)*16+feast*6,{x,y}=hole,D=Math.ceil(R*12);
+          // a deep violet pull round it, glowing faintly at the edge
+          const halo=g.createRadialGradient(x,y,R*.8,x,y,R*6);halo.addColorStop(0,'rgba(4,0,18,.92)');halo.addColorStop(.3,'rgba(30,10,80,.55)');halo.addColorStop(.62,'rgba(70,40,170,.16)');halo.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=halo;g.beginPath();g.arc(x,y,R*6,0,6.283);g.fill();
+          // the glowing parts are drawn once into their own layer, then laid down twice: blurred for the bloom, sharp on top
+          if(!hole.cv){hole.cv=document.createElement('canvas');}
+          const hc=hole.cv;if(hc.width!==D*DPR){hc.width=hc.height=D*DPR;}const h=hc.getContext('2d');h.setTransform(DPR,0,0,DPR,0,0);h.clearRect(0,0,D,D);const cx=D/2,cy=D/2;
+          h.globalCompositeOperation='lighter';h.lineCap='round';
+          const pick=()=>{const d=hole.diet;return d&&d.length&&Math.random()<.65?d[(Math.random()*d.length)|0]:null;};
+          while(holeParts.length<200){const r=R*(1.25+Math.random()*2.2);holeParts.push({a:Math.random()*6.283,r,w:.4+Math.random()*.6,c:pick()});}
+          // light falling in, bent and stretched along its fall
+          for(let n=0;n<22;n++){const a=(n/22)*6.283+age*.7,r0=R*(5.2+Math.sin(age*3+n)*1.1),r1=R*1.3;const gr=h.createLinearGradient(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0,cx+Math.cos(a+.6)*r1,cy+Math.sin(a+.6)*r1);gr.addColorStop(0,'rgba(90,70,255,0)');gr.addColorStop(1,'rgba(150,170,255,.55)');h.strokeStyle=gr;h.lineWidth=1.3;h.beginPath();h.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);h.quadraticCurveTo(cx+Math.cos(a+.35)*(r0+r1)*.5,cy+Math.sin(a+.35)*(r0+r1)*.5,cx+Math.cos(a+.6)*r1,cy+Math.sin(a+.6)*r1);h.stroke();}
+          // the accretion disc: violet at the rim to blue-white near the horizon, faster and hotter going in
+          for(const p of holeParts){const sp=2.2*Math.pow(R/p.r,1.5)*(1+feast*.6);p.a+=sp*.05;p.r-=.08+.6*(R/p.r)**2;if(p.r<R*1.05){p.r=R*(2.4+Math.random()*1.2);p.a=Math.random()*6.283;p.c=pick();}
+            const heat=Math.min(1,(R*2.2)/p.r);let cr=120+100*heat*heat|0,cg=70+170*heat|0,cb=255;
+            if(p.c){const m=.75-heat*.55;cr=cr*(1-m)+p.c[0]*m|0;cg=cg*(1-m)+p.c[1]*m|0;cb=cb*(1-m)+p.c[2]*m|0;}   // swallowed matter keeps its colour out at the rim, heats to blue-white going in
+            h.strokeStyle=`rgba(${cr},${cg},${cb},${.1+.42*heat*p.w})`;h.lineWidth=.8+heat*1.4;h.beginPath();h.arc(cx,cy,p.r,p.a,p.a+.25+sp*.32);h.stroke();}
+          // the photon ring, flickering, and the faint Einstein ring further out
+          h.strokeStyle=`rgba(200,230,255,${.85+.15*Math.sin(age*20)})`;h.lineWidth=2.6;h.beginPath();h.arc(cx,cy,R*1.12,0,6.283);h.stroke();
+          h.strokeStyle='rgba(140,120,255,.5)';h.lineWidth=7;h.beginPath();h.arc(cx,cy,R*1.22,0,6.283);h.stroke();
+          h.strokeStyle=`rgba(170,140,255,${.16+.08*Math.sin(age*5)})`;h.lineWidth=2;h.beginPath();h.arc(cx,cy,R*2.8+Math.sin(age*2)*2,0,6.283);h.stroke();
+          g.save();g.globalCompositeOperation='lighter';
+          g.filter='blur(9px)';g.globalAlpha=.55;g.drawImage(hc,x-D/2,y-D/2,D,D);
+          g.filter='blur(2px)';g.globalAlpha=.4;g.drawImage(hc,x-D/2,y-D/2,D,D);
+          g.filter='none';g.globalAlpha=1;g.drawImage(hc,x-D/2,y-D/2,D,D);g.restore();
+          if(hole.reach){g.save();g.globalCompositeOperation='lighter';g.setLineDash([3,10]);g.lineDashOffset=-age*30;g.strokeStyle=`rgba(150,130,255,${.18+feast*.25})`;g.lineWidth=1.2;g.beginPath();g.arc(x,y,hole.reach,0,6.283);g.stroke();g.restore();}   // how far its pull reaches
+          g.fillStyle='#000';g.beginPath();g.arc(x,y,R,0,6.283);g.fill();
+          const rim=g.createRadialGradient(x,y,R*.7,x,y,R);rim.addColorStop(0,'rgba(0,0,0,0)');rim.addColorStop(1,'rgba(60,40,160,.35)');g.fillStyle=rim;g.beginPath();g.arc(x,y,R,0,6.283);g.fill();
         }
         if(collapse){const t=(now-collapse.t)/520;if(t>=1)collapse=null;else{const {x,y,R}=collapse;g.save();g.globalCompositeOperation='lighter';
-          const fr=R*(1+t*9),fg=g.createRadialGradient(x,y,0,x,y,fr);fg.addColorStop(0,`rgba(255,255,255,${(1-t)*.9})`);fg.addColorStop(.4,`rgba(220,200,255,${(1-t)*.5})`);fg.addColorStop(1,'rgba(160,120,255,0)');g.fillStyle=fg;g.beginPath();g.arc(x,y,fr,0,6.283);g.fill();
-          g.strokeStyle=`rgba(255,255,255,${1-t})`;g.lineWidth=3*(1-t)+1;g.beginPath();g.arc(x,y,R*(1+t*14),0,6.283);g.stroke();g.restore();}}
+          const fr=R*(1+t*9),fg=g.createRadialGradient(x,y,0,x,y,fr);fg.addColorStop(0,`rgba(240,245,255,${(1-t)*.95})`);fg.addColorStop(.35,`rgba(150,130,255,${(1-t)*.6})`);fg.addColorStop(1,'rgba(80,60,255,0)');g.fillStyle=fg;g.beginPath();g.arc(x,y,fr,0,6.283);g.fill();
+          g.shadowColor='rgba(150,130,255,1)';g.shadowBlur=18;g.strokeStyle=`rgba(200,210,255,${1-t})`;g.lineWidth=3*(1-t)+1;g.beginPath();g.arc(x,y,R*(1+t*14),0,6.283);g.stroke();g.restore();}}
       }
       return api_;
     }
