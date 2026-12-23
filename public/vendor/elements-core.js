@@ -1145,7 +1145,7 @@ function ENGINE(env) {
                 if ((t === FIRE || t === EMBER || t === LAVA) && R() < 0.3) { set(x, y, WATER); break; }
                 if (t === STEAM && R() < 0.1) { set(x, y, WATER); break; }
                 // snow sitting in water goes slushy and melts (slowly), so a drift in a puddle doesn't float about as confetti
-                if (t === WATER && R() < (opts.materialAware ? 0.012 : 0.004)) { set(x, y, WATER, 3); break; }
+                if (t === WATER && R() < (opts.materialAware ? 0.05 : 0.004)) { set(x, y, WATER, 3); break; }
               }
               { const t = tAt(x, y); if (t > 2 && R() < (t - 2) * 0.0004) { set(x, y, WATER); break; } }
               if (!opts.materialAware && y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < 0.00025) { set(x, y, ICE); break; }   // Havoc draws snow as smooth drifts: ice specks inside them looked like stubble
@@ -3903,9 +3903,12 @@ function ENGINE(env) {
                 liq++; depth++; break;
               }
               case ACID: {
-                const d = Math.min(liq, 40) / 40, f = 1 - d * 0.5, sh = Math.sin(x * 0.4 + y * 0.3 + fc * 0.15) * 10;
-                r = (90 + sh) * f; g = (225 + sh) * f; b = 60 * f;
-                if (liq === 0) { r += 60; g += 30; b += 50; }
+                // murky toxic green that darkens with depth, a bright scummy surface, and bubbles that pop up through it
+                // (a flat neon slab before)
+                const d = Math.min(liq, 30) / 30, f = 1 - d * 0.55, sh = Math.sin(x * 0.4 + y * 0.3 + fc * 0.15) * 8, n = (shade[i] & 15) - 8;
+                r = (70 + sh + n) * f; g = (178 + sh + n * 2) * f; b = (44 + n) * f;
+                if (liq === 0) { r += 70; g += 60; b += 40; } else if (liq === 1) { r += 30; g += 30; b += 16; }
+                if (((x * 13 + y * 7 + (fc >> 2)) % 97) === 0) { r = 200; g = 255; b = 150; }   // a bubble
                 lbuf[i] = LB(rgb(20, 60, 10)); liq++; depth++; break;
               }
               case MUD: {

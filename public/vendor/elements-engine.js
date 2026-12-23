@@ -1357,11 +1357,13 @@
         if(casings.length>30)casings.shift();
         Sound.event(['gun']);
       }
+      const bits=[];
       const api_={el:c,
+        burst(geo){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const {x,y,C,R0,OUT,PAL}=geo;for(let n=0;n<240;n++){const a=Math.random()*6.283,r=R0*.6+Math.random()*(OUT-R0*.6),px=x+C+Math.cos(a)*r,py=y+C+Math.sin(a)*r,v=1.5+Math.random()*4.5;bits.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,col:PAL[n%PAL.length],s:1.5+Math.random()*2.5,t:performance.now(),life:1100+Math.random()*700});}if(bits.length>900)bits.splice(0,bits.length-900);},
         move(x,y){mx=x;my=y;seen=true;},
         trigger(x,y){mx=x;my=y;held=true;shot(x,y);clearInterval(autoT);autoT=setInterval(()=>{if(!held||!gunOn()){clearInterval(autoT);return;}shot(mx,my);},115);},
         release(){held=false;clearInterval(autoT);},
-        active:()=>gunOn()||lastFrame?.sink||hole||collapse||fx.length||casings.length,
+        active:()=>gunOn()||lastFrame?.sink||hole||collapse||fx.length||casings.length||bits.length,
         frame(now,dt){
           size();g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,innerWidth,innerHeight);
           const k=Math.min(3,dt||1);bloom*=Math.pow(.9,k);rec*=Math.pow(.78,k);flash*=Math.pow(.45,k);shake*=Math.pow(.8,k);
@@ -1375,6 +1377,8 @@
             else if(e.k==='spark'){e.vy+=.25*k;const nx=e.x+e.vx*k,ny=e.y+e.vy*k;if(solidAt(nx,ny)){if(!solidAt(e.x,ny)){e.vx*=-.5;}else{e.vy*=-.38;e.vx*=.7;}}else{e.x=nx;e.y=ny;}e.vx*=.97;g.save();g.globalCompositeOperation='lighter';g.shadowColor='rgba(255,150,40,.9)';g.shadowBlur=8;g.strokeStyle=`rgba(255,${190+60*(1-t)|0},${90*(1-t)|0},${1-t})`;g.lineWidth=1.8;g.beginPath();g.moveTo(e.x,e.y);g.lineTo(e.x-e.vx*2.6,e.y-e.vy*2.6);g.stroke();g.restore();}
             else if(e.k==='chip'){e.vy+=.3*k;const nx=e.x+e.vx*k,ny=e.y+e.vy*k;if(solidAt(nx,ny)){e.vy*=-.25;e.vx*=.5;e.spin*=.5;if(Math.abs(e.vy)<.6){e.vy=0;e.vx*=.8;}}else{e.x=nx;e.y=ny;e.spin+=.3*k;}g.save();g.translate(e.x,e.y);g.rotate(e.spin);g.fillStyle=`rgba(70,66,60,${1-t*t*t})`;g.fillRect(-e.s,-e.s*.6,e.s*2,e.s*1.2);g.restore();}
           }
+          for(let i=bits.length-1;i>=0;i--){const b=bits[i],t=(now-b.t)/b.life;if(t>=1){bits.splice(i,1);continue;}b.vy+=.35*k;const nx=b.x+b.vx*k,ny=b.y+b.vy*k;if(solidAt(nx,ny)){if(!solidAt(b.x,ny))b.vx*=-.4;else{b.vy*=-.3;b.vx*=.6;}}else{b.x=nx;b.y=ny;}b.vx*=.985;g.globalAlpha=t<.6?1:1-(t-.6)/.4;g.fillStyle=b.col;g.fillRect(b.x-b.s/2,b.y-b.s/2,b.s,b.s);}
+          g.globalAlpha=1;
           for(let i=casings.length-1;i>=0;i--){const q=casings[i];q.age=(q.age||0)+k;q.vy+=.5*k;
             const nx=q.x+q.vx*k,ny=q.y+q.vy*k;
             if(solidAt(nx,ny)){if(!solidAt(q.x,ny)){q.vx*=-.45;}else{q.vy*=-.42;q.vx*=.75;q.vr=q.vx*.15;if(Math.abs(q.vy)<1.2){q.vy=0;q.vx*=.85;q.rest=(q.rest||0)+k;}}if(Math.abs(q.vy)>2)Sound.event(['clank']);}else{q.x=nx;q.y=ny;}
@@ -2049,10 +2053,11 @@
       const groupOf=src=>src.dataset&&src.dataset.group!=null?+src.dataset.group:src.closest&&src.closest('.actions')?5:null;
       const meta=src=>{const n=label(src),m=RING_META[n]||RING_META[n.replace(/^Play$/,'Pause')]||['physical','#d9ee9d','motes',''];return {src,group:groupOf(src),name:m[4]||n.replace(/ \(Esc\)$/,''),full:n,icon:I[m[0]]||I.physical,color:m[1],kind:m[2],desc:m[3]};};
       const f=n=>n.toFixed(1);
-      function close(){if(!radial)return;cancelAnimationFrame(radial.raf);radial.back.remove();radial.el.remove();radial=null;}
+      // closing, the wheel breaks back into the matter it was made of: bits fly off, fall, land on the page and fade
+      function close(quiet){if(!radial)return;cancelAnimationFrame(radial.raf);if(!quiet&&arsenal&&radial.geo)arsenal.burst(radial.geo);radial.back.remove();radial.el.remove();radial=null;}
       function select(src){close();src.click();}
       function open(x,y){
-        close();
+        close(true);
         // the design is 688px across; smaller windows get a smaller wheel
         const K=Math.min(.82,(Math.min(innerWidth,innerHeight)-24)/688), SZ=Math.round(688*K), C=SZ/2;
         const R0=122*K,R1=214*K,T0=226*K,T1=334*K,OUT=344*K;
@@ -2078,7 +2083,10 @@
           // five had huge tiles whose little worlds ran under their neighbours' names, and seventeen were cramped
           const step=Math.min(TAU/m,TAU/7.5);
           const s0=mid-(m*step)/2;
-          st.tiles=list.map((t,k)=>{const a0=s0+k*step,a1=a0+step,c=(a0+a1)/2,push=st.hover===k?9*K:0,[cx,cy]=pt((T0+T1)/2,c);
+          // elastic: the tile under the pointer swells and its neighbours squeeze aside, on springs (st.wt eases each frame)
+          if(!st.wt||st.wt.length!==m)st.wt=new Array(m).fill(1);
+          const sum=st.wt.reduce((a,b)=>a+b,0);let acc=s0;
+          st.tiles=list.map((t,k)=>{const w=step*m*st.wt[k]/sum,a0=acc,a1=acc+w;acc=a1;const c=(a0+a1)/2,push=st.hover===k?9*K:0,[cx,cy]=pt((T0+T1)/2,c);
             return {...t,k,a0,a1,c,cx,cy,dx:Math.cos(c)*push,dy:Math.sin(c)*push,d:wedge(T0,T1,a0+3/T0,a1-3/T0)};});
         }
         const icon=(ic,col,sw,at,halo)=>`<g transform="${at}">${halo?`<path d="${ic.s}" fill="none" stroke="#0b0d0c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`:''}${ic.f?`<path d="${ic.f}" fill="${col}" fill-opacity=".28"/>`:''}<path d="${ic.s}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
@@ -2094,7 +2102,7 @@
             u+=`<g class="lift" transform="translate(${f(Math.cos(mid)*p)} ${f(Math.sin(mid)*p)})"><path d="${wedge(R0,R1,mid-span/2+4/R0,mid+span/2-4/R0)}" fill="url(#${o?'rgOn':'rg'})" stroke="${o?'#d9ee9d':'#ffffff14'}" stroke-width="${o?2:1}"/>`
               +icon(I[GICON[i]],ink,2,`translate(${f(cx-12*isc)} ${f(cy-24*isc)}) scale(${f(isc)})`)
               +`<text x="${f(cx)}" y="${f(cy+20*F)}" text-anchor="middle" font-size="${f(Math.min(15*F,(R0+R1)/2*span*.56/(n.length*.6)))}" font-weight="700" fill="${ink}">${n}</text></g>`;});   // sized to its wedge: "Destruction" ran over the edge
-          u+=`<circle cx="${C}" cy="${C}" r="${f(112*K)}" fill="#141715" stroke="#ffffff1f" stroke-width="1.5"/>`;
+          u+=`<circle cx="${C}" cy="${C}" r="${f(112*K)}" fill="#141715" fill-opacity=".42" stroke="#ffffff1f" stroke-width="1.5"/>`;   // the hub is a window onto the spot you opened it over: the tool's preview plays there
           under.innerHTML=u;
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel))||st.tiles[0];
           let o=`<defs><filter id="rglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs><g class="tring${st.enter?' enter':''}">`;
@@ -2133,6 +2141,10 @@
         // passing over a group on the way out to a tool shouldn't swap the ring: only a pause on it does
         function aim(i){if(st.hot===i||st.want===i){if(st.hot===i){clearTimeout(st.intent);st.want=null;}return;}clearTimeout(st.intent);st.want=i;st.intent=setTimeout(()=>{if(radial&&radial.el===el&&st.want===i)show_(i);},170);}
         function hover(k){if(st.hover===k)return;st.hover=k;draw();}
+        const wantW=k=>st.hover==null?1:k===st.hover?1.7:Math.abs(k-st.hover)===1?.92:1;
+        function springs(){if(!st.wt)return false;let moving=false;st.wv=st.wv||new Array(st.wt.length).fill(0);if(st.wv.length!==st.wt.length)st.wv=new Array(st.wt.length).fill(0);
+          for(let k=0;k<st.wt.length;k++){const f=(wantW(k)-st.wt[k])*.22;st.wv[k]=st.wv[k]*.62+f;st.wt[k]+=st.wv[k];if(Math.abs(st.wv[k])>.002||Math.abs(wantW(k)-st.wt[k])>.004)moving=true;}
+          return moving;}
         // pointing anywhere inside a wedge counts, not just at its button
         el.addEventListener('pointermove',e=>{
           const r=el.getBoundingClientRect(),dx=e.clientX-r.left-C,dy=e.clientY-r.top-C,d=Math.hypot(dx,dy);
@@ -2154,7 +2166,11 @@
         Object.assign(aura.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none',imageRendering:'pixelated'});back.append(aura);
         const actx=aura.getContext('2d'),wx=x,wy=y;let auraA=0,auraKey=null;
         st.opened=performance.now();const burst=[];{const cols=['#d9ee9d','#ff9f43','#6ec3ff','#c58bff','#ff6b5e','#ffe27a'];for(let k=0;k<54;k++){const an=Math.random()*TAU,sp=(2.5+Math.random()*5)*K;burst.push({an,r:R0*.9,sp,col:cols[k%cols.length],s:(1.5+Math.random()*2.5)*K});}}
-        radial={el,back,close,raf:0};
+        // opening, matter tears in from round the pointer and packs itself into the ring before the wheel resolves
+        const PAL=['#2a302c','#343b36','#1d221f','#d9ee9d','#9fb87a','#ff9f43','#6ec3ff','#c58bff','#ff6b5e'];
+        const gather=[];for(let n=0;n<340;n++){const a=Math.random()*TAU,r=R0*.6+Math.random()*(OUT-R0*.6),fa=a+(Math.random()-.5)*1.6,fr=OUT*(.9+Math.random()*.5);gather.push({tx:C+Math.cos(a)*r,ty:C+Math.sin(a)*r,sx:C+Math.cos(fa)*fr*(.3+Math.random()*.7),sy:C+Math.sin(fa)*fr*(.3+Math.random()*.7),d:Math.random()*.35,col:n%9<3?PAL[n%3]:PAL[n%9],s:(1+Math.random()*2.2)*K});}
+        const still0=matchMedia('(prefers-reduced-motion: reduce)').matches;if(!still0){under.style.opacity='0';over.style.opacity='0';}
+        radial={el,back,close,raf:0,geo:{x:x-C,y:y-C,C,R0,OUT,PAL}};
         draw();
         requestAnimationFrame(()=>el.classList.add('in'));
         // the tiny worlds: faint at rest, full under the pointer, a bigger one in the hub
@@ -2165,6 +2181,7 @@
         const world=(key,kind,w,h,color)=>{const s=sims[key]||(sims[key]=makeSim(kind,w,h,color));if(!s.img){s.img=ctx.createImageData(w,h);s.can=document.createElement('canvas');s.can.width=w;s.can.height=h;}return s;};
         const frame=(steps=1)=>{
           if(!radial||radial.el!==el)return;
+          if(springs())draw();
           ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,SZ,SZ);ctx.imageSmoothingEnabled=false;
           const sel=on(), cell=2*K/.82;
           for(const t of st.tiles){if(!t.kind)continue;
@@ -2182,10 +2199,14 @@
           if(show&&show.kind){const hs=world('hub:'+show.full,show.kind,96,96,show.color);for(let n=0;n<steps;n++)stepSim(hs);paintSim(hs,hs.img);hs.can.getContext('2d').putImageData(hs.img,0,0);
             const D=Math.round(222*K);soften(hs,D,D,.62);
             ctx.save();ctx.beginPath();ctx.arc(C,C,110*K,0,TAU);ctx.clip();
-            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.18;ctx.filter='blur(10px)';ctx.drawImage(hs.fx,C-D/2,C-D/2);
-            ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=.34;ctx.drawImage(hs.fx,C-D/2,C-D/2);ctx.restore();}
+            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.35;ctx.filter='blur(10px)';ctx.drawImage(hs.fx,C-D/2,C-D/2);
+            ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=st.hover!=null?.85:.5;ctx.drawImage(hs.fx,C-D/2,C-D/2);ctx.restore();}
           // opening: a ring of light runs out past the rim and sparks fly off it
           const age=performance.now()-st.opened;
+          if(age<720&&!still){const k0=Math.min(1,age/560);
+            for(const p of gather){const k=Math.max(0,Math.min(1,(k0-p.d)/(1-p.d))),e=1-Math.pow(1-k,3);const px=p.sx+(p.tx-p.sx)*e,py=p.sy+(p.ty-p.sy)*e;ctx.globalAlpha=Math.min(1,k*3)*(age<560?1:1-(age-560)/160);ctx.fillStyle=p.col;ctx.fillRect(px-p.s/2,py-p.s/2,p.s,p.s);}
+            ctx.globalAlpha=1;const op=Math.max(0,Math.min(1,(age-300)/300)).toFixed(3);under.style.opacity=op;over.style.opacity=op;}
+          else if(under.style.opacity!==''){under.style.opacity='';over.style.opacity='';}
           if(age<650&&!still){const k=age/650,e=1-(1-k)*(1-k);ctx.save();ctx.globalCompositeOperation='lighter';
             ctx.strokeStyle=`rgba(217,238,157,${.55*(1-k)})`;ctx.lineWidth=(10-8*k)*K;ctx.beginPath();ctx.arc(C,C,R0+(OUT-R0+20*K)*e,0,TAU);ctx.stroke();
             for(const b of burst){b.r+=b.sp*(1-k);b.an+=.004;const [bx,by]=pt(b.r,b.an);if(b.r>OUT)continue;ctx.globalAlpha=1-k;ctx.fillStyle=b.col;ctx.beginPath();ctx.arc(bx,by,b.s,0,TAU);ctx.fill();}
