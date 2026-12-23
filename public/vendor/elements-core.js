@@ -1302,13 +1302,19 @@ function ENGINE(env) {
               const j = randN(x, y);
               if (j >= 0) {
                 const t = grid[j];
+                // acid meets fire (2026-12-23, user: they should react to something really messed up): a green fireball,
+                // burning acid flung everywhere, then poison smoke rolling off
+                if (opts.materialAware && (t === FIRE || t === EMBER || t === LAVA) && R() < 0.4) { toxicFlash(x, y); break; }
                 const eats = t === PAGE || t === WOOD || t === PLANT || t === KELP || t === SNOW || t === ICE || t === ASH || t === POWDER || t === PIXEL || t === DRIP || (t === SAND && R() < 0.3) || (t === STONE && R() < 0.12);
                 if (eats && R() < (opts.materialAware&&t===PAGE?(({glass:.005,metal:.025,stone:.01,plastic:.08,wood:.25,paper:.5,ink:.5})[els[owner[j]]?.material]??.3):.3)) { setI(j, R() < 0.5 ? FUME : E, rr(40, 90)); if (R() < 0.3) { set(x, y, FUME, rr(40, 90)); break; } }
                 else if (t === WATER && R() < 0.004) { set(x, y, WATER); break; }
               }
               liquid(i, x, y, m, 4); break;
             }
-            case FUME: { if (life[i] <= 1) { grid[i] = E; break; } life[i]--; if (R() < 0.7) gasMove(i, x, y, m, 0.6); break; }
+            case FUME: { if (life[i] <= 1) { grid[i] = E; break; } life[i]--;
+              // thick poison smoke blackens and eats at what it drifts over
+              if (opts.materialAware && life[i] > 90 && R() < 0.05) { const j = randN(x, y); if (j >= 0) { const t = grid[j]; if (t === PAGE) { char(j, 3); pristine[j] = 0; wakeAt(j); } else if ((t === PLANT || t === KELP) && R() < 0.3) setI(j, E); } }
+              if (R() < 0.7) gasMove(i, x, y, m, life[i] > 120 ? 0.35 : 0.6); break; }
             case POWDER: { if (tAt(x, y) > 220 && R() < 0.3) { explode(x, y, 4); break; } powder(i, x, y, m); break; }
             // Cadence: a picture's pixels pour like sand; very hot ones melt into colour that runs, and set again as it cools
             case PIXEL: { if (tAt(x, y) > 420 && R() < 0.2) { grid[i] = DRIP; life[i] = rr(90, 220); wakeAt(i); break; } powder(i, x, y, m); break; }
@@ -1437,6 +1443,21 @@ function ENGINE(env) {
     for (let n = 0; n < 10; n++) spark(cx, cy, (R() - 0.5) * 4, -R() * 3.5, [255, 170 + R() * 60, 60], rr(15, 35));
   }
   const FW_COLS = [[255, 70, 60], [80, 255, 120], [90, 150, 255], [255, 210, 70], [255, 110, 230], [240, 245, 255]];
+  function toxicFlash(cx, cy) {
+    let fuel = 1; set(cx, cy, E);
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H) continue; if (grid[y * W + x] === ACID && R() < 0.5) { set(x, y, E); fuel++; } }
+    flash = Math.max(flash, Math.min(0.35, 0.08 + fuel * 0.02)); shake = Math.max(shake, Math.min(4, 1 + fuel * 0.3));
+    // the fireball: green flame in front of the page, flung out in a ball
+    for (let k = 0; k < 10 + fuel * 3; k++) { const an = R() * 6.283, sp = 0.4 + R() * 1.3; const p = spark(cx + 0.5, cy + 0.5, Math.cos(an) * sp, Math.sin(an) * sp - 0.3, [160, 255, 80], rr(18, 40), 8); if (p) p.tox = 1; }
+    // burning acid: droplets that eat what they land on
+    for (let k = 0; k < 3 + fuel * 2; k++) { const an = -Math.PI * (0.1 + R() * 0.8), sp = 0.7 + R() * 1.5; spark(cx + 0.5, cy + 0.5, Math.cos(an) * sp, Math.sin(an) * sp, [150, 255, 70], rr(60, 120), 3); }
+    // and the smoke: thick, long-lived, sickly green
+    for (let dy = -3; dy <= 1; dy++) for (let dx = -3; dx <= 3; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || x >= W || y < 0 || y >= H || grid[y * W + x] !== E || R() > 0.55) continue; set(x, y, FUME, rr(140, 240)); }
+    heatTo(cx, cy, 400, 0.4); events.push(['crack']);
+  }
+  function landAcid(p) {
+    for (let k = 0; k < 4; k++) { const x = p.x | 0, y = (p.y | 0) - k; if (x < 0 || x >= W || y < 0 || y >= H) return; const i = y * W + x; if (grid[i] === E) { set(x, y, ACID); if (y > 0 && grid[i - W] === E && R() < 0.5) set(x, y - 1, FUME, rr(60, 140)); return; } }
+  }
   function spark(x, y, vx, vy, col, lf, kind = 0) { if (parts.length < (kind >= 5 ? 6000 : 2500)) { const p = { x, y, vx, vy, col, life: lf, max: lf, kind }; parts.push(p); return p; } return null; }
   function launch(x, y) {
     const p = spark(x, y, (R() - 0.5) * 0.6, -3.2 - R() * 1.2, FW_COLS[(R() * FW_COLS.length) | 0], rr(28, 50), 1);
@@ -1478,7 +1499,7 @@ function ENGINE(env) {
         continue;
       }
       if (p.kind === 1) { spark(p.x, p.y + 1, (R() - 0.5) * 0.4, 0.3 + R() * 0.5, [255, 190, 90], rr(6, 14)); p.vx += wind * 0.01; }
-      else if (p.kind === 5 || p.kind === 6) { p.vy += 0.09; p.vx *= 0.99; }
+      else if (p.kind === 5 || p.kind === 6 || p.kind === 3) { p.vy += 0.09; p.vx *= 0.99; if (p.kind === 3 && R() < 0.3) { const q = spark(p.x, p.y, (R() - 0.5) * 0.2, -0.2, [140, 255, 70], rr(6, 14), 8); if (q) q.tox = 1; } }
       else { p.vy += p.kind === 2 ? 0.03 : 0.05; p.vx *= 0.985; p.vy *= 0.985; p.vx += wind * 0.004; }
       const nx = p.x + p.vx, ny = p.y + p.vy, x = nx | 0, y = ny | 0;
       if (nx < 0 || x >= W || y >= H) continue;
@@ -1489,6 +1510,7 @@ function ENGINE(env) {
         if (p.kind === 1) { burst(p); continue; }
         if (p.kind === 5) { landPixel(p); continue; }
         if (p.kind === 6) { landDrop(p); continue; }
+        if (p.kind === 3) { landAcid(p); continue; }
         if (m === SNOW && R() < 0.5) set(x, y, WATER);
         else if (m === WATER && R() < 0.2) set(x, y, STEAM, rr(60, 120));
         else if (m === PAGE || m === WOOD) { if (opts.materialAware && m === PAGE) heat(i, PAGE, p.kind === 2 ? 1 : 2); else { char(i, p.kind === 2 ? 4 : 12); pristine[i] = 0; if (R() < (p.kind === 2 ? 0.003 : 0.006)) set(x, y, EMBER, rr(30, 70)); } wakeAt(i); }
@@ -1497,7 +1519,7 @@ function ENGINE(env) {
         continue;
       }
       p.x = nx; p.y = ny;
-      if (p.life <= 0) { if (p.kind === 1) burst(p); else if (p.kind === 5) landPixel(p); else if (p.kind === 6) landDrop(p); continue; }
+      if (p.life <= 0) { if (p.kind === 1) burst(p); else if (p.kind === 5) landPixel(p); else if (p.kind === 6) landDrop(p); else if (p.kind === 3) landAcid(p); continue; }
       out.push(p);
     }
     parts = out;
@@ -3577,6 +3599,9 @@ function ENGINE(env) {
     FIREC[n] = rgb(a[1][0] + (b[1][0] - a[1][0]) * u, a[1][1] + (b[1][1] - a[1][1]) * u, a[1][2] + (b[1][2] - a[1][2]) * u);
   }
   const EMB = [rgb(255, 170, 60), rgb(230, 80, 20), rgb(120, 28, 10)];
+  // toxic flame: acid burning, deep green to sickly yellow-white
+  const TOXC = new Uint32Array(64);
+  for (let n = 0; n < 64; n++) { const t = n / 63; TOXC[n] = rgb(30 + t * t * 220, 90 + t * 165, 20 + t * t * t * 160); }
   const PR = new Float32Array(512), PG = new Float32Array(512), PB = new Float32Array(512);
   const pal = (m, r, g, b, v) => { for (let s = 0; s < 16; s++) { const k = (R() - 0.5) * v; PR[m*16+s] = r + k; PG[m*16+s] = g + k * 0.9; PB[m*16+s] = b + k * 0.8; } };
   pal(SAND, 214, 182, 112, 44); pal(ICE, 168, 214, 240, 22); pal(STONE, 96, 98, 106, 34); pal(ASH, 92, 90, 88, 26); pal(POWDER, 50, 48, 47, 20);
@@ -3801,7 +3826,7 @@ function ENGINE(env) {
                 buf[i]=over(66,62,60,Math.min(life[i]/90,1)*alpha,cr,cg,cb);
                 depth=0;liq=0;continue;
               }
-              case FUME: { buf[i] = over(170, 235, 110, Math.min(life[i] / 90, 1) * 0.55, cr, cg, cb); depth = 0; liq = 0; continue; }
+              case FUME: { const fa = Math.min(life[i] / 90, 1); buf[i] = over(150, 235, 90, fa * (life[i] > 120 ? 0.7 : 0.55), cr, cg, cb); if (life[i] > 120) lbuf[i] = LB(rgb(26 * fa, 70 * fa, 14 * fa)); depth = 0; liq = 0; continue; }   // thick smoke glows
               case LAVA: {
                 const s = shade[i], w = 0.72 + 0.28 * Math.sin(s * 0.09 + fc * 0.05 + x * 0.12 + y * 0.07);
                 r = 255 * w; g = (55 + (s & 63)) * w * w; b = 12;
@@ -4067,10 +4092,11 @@ function ENGINE(env) {
       if (p.kind === 9) { const i = y * W + x; buf[i] = rgb(p.col[0], p.col[1], p.col[2]); flying.push(i, buf[i]); markDrawn(x, y); continue; }
       if (p.kind === 7) { const i = y * W + x; buf[i] = rgba(p.col[0], p.col[1], p.col[2], 235 * Math.min(1, p.life / 25)); flying.push(i, buf[i]); markDrawn(x, y); continue; }
       if (p.kind === 8) {
-        const i = y * W + x, f = p.life / p.max, c = FIREC[Math.max(0, Math.min(63, (f * 58 + (R() - 0.5) * 10) | 0))];
+        const i = y * W + x, f = p.life / p.max, c = (p.tox ? TOXC : FIREC)[Math.max(0, Math.min(63, (f * 58 + (R() - 0.5) * 10) | 0))];
         for (const j of f > 0.45 && x + 1 < W ? [i, i + 1] : [i]) { buf[j] = (c & 0xffffff) | (Math.min(255, 110 + f * 220) << 24); lbuf[j] = LB(rgb((c & 255) * 0.5, ((c >> 8) & 255) * 0.36, ((c >> 16) & 255) * 0.15)); flying.push(j, buf[j]); }
         markDrawn(x, y); continue;
       }
+      if (p.kind === 3) { const i = y * W + x; buf[i] = rgb(170, 255, 90); lbuf[i] = LB(rgb(40, 110, 20)); flying.push(i, buf[i]); markDrawn(x, y); continue; }   // burning acid in flight
       if (p.kind === 6 && rigid) { const i = y * W + x; buf[i] = rgba(148, 201, 222, 82); lbuf[i] = 0; flying.push(i, buf[i]); markDrawn(x, y); continue; }   // spray: see-through, or a splash looks like static
       if (p.kind === 5 || p.kind === 6) { const i = y * W + x; buf[i] = rgb(p.col[0], p.col[1], p.col[2]); lbuf[i] = 0; markDrawn(x, y); continue; }   // a pixel in flight: its own colour, no glow
       const i = y * W + x, f = Math.max(0.15, p.life / p.max), tw = p.kind === 2 && R() < 0.15 ? 0.3 : 1;
