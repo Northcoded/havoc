@@ -853,19 +853,21 @@
       for(let k=0;k<runs.length;k+=4){const m=runs[k];if(m&64){air.push(m&63,runs[k+1],runs[k+2],runs[k+3]);continue;}let a=by.get(m);if(!a)by.set(m,a=[]);a.push(runs[k+1],runs[k+2],runs[k+3]);}
       for(const m of [DIRT,GRAVEL,SAND,MUD,WATER,SNOW]){const a=by.get(m);if(a)shapes(g,a,unit,SMOOTH_STYLE[m],m);}
       // still in the air: falling grains and flakes as dots, falling water as a thin see-through stream
+      let dotCol=null;
       for(let k=0;k<air.length;k+=4){
         const m=air[k],x=air[k+1],y0=air[k+2],y1=air[k+3],st=SMOOTH_STYLE[m],cx=(x+.5)*unit;
-        if(m===WATER){g.strokeStyle='rgba(120,185,240,.55)';g.lineWidth=unit*.9;g.lineCap='round';g.beginPath();g.moveTo(cx,(y0+.3)*unit);g.lineTo(cx,(y1+.7)*unit);g.stroke();continue;}
-        g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[(x+y0)&3].join(',')})`:st.top);
+        if(m===WATER){if(dotCol){g.fill();dotCol=null;}g.strokeStyle='rgba(120,185,240,.55)';g.lineWidth=unit*.9;g.lineCap='round';g.beginPath();g.moveTo(cx,(y0+.3)*unit);g.lineTo(cx,(y1+.7)*unit);g.stroke();continue;}
+        const col=st.dot||(st.tile?`rgb(${st.tile[(x+y0)&3].join(',')})`:st.top);if(col!==dotCol){if(dotCol)g.fill();g.fillStyle=dotCol=col;g.beginPath();}
         // a falling column is a few loose flakes, not a solid line. Each cell is hashed, so a wide pour reads as a loose
         // scatter rather than a grid of dots (every other cell made a checkerboard, like a badly tuned TV)
         for(let y=y0;y<=y1;y++){
           let h=Math.imul(x,374761393)+Math.imul(y,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;
           if(m===SNOW&&(h&3)!==0)continue;   // falling snow is one flake in four: drawn cell for cell, a blizzard was a wall of TV static
           const jx=(((h>>>2)&15)/15-.5)*unit*.9,jy=(((h>>>6)&15)/15-.5)*unit*.8,r=unit*(m===SNOW?.38+((h>>>10)&7)/7*.32:.5);
-          g.beginPath();g.arc(cx+jx,(y+.5)*unit+jy,r,0,6.3);g.fill();
+          g.moveTo(cx+jx+r,(y+.5)*unit+jy);g.arc(cx+jx,(y+.5)*unit+jy,r,0,6.3);
         }
       }
+      if(dotCol)g.fill();
     }
     // The pond's life (2026-12-22, user: make the living world in water better), drawn over the water: drawn as cells under
     // it, a fish was a faint three-pixel dash and the weed looked like scratches. Swaying weed with leaves, lily pads with
@@ -1036,7 +1038,7 @@
       }
       // Restore fine surface detail over the coarse scorch pass, clipped to surviving source cells.
       if(!S.heatView && S.sharp){
-        const scorch=frame.textureScorch||[],tint=[],lips=[];
+        const scorch=frame.textureScorch||[],tint=[],lips=[],pics=new Map(),frays=[];
         for(let k=0;k<scorch.length;k+=2){
           const i=scorch[k],t=byId.get(textureOwners[i]);if(!t)continue;
           const dx=(i%W)*unit,dy=Math.floor(i/W)*unit,sx=dx-t.x*unit,sy=dy-t.y*unit;
@@ -1045,7 +1047,7 @@
             // (speed, 2026-12-23: a big burnt photo drew every scorched cell with its own drawImage and fill each frame.
             // Nearly black cells skip the picture under them, and the tints are batched into one fill per shade.)
             const heat=scorch[k+1];
-            if(heat<184){g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);drawFray(g,scorch[k],dx,dy,unit);}
+            if(heat<184){let r=pics.get(t);if(!r)pics.set(t,r=[]);r.push(dx,dy);if(fray.has(scorch[k]))frays.push(scorch[k],dx,dy);}
             (tint[heat>>3]||(tint[heat>>3]=[])).push(dx,dy);
             // A curled lip casts a narrow shadow and exposes the underside.
             if(heat>105 && frame.textureDamage){
@@ -1064,6 +1066,10 @@
           g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
         }
         g.globalAlpha=1;
+        // the picture under its scorched cells, one clipped draw per picture (thousands of single-cell draws were the
+        // biggest cost on the page in the profile)
+        for(const [t,r] of pics){g.save();g.beginPath();for(let k=0;k<r.length;k+=2)g.rect(r[k],r[k+1],unit,unit);g.clip();g.drawImage(t.canvas,t.x*unit,t.y*unit);g.restore();}
+        for(let k=0;k<frays.length;k+=3)drawFray(g,frays[k],frays[k+1],frays[k+2],unit);
         for(let q=0;q<tint.length;q++){const r=tint[q];if(!r)continue;g.fillStyle=SCORCH[q];g.beginPath();for(let k=0;k<r.length;k+=2)g.rect(r[k],r[k+1],unit,unit);g.fill();}
         if(lips.length){g.fillStyle='rgba(10,6,3,.44)';g.beginPath();for(let k=0;k<lips.length;k+=5)g.rect(lips[k],lips[k+1],unit,unit);g.fill();
           for(const dark of [0,1]){g.fillStyle=dark?'rgba(40,29,21,.88)':'rgba(196,145,86,.48)';g.beginPath();for(let k=0;k<lips.length;k+=5)if(lips[k+4]===dark)g.rect(lips[k+2],lips[k+3],unit,unit);g.fill();}}
@@ -1212,6 +1218,7 @@
         solidCopy.set(new Uint8Array(bufs.solid));
         comp.upload(bufs, S.heatView);
         lastFrame = msg; pending = true; lightsBottom = msg.lightsBottom; engineWind = msg.wind; wake();
+        if (!idleNow && !sleeping && !wasHidden && !S.paused && !S.labFrameInterval && api.active) requestFrame(performance.now(), false, 16);
         for (const ev of msg.events) Sound.event(ev);
         Sound.fire(msg.fire);
       } else if (msg.t === 'stats') { const w = statsWaiters.shift(); if (w) w(msg.data); }
@@ -1514,6 +1521,29 @@
     const onMouse = e => { const t = performance.now(), k = Math.max(1, t - mouse.t); mouse.vx = Math.max(-60, Math.min(60, (e.clientX - mouse.x) / k * 16)); mouse.vy = Math.max(-60, Math.min(60, (e.clientY - mouse.y) / k * 16)); mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = t; };
     let lightPage = true;
 
+    // (speed, 2026-12-23, from a Firefox profile: the engine sat idle while the page drew, and the page waited a whole
+    // display frame for the engine, so each frame cost both in turn. A frame is asked for as soon as the last one is in,
+    // and the page draws while the engine works.)
+    let idleNow = false;
+    function requestFrame(now, idle, minGap = 14) {
+      idleNow = idle;
+      if (!busy && bufs && now - lastSent > (idle ? 250 : Math.max(minGap, S.labFrameInterval || 14))) {
+        if (down && !S.worldTool && S.tool !== -1 && !AMBIENT) {
+          if (S.tool === FIREWORK) { if (holdN++ % 10 === 0) q(['launch', px, py]); }
+          else if (S.tool === LIGHTNING) { if (holdN++ % 25 === 0) q(['strike', px, py]); }
+          else q(['paint', px, py, px, py, S.tool, S.brush]);
+        }
+        const input = inputQ; inputQ = [];
+        // The world runs on real time: when frames come slower than 60 a second, a frame takes two steps, so water and fire
+        // don't move in slow motion. The laboratory's slow speeds keep one step a frame on purpose.
+        simDebt = Math.min(2.5, simDebt + (lastSent ? (now - lastSent) / 16.67 : 1));
+        const steps = cfg.rigid && !S.labFrameInterval ? Math.max(1, Math.min(2, Math.floor(simDebt))) : 1;
+        simDebt = Math.max(0, simDebt - steps);
+        busy = true; lastSent = now;
+        port.post({ t: 'frame', steps, cached:cfg.rigid?Array.from(fragmentCache,([id,v])=>[id,v.revision]):[], gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
+        bufs = null;
+      }
+    }
     /* ---------------- the loop ---------------- */
     let lastT = performance.now(), ledgeT = 0, wasHidden = false;
     function loop(now) {
@@ -1530,28 +1560,14 @@
       }
       // nothing happening: ask the engine for a frame only now and then
       const idle = AMBIENT && lastFrame && lastFrame.quiet && !flakes.length && !S.snowing && !S.rain && !inputQ.length;
+      // ask for the next frame before drawing this one, so the engine works on it while the page draws
+      requestFrame(now, idle);
       if (pending && lastFrame) {
         comp.draw({ style: S.renderStyle || 0, glow: S.glow, aura: cfg.materialAware ? .55 : 1, flash: cfg.materialAware ? 0 : lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
         const sk = lastFrame.shake;
         cv.style.transform = !cfg.materialAware && sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
         drawTextureFragments(lastFrame);
         pending = false;
-      }
-      if (!busy && bufs && now - lastSent > (idle ? 250 : Math.max(14, S.labFrameInterval || 14))) {
-        if (down && !S.worldTool && S.tool !== -1 && !AMBIENT) {
-          if (S.tool === FIREWORK) { if (holdN++ % 10 === 0) q(['launch', px, py]); }
-          else if (S.tool === LIGHTNING) { if (holdN++ % 25 === 0) q(['strike', px, py]); }
-          else q(['paint', px, py, px, py, S.tool, S.brush]);
-        }
-        const input = inputQ; inputQ = [];
-        // The world runs on real time: when frames come slower than 60 a second, a frame takes two steps, so water and fire
-        // don't move in slow motion. The laboratory's slow speeds keep one step a frame on purpose.
-        simDebt = Math.min(2.5, simDebt + (lastSent ? (now - lastSent) / 16.67 : 1));
-        const steps = cfg.rigid && !S.labFrameInterval ? Math.max(1, Math.min(2, Math.floor(simDebt))) : 1;
-        simDebt = Math.max(0, simDebt - steps);
-        busy = true; lastSent = now;
-        port.post({ t: 'frame', steps, cached:cfg.rigid?Array.from(fragmentCache,([id,v])=>[id,v.revision]):[], gen, view: { top: 0, viewH: H }, input, bufs }, [bufs.buf, bufs.lbuf, bufs.ov, bufs.heat, bufs.solid, bufs.material]);
-        bufs = null;
       }
       if (S.snowing || flakes.length || lastFrame?.sink || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
       if (flakes.length) airCv.dataset.dirty = 1;
@@ -2203,6 +2219,7 @@
         const soften=(s,W,H,inner=.35)=>{if(!s.fx){s.fx=document.createElement('canvas');s.fx.width=W;s.fx.height=H;}const g=s.fx.getContext('2d');
           g.globalCompositeOperation='copy';g.imageSmoothingEnabled=false;g.drawImage(s.can,0,0,W,H);g.globalCompositeOperation='destination-in';
           const m=g.createRadialGradient(W/2,H/2,Math.min(W,H)*inner*.5,W/2,H/2,Math.max(W,H)*.5);m.addColorStop(0,'#000');m.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=m;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';};
+        const glow=(s,W,H)=>{const w=Math.max(4,Math.round(W/8)),h=Math.max(4,Math.round(H/8));if(!s.gl||s.gl.width!==w||s.gl.height!==h){s.gl=document.createElement('canvas');s.gl.width=w;s.gl.height=h;}const g=s.gl.getContext('2d');g.globalCompositeOperation='copy';g.imageSmoothingEnabled=true;g.drawImage(s.fx,0,0,w,h);return s.gl;};
         const world=(key,kind,w,h,color)=>{const s=sims[key]||(sims[key]=makeSim(kind,w,h,color));if(!s.img){s.img=ctx.createImageData(w,h);s.can=document.createElement('canvas');s.can.width=w;s.can.height=h;}return s;};
         const frame=(steps=1)=>{
           if(!radial||radial.el!==el)return;
@@ -2218,14 +2235,14 @@
             ctx.save();ctx.translate(t.dx,t.dy);ctx.clip(new Path2D(t.d));
             // big tiles: turn the world with the tile, so its floor sits on the outer rim all the way round
             if(arcLen>220){ctx.translate(t.cx,t.cy);ctx.rotate(t.c+Math.PI/2);ctx.translate(-t.cx,-t.cy);}
-            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=al*.55;ctx.filter='blur(6px)';ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);
-            ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=al;ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);ctx.restore();}
+            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=al*.55;ctx.imageSmoothingEnabled=true;ctx.drawImage(glow(s,W,H),t.cx-W*.55,t.cy-H*.55,W*1.1,H*1.1);ctx.imageSmoothingEnabled=false;
+            ctx.globalCompositeOperation='source-over';ctx.globalAlpha=al;ctx.drawImage(s.fx,t.cx-W/2,t.cy-H/2);ctx.restore();}
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel));
           if(show&&show.kind){const hs=world('hub:'+show.full,show.kind,96,96,show.color);for(let n=0;n<steps;n++)stepSim(hs);paintSim(hs,hs.img);hs.can.getContext('2d').putImageData(hs.img,0,0);
             const D=Math.round(222*K);soften(hs,D,D,.62);
             ctx.save();ctx.beginPath();ctx.arc(C,C,110*K,0,TAU);ctx.clip();
-            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.35;ctx.filter='blur(10px)';ctx.drawImage(hs.fx,C-D/2,C-D/2);
-            ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=st.hover!=null?.85:.5;ctx.drawImage(hs.fx,C-D/2,C-D/2);ctx.restore();}
+            ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.35;ctx.imageSmoothingEnabled=true;ctx.drawImage(glow(hs,D,D),C-D*.56,C-D*.56,D*1.12,D*1.12);ctx.imageSmoothingEnabled=false;
+            ctx.globalCompositeOperation='source-over';ctx.globalAlpha=st.hover!=null?.85:.5;ctx.drawImage(hs.fx,C-D/2,C-D/2);ctx.restore();}
           // opening: a ring of light runs out past the rim and sparks fly off it
           const age=performance.now()-st.opened;
           if(age<720&&!still){const k0=Math.min(1,age/560);
@@ -2241,7 +2258,7 @@
             if(t&&t.kind)auraKey=t;
             if(auraA>.02&&auraKey){const a=world('aura:'+auraKey.full,auraKey.kind,110,70,auraKey.color);for(let n=0;n<steps;n++)stepSim(a);paintSim(a,a.img);a.can.getContext('2d').putImageData(a.img,0,0);
               const D=OUT*3.4*AS,Wd=D,Hd=D*70/110;soften(a,Math.round(Wd),Math.round(Hd),.25);
-              actx.imageSmoothingEnabled=false;actx.globalCompositeOperation='lighter';actx.filter='blur(6px)';actx.globalAlpha=auraA;actx.drawImage(a.fx,wx*AS-Wd/2,wy*AS-Hd/2);actx.filter='none';actx.globalAlpha=auraA*.9;actx.drawImage(a.fx,wx*AS-Wd/2,wy*AS-Hd/2);actx.globalCompositeOperation='source-over';
+              actx.globalCompositeOperation='lighter';actx.imageSmoothingEnabled=true;actx.globalAlpha=auraA;actx.drawImage(glow(a,Wd,Hd),wx*AS-Wd*.53,wy*AS-Hd*.53,Wd*1.06,Hd*1.06);actx.imageSmoothingEnabled=false;actx.globalAlpha=auraA*.9;actx.drawImage(a.fx,wx*AS-Wd/2,wy*AS-Hd/2);actx.globalCompositeOperation='source-over';
               actx.globalCompositeOperation='destination-out';actx.globalAlpha=1;actx.beginPath();actx.arc(wx*AS,wy*AS,(OUT-4*K)*AS,0,TAU);actx.fill();actx.globalCompositeOperation='source-over';}}
           if(!still)radial.raf=requestAnimationFrame(()=>frame());
         };
