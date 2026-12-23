@@ -1076,6 +1076,15 @@ function ENGINE(env) {
               if (opts.materialAware && burntAt[i] && layer[i] === 1 && wallBox[boxOf[i]] && R() < 0.015) { set(x, y, E); break; }
               // water soaks into dry earth it touches (from this side too: a settled heap of dirt is asleep)
               { const j = randN(x, y); if (j >= 0 && grid[j] === DIRT && R() < 0.2) { setI(j, MUD, 255); if (R() < 0.7) { set(x, y, E); break; } } }
+              // Rain on snow (2026-12-22, user: melt it): water soaks down into a drift and melts what it touches, and the
+              // meltwater runs off. Before, rain sat on top of the snow like a blue blanket and mixed into confetti.
+              // Each drop carries a little warmth (life counts what it has used): it melts at most three cells, and meltwater
+              // is born cold, or one shower turned a whole drift to water in seconds.
+              if (opts.materialAware && y + 1 < H && life[i] < 3) {
+                const b = i + W;
+                if (grid[b] === SNOW) { if (R() < 0.3) { setI(b, WATER, 3); life[i]++; wakeAt(b); } else if (R() < 0.4) { swap(i, b); break; } }
+                else { const j = randN(x, y); if (j >= 0 && grid[j] === SNOW && R() < 0.1) { setI(j, WATER, 3); life[i]++; wakeAt(j); } }
+              }
               const t = tAt(x, y);
               // A lot of water beats a fire: in the playground each cell soaks up heat as it falls, so a stream
               // cools the air ahead of it and lands, instead of boiling away at the first touch.
@@ -1120,7 +1129,8 @@ function ENGINE(env) {
                 const t = grid[j];
                 if ((t === FIRE || t === EMBER || t === LAVA) && R() < 0.3) { set(x, y, WATER); break; }
                 if (t === STEAM && R() < 0.1) { set(x, y, WATER); break; }
-                if (t === WATER && R() < 0.004) { set(x, y, WATER); break; }
+                // snow sitting in water goes slushy and melts (slowly), so a drift in a puddle doesn't float about as confetti
+                if (t === WATER && R() < (opts.materialAware ? 0.012 : 0.004)) { set(x, y, WATER, 3); break; }
               }
               { const t = tAt(x, y); if (t > 2 && R() < (t - 2) * 0.0004) { set(x, y, WATER); break; } }
               if (!opts.materialAware && y > 2 && grid[i - W] === SNOW && grid[i - 2 * W] === SNOW && grid[i - 3 * W] === SNOW && R() < 0.00025) { set(x, y, ICE); break; }   // Havoc draws snow as smooth drifts: ice specks inside them looked like stubble
@@ -2802,6 +2812,20 @@ function ENGINE(env) {
           if(t===FIRE||t===EMBER||t===LAVA||grid[i+W]===FIRE||grid[i-W]===FIRE){if(!creeps)hot=true;else if(R()<(t===LAVA?.2:.02))igniteBody(s,k);}
           if(t===E){grid[i]=SURF;occupied[i]=1;covered[coveredCount++]=i;}
           else if(t===WATER&&!occupied[i]){occupied[i]=1;submerged.push(i);}
+          else if(t===SNOW&&opts.materialAware&&s.moved){
+            // Snow (2026-12-22, user: weights went straight through it): a body ploughs it aside, out to the side it is
+            // on or up over itself, and only if there's nowhere to go is it packed away
+            const x=i%W,side=s.dx[k]<0?-1:1;let to=-1;
+            for(let d=1;d<=5&&to<0;d++)for(const [dx,dy] of [[side*d,0],[side*d,-1],[0,-d],[-side*d,0]]){const nx=x+dx,ny=((i/W)|0)+dy;if(nx<0||nx>=W||ny<0)continue;const j=ny*W+nx;if(grid[j]===E&&!occupied[j]){to=j;break;}}
+            if(to>=0)swap(i,to);else setI(i,E);
+            grid[i]=SURF;occupied[i]=1;covered[coveredCount++]=i;
+          }
+        }
+        // and it doesn't sink to the bottom: the snow under it is pressed into a hard crust it comes to rest on. A fast,
+        // heavy drop sinks further before the crust holds.
+        if(opts.materialAware&&s.moved){
+          const sp=Math.hypot(s.vx||0,s.vy||0),hold=Math.max(.06,.45-sp*.08-Math.min(.2,s.n/6000));
+          for(let k=0;k<s.n;k++){const i=s.at[k];if(i<0||i+W>=N)continue;if(grid[i+W]===SNOW&&R()<hold){setI(i+W,ICE);life[i+W]=0;}}
         }
         // After volume exclusion the interior is dry. Estimate the immersed
         // fraction from the waterline at both flanks instead of counting only
@@ -4269,9 +4293,17 @@ function ENGINE(env) {
     if (opts.smooth && opts.sharp) {
       const runs = [];
       // a run with nothing under it is still falling: sent with +64, the page draws it as loose bits, not as part of a heap
-      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } const y0 = y; const same = yy => yy < H && grid[yy * W + x] === m && !(m === SAND && life[yy * W + x]);
+      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } let y0 = y; const same = yy => yy < H && grid[yy * W + x] === m && !(m === SAND && life[yy * W + x]);
           // a hole of a cell or two inside a heap doesn't split it: the column above it was drawn as falling dots, a pale streak
           for (;;) { while (same(y)) y++; if (y + 2 < H && !SMOOTH[grid[y * W + x]] && (same(y + 1) || (!SMOOTH[grid[(y + 1) * W + x]] && same(y + 2))) && (grid[y * W + x] === E || gas[grid[y * W + x]])) { y += same(y + 1) ? 1 : 2; continue; } break; }
+          // a small pocket of air right under something solid (under a letter, below a ledge) is drawn as part of the heap
+          // under it: snow can't fall in there, and the empty wedges looked like dark teeth under every line of text
+          const sits = y >= H || !(grid[y * W + x] === E || gas[grid[y * W + x]]);
+          if (sits && y0 > 0 && grid[(y0 - 1) * W + x] === E) { let k = y0 - 1; while (k > 0 && y0 - k < 16 && grid[k * W + x] === E) k--; const t = grid[k * W + x];
+            // only a pocket closed in at the sides too (snow or something solid at that height either side): an open
+            // slope under a ledge stays open
+            const hy = (k + y0) >> 1, side = d => { for (let q = 1; q <= 12; q++) { const xx = x + d * q; if (xx < 0 || xx >= W) return true; const v = grid[hy * W + xx]; if (v !== E) return !gas[v] && !fluid[v]; } return false; };
+            if (k < y0 - 1 && t !== E && !SMOOTH[t] && !gas[t] && !fluid[t] && side(-1) && side(1)) y0 = k + 1; }
           const below = y < H ? grid[y * W + x] : STONE; runs.push(below === E || gas[below] ? m | 64 : m, x, y0, y - 1); } }
       smoothRuns = Int16Array.from(runs);
     }

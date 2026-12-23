@@ -825,7 +825,7 @@
     // in neighbouring columns make one shape, drawn whole: a softened top, a flat bottom where it rests. Snow is a white
     // drift, water a see-through pool with a bright surface line, earth a textured heap.
     const SMOOTH_STYLE={
-      [SNOW]:{top:'#ffffff',mid:'#f4f7fc',bot:'#e1e8f2',span:40,edge:1,shadow:'rgba(30,48,78,.3)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
+      [SNOW]:{top:'#ffffff',mid:'#f4f7fc',bot:'#e1e8f2',span:40,shadow:'rgba(30,48,78,.32)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
       [WATER]:{top:'rgba(96,170,230,.62)',mid:'rgba(64,140,212,.68)',bot:'rgba(32,96,168,.8)',crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
       [SAND]:{tile:[[226,196,132],[212,180,116],[238,212,150],[196,164,104]],crest:'rgba(255,240,200,.75)',crestW:.35,shadow:'rgba(60,40,10,.22)'},
       [DIRT]:{tile:[[132,98,64],[112,82,52],[148,112,74],[96,70,44]],crest:'rgba(176,138,96,.8)',crestW:.35,shadow:'rgba(30,18,8,.25)'},
@@ -851,8 +851,14 @@
         const m=air[k],x=air[k+1],y0=air[k+2],y1=air[k+3],st=SMOOTH_STYLE[m],cx=(x+.5)*unit;
         if(m===WATER){g.strokeStyle='rgba(120,185,240,.55)';g.lineWidth=unit*.9;g.lineCap='round';g.beginPath();g.moveTo(cx,(y0+.3)*unit);g.lineTo(cx,(y1+.7)*unit);g.stroke();continue;}
         g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[(x+y0)&3].join(',')})`:st.top);
-        // a falling column is a few loose flakes, not a solid line: every other cell, nudged sideways a little
-        for(let y=y0;y<=y1;y+=(m===SNOW&&y1>y0+2)?2:1){g.beginPath();g.arc(cx+(((x*7+y*13)%5)-2)*unit*.12,(y+.5)*unit,unit*(m===SNOW?.5:.5),0,6.3);g.fill();}
+        // a falling column is a few loose flakes, not a solid line. Each cell is hashed, so a wide pour reads as a loose
+        // scatter rather than a grid of dots (every other cell made a checkerboard, like a badly tuned TV)
+        for(let y=y0;y<=y1;y++){
+          let h=Math.imul(x,374761393)+Math.imul(y,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;
+          if(m===SNOW&&y1>y0+1&&(h&3)===0)continue;   // a quarter of the cells of a long fall are gaps between flakes
+          const jx=(((h>>>2)&15)/15-.5)*unit*.9,jy=(((h>>>6)&15)/15-.5)*unit*.8,r=unit*(m===SNOW?.32+((h>>>10)&7)/7*.3:.5);
+          g.beginPath();g.arc(cx+jx,(y+.5)*unit+jy,r,0,6.3);g.fill();
+        }
       }
     }
     function shapes(g,runs,unit,st,m){
@@ -890,18 +896,24 @@
           g.lineTo(X(0),sm[0]*unit);for(let k=1;k<seg.length;k++){const mx=(X(k-1)+X(k))/2,my=(sm[k-1]+sm[k])/2*unit;g.quadraticCurveTo(X(k-1),sm[k-1]*unit,mx,my);}
           g.lineTo(X(last),sm[last]*unit);g.lineTo((seg[last]+1)*unit,sm[last]*unit);};
         g.save();
-        g.beginPath();for(const sg of segs){crestPath(sg,true);const l=sg.seg.length-1;g.lineTo((sg.seg[l]+1)*unit,(maxY+1)*unit);g.lineTo(sg.seg[0]*unit,(maxY+1)*unit);g.closePath();}
+        // the stretches overlap their neighbours by a cell below the crest: abutting clip edges left a faint seam where a heap's
+        // top stepped
+        g.beginPath();for(const sg of segs){crestPath(sg,true);const l=sg.seg.length-1,bot=(maxY+1)*unit;g.lineTo((sg.seg[l]+1)*unit,Math.max(sg.sm[l]*unit+unit,0));g.lineTo((sg.seg[l]+2)*unit,sg.sm[l]*unit+unit);g.lineTo((sg.seg[l]+2)*unit,bot);g.lineTo((sg.seg[0]-1)*unit,bot);g.lineTo((sg.seg[0]-1)*unit,sg.sm[0]*unit+unit);g.lineTo(sg.seg[0]*unit,sg.sm[0]*unit+unit);g.closePath();}
         g.clip();
         g.beginPath();
-        for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit,y0*unit,unit,(y1-y0+1)*unit);}
+        // each run a touch oversize: the cells around a buried letter only half cover its soft edge, which left a dark
+        // outline round every letter
+        const pad=unit*.3;for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit-pad,y0*unit-pad,unit+2*pad,(y1-y0+1)*unit+2*pad);}
         for(const sg of segs)sg.seg.forEach((x,k)=>{if(sg.sm[k]<sg.top[k])g.rect(x*unit,Math.floor(sg.sm[k])*unit,unit,(sg.top[k]-Math.floor(sg.sm[k])+1)*unit);});
-        // a soft edge so it reads on a white page or a pale sky: a dark copy a pixel down (and out to the sides for snow);
-        // a blurred shadow cost far more
-        if(st.shadow){const o=Math.max(1,DPR);g.fillStyle=st.shadow;for(const [ox,oy] of st.edge?[[0,o],[-o,0],[o,0]]:[[0,o]]){g.save();g.translate(ox,oy);g.fill();g.restore();}}
+        
         g.fillStyle=fill;g.fill();
         if(st.tile){const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
         g.restore();
+        // a soft edge so it reads on a white page or a pale sky: a dark line just under the crest. Only the top that
+        // meets the air gets one; a copy of the whole body a pixel off outlined every letter buried in the snow, and left a
+        // dark seam wherever two pieces of a heap met
         g.beginPath();for(const sg of segs)if(sg.seg.length>1)crestPath(sg,true);
+        if(st.shadow){const o=Math.max(1,DPR)*1.2;g.save();g.translate(0,o);g.strokeStyle=st.shadow;g.lineWidth=Math.max(1,unit*st.crestW)+o;g.stroke();g.restore();}
         g.strokeStyle=st.crest;g.lineWidth=Math.max(1,unit*st.crestW);g.stroke();
       }
       g.restore();
