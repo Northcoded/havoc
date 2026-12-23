@@ -593,8 +593,8 @@
         if (r.width < 3 || r.height < 3 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || !seen(el)) continue;
         if (el.tagName === 'IMG') {
           if (!(el.complete && el.naturalWidth) || sample(el, el, r) !== 'tainted') continue;
-          // a picture from another site can't be read directly: fetch it again through Cadence's image proxy on the NAS
-          // (same origin), and if that fails too, give it a plain fill so it still burns instead of vanishing
+          // a picture from another site can't be read directly: fetch it again through this Havoc server's picture route, and
+          // if that fails too (switched off, or the site's rules block it), give it a plain fill so it still burns instead of vanishing
           const im = new Image(), url = el.currentSrc || el.src;
           pics.push(new Promise(res => {
             const flat = () => { pictures++; foreign++; const id = newEl(0.18, false), par = boxAbove(el); if (par) els[par - 1].children.push(id); const b = cellBox(r, clipOf(el.parentElement));
@@ -602,7 +602,8 @@
             const done = ok => { clearTimeout(tm); if (!ok || sample(im, el, r) === 'tainted') flat(); else foreign++; res(); };
             const tm = setTimeout(() => { im.onload = im.onerror = null; flat(); res(); }, 2500);
             im.onload = () => done(true); im.onerror = () => done(false);
-            if (/^https?:/i.test(url)) im.src = 'api/img?url=' + encodeURIComponent(url); else done(false);
+            // through this Havoc server's picture route (switched on with HAVOC_PROXY=1), wherever Havoc was loaded from
+            if (/^https?:/i.test(url)) { im.crossOrigin = 'anonymous'; im.src = new URL('../open/img?url=' + encodeURIComponent(url), here).href; } else done(false);
           }));
           continue;
         }
@@ -1936,9 +1937,11 @@
         const sims={};
         function layout(){
           const list=toolsOf(st.hot).map(meta),m=list.length,mid=ang(st.hot);
-          const step=TAU/m;   // however many tools a group has, they share the whole ring (user: "expand those options to fit the wheel")
+          // each tool gets a comfortable slice and the group's tools fan out around it: sharing the whole ring, a group of
+          // five had huge tiles whose little worlds ran under their neighbours' names, and seventeen were cramped
+          const step=Math.min(TAU/m,TAU/7.5);
           const s0=mid-(m*step)/2;
-          st.tiles=list.map((t,k)=>{const a0=s0+k*step,a1=a0+step,c=(a0+a1)/2,push=st.hover===k?4*K:0,[cx,cy]=pt((T0+T1)/2,c);
+          st.tiles=list.map((t,k)=>{const a0=s0+k*step,a1=a0+step,c=(a0+a1)/2,push=st.hover===k?9*K:0,[cx,cy]=pt((T0+T1)/2,c);
             return {...t,k,a0,a1,c,cx,cy,dx:Math.cos(c)*push,dy:Math.sin(c)*push,d:wedge(T0,T1,a0+3/T0,a1-3/T0)};});
         }
         const icon=(ic,col,sw,at,halo)=>`<g transform="${at}">${halo?`<path d="${ic.s}" fill="none" stroke="#0b0d0c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`:''}${ic.f?`<path d="${ic.f}" fill="${col}" fill-opacity=".28"/>`:''}<path d="${ic.s}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
@@ -1948,7 +1951,8 @@
           const sel=on();
           let u=`<defs><radialGradient id="rg" cx="${C}" cy="${C}" r="${OUT}" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#202421"/><stop offset="1" stop-color="#151816"/></radialGradient><radialGradient id="rgOn" cx="${C}" cy="${C}" r="${OUT}" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#3a4a33"/><stop offset="1" stop-color="#2b3527"/></radialGradient><filter id="rsoft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="${10*K}" stdDeviation="${16*K}" flood-color="#000" flood-opacity=".7"/></filter></defs>`;
           u+=`<circle cx="${C}" cy="${C}" r="${f(OUT)}" fill="#0c0e0d" fill-opacity=".86" filter="url(#rsoft)"/><circle cx="${C}" cy="${C}" r="${f(OUT-3*K)}" fill="none" stroke="#ffffff10"/><circle cx="${C}" cy="${C}" r="${f(T0-6*K)}" fill="none" stroke="#d9ee9d1a"/>`;
-          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k;u+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})"><path d="${t.d}" fill="${s?'#1f281d':h?'#1c201d':'#121513'}"/></g>`;}
+          if(st.tiles.length){const t0=st.tiles[0],tl=st.tiles[st.tiles.length-1],gap=TAU-(tl.a1-t0.a0);if(gap>.05)u+=`<path d="${wedge(T0+18*K,T1-18*K,tl.a1+6/T0,tl.a1+gap-6/T0)}" fill="#0f1211" fill-opacity=".55"/>`;}
+          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k;u+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})"><path d="${t.d}" fill="${s?'#1f281d':h?'#202620':'#121513'}"/></g>`;}
           NAMES.forEach((n,i)=>{const mid=ang(i),o=i===st.hot,[cx,cy]=pt((R0+R1)/2,mid),p=o?5*K:0,ink=o?'#e4f6b5':'#d8dbd1';
             u+=`<g class="lift" transform="translate(${f(Math.cos(mid)*p)} ${f(Math.sin(mid)*p)})"><path d="${wedge(R0,R1,mid-span/2+4/R0,mid+span/2-4/R0)}" fill="url(#${o?'rgOn':'rg'})" stroke="${o?'#d9ee9d':'#ffffff14'}" stroke-width="${o?2:1}"/>`
               +icon(I[GICON[i]],ink,2,`translate(${f(cx-12*isc)} ${f(cy-24*isc)}) scale(${f(isc)})`)
@@ -1958,9 +1962,9 @@
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel))||st.tiles[0];
           let o=`<defs><filter id="rglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs><g class="tring${st.enter?' enter':''}">`;
           // labels fit their tile: a crowded ring (Materials has 17) gets smaller type instead of words running into each other
-          const arcW=(T0+T1)/2*(TAU/Math.max(1,st.tiles.length))*.86, tisc=st.tiles.length>12?1.08*F:isc;
-          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k,ink=s?'#e4f6b5':'#f0f1ea',fs=Math.max(10*F,Math.min(13.5*F,arcW/(t.name.length*.6)));
-            o+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})">${s?`<path d="${t.d}" fill="none" stroke="#d9ee9d" stroke-width="6" stroke-opacity=".35" filter="url(#rglow)"/>`:''}<path d="${t.d}" fill="none" stroke="${s?'#d9ee9d':h?'#ffffff38':'#ffffff14'}" stroke-width="${s?2:1}"/>`
+          const arcW=st.tiles.length?(T0+T1)/2*(st.tiles[0].a1-st.tiles[0].a0)*.9:100, tisc=st.tiles.length>12?1.12*F:1.3*F;
+          for(const t of st.tiles){const s=sel===t.src,h=st.hover===t.k,ink=s?'#e4f6b5':'#f6f6ef',fs=Math.max(11.5*F,Math.min(14*F,arcW/(t.name.length*.58)));
+            o+=`<g class="lift" transform="translate(${f(t.dx)} ${f(t.dy)})">${s||h?`<path d="${t.d}" fill="none" stroke="${h?t.color:'#d9ee9d'}" stroke-width="${h?9:6}" stroke-opacity="${h?.55:.35}" filter="url(#rglow)"/>`:''}<path d="${t.d}" fill="none" stroke="${h?t.color:s?'#d9ee9d':'#ffffff14'}" stroke-width="${s||h?2:1}"/>`
               +`<path d="${arc(T1-7*K,t.a0+14/T1,t.a1-14/T1)}" fill="none" stroke="${t.color}" stroke-width="3" stroke-linecap="round" opacity="${s?1:h?.9:.45}"/>`
               +icon(t.icon,t.color,2,`translate(${f(t.cx-12*tisc)} ${f(t.cy-22*tisc)}) scale(${f(tisc)})`,true)
               +`<text x="${f(t.cx)}" y="${f(t.cy+18*F)}" text-anchor="middle" font-size="${f(fs)}" font-weight="700" fill="${ink}" stroke="#0b0d0c" stroke-width="4" stroke-opacity=".85" paint-order="stroke" stroke-linejoin="round">${t.name}</text></g>`;}
@@ -2007,6 +2011,12 @@
         const wheel=e=>{e.preventDefault();S.brush=Math.min(16,Math.max(1,S.brush+(e.deltaY<0?1:-1)));const big=hud.querySelector('.size input');if(big)big.value=S.brush;draw();};
         back.addEventListener('wheel',wheel,{passive:false});el.addEventListener('wheel',wheel,{passive:false});
         root.append(back,el);
+        // the page behind reacts to what you point at: the tool's little world, blown up and faint, spilling out round the
+        // wheel (snow drifting past, embers rising, water lapping); and the wheel opens with a ring of light and sparks
+        const aura=document.createElement('canvas'),AS=.5;aura.width=Math.ceil(innerWidth*AS);aura.height=Math.ceil(innerHeight*AS);
+        Object.assign(aura.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none',imageRendering:'pixelated'});back.append(aura);
+        const actx=aura.getContext('2d'),wx=x,wy=y;let auraA=0,auraKey=null;
+        st.opened=performance.now();const burst=[];{const cols=['#d9ee9d','#ff9f43','#6ec3ff','#c58bff','#ff6b5e','#ffe27a'];for(let k=0;k<54;k++){const an=Math.random()*TAU,sp=(2.5+Math.random()*5)*K;burst.push({an,r:R0*.9,sp,col:cols[k%cols.length],s:(1.5+Math.random()*2.5)*K});}}
         radial={el,back,close,raf:0};
         draw();
         requestAnimationFrame(()=>el.classList.add('in'));
@@ -2025,7 +2035,7 @@
             const arcLen=(t.a1-t.a0)*(T0+T1)/2, w=Math.max(56,Math.min(150,Math.round(arcLen*.8/(cell*1.25)))), h=52, s=world(st.hot+':'+t.k+':'+w,t.kind,w,h,t.color);
             for(let n=0;n<steps;n++)stepSim(s);paintSim(s,s.img);s.can.getContext('2d').putImageData(s.img,0,0);
             const W=w*cell*1.25,H=h*cell*1.25;soften(s,Math.round(W),Math.round(H),.55);
-            const al=(st.hover===t.k?1:sel===t.src?.55:.26)*Math.min(1,(performance.now()-(st.switched||0))/300);
+            const al=(st.hover===t.k?1:sel===t.src?.62:.4)*Math.min(1,(performance.now()-(st.switched||0))/300);
             ctx.save();ctx.translate(t.dx,t.dy);ctx.clip(new Path2D(t.d));
             // big tiles: turn the world with the tile, so its floor sits on the outer rim all the way round
             if(arcLen>220){ctx.translate(t.cx,t.cy);ctx.rotate(t.c+Math.PI/2);ctx.translate(-t.cx,-t.cy);}
@@ -2037,6 +2047,19 @@
             ctx.save();ctx.beginPath();ctx.arc(C,C,110*K,0,TAU);ctx.clip();
             ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.18;ctx.filter='blur(10px)';ctx.drawImage(hs.fx,C-D/2,C-D/2);
             ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.globalAlpha=.34;ctx.drawImage(hs.fx,C-D/2,C-D/2);ctx.restore();}
+          // opening: a ring of light runs out past the rim and sparks fly off it
+          const age=performance.now()-st.opened;
+          if(age<650&&!still){const k=age/650,e=1-(1-k)*(1-k);ctx.save();ctx.globalCompositeOperation='lighter';
+            ctx.strokeStyle=`rgba(217,238,157,${.55*(1-k)})`;ctx.lineWidth=(10-8*k)*K;ctx.beginPath();ctx.arc(C,C,R0+(OUT-R0+20*K)*e,0,TAU);ctx.stroke();
+            for(const b of burst){b.r+=b.sp*(1-k);b.an+=.004;const [bx,by]=pt(b.r,b.an);if(b.r>OUT)continue;ctx.globalAlpha=1-k;ctx.fillStyle=b.col;ctx.beginPath();ctx.arc(bx,by,b.s,0,TAU);ctx.fill();}
+            ctx.restore();}
+          {const t=st.hover!=null?st.tiles[st.hover]:null;const want=t&&t.kind?1:0;auraA+=(want-auraA)*.12;
+            actx.setTransform(1,0,0,1,0,0);actx.clearRect(0,0,aura.width,aura.height);
+            if(t&&t.kind)auraKey=t;
+            if(auraA>.02&&auraKey){const a=world('aura:'+auraKey.full,auraKey.kind,110,70,auraKey.color);for(let n=0;n<steps;n++)stepSim(a);paintSim(a,a.img);a.can.getContext('2d').putImageData(a.img,0,0);
+              const D=OUT*3.4*AS,Wd=D,Hd=D*70/110;soften(a,Math.round(Wd),Math.round(Hd),.25);
+              actx.imageSmoothingEnabled=false;actx.globalCompositeOperation='lighter';actx.filter='blur(6px)';actx.globalAlpha=auraA;actx.drawImage(a.fx,wx*AS-Wd/2,wy*AS-Hd/2);actx.filter='none';actx.globalAlpha=auraA*.9;actx.drawImage(a.fx,wx*AS-Wd/2,wy*AS-Hd/2);actx.globalCompositeOperation='source-over';
+              actx.globalCompositeOperation='destination-out';actx.globalAlpha=1;actx.beginPath();actx.arc(wx*AS,wy*AS,(OUT-4*K)*AS,0,TAU);actx.fill();actx.globalCompositeOperation='source-over';}}
           if(!still)radial.raf=requestAnimationFrame(()=>frame());
         };
         frame(still?90:1);

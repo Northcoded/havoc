@@ -190,8 +190,22 @@ function errorPage(res, status, message) {
 // The routes: /open?url=…, /open/asset?url=…, /open/status. Returns true if it handled the request.
 export async function handle(req, res, path, query) {
   if (path === '/open/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ enabled: enabled() })); return true; }
-  if (path !== '/open' && path !== '/open/asset') return false;
+  if (path !== '/open' && path !== '/open/asset' && path !== '/open/img') return false;
   if (!enabled()) { errorPage(res, 403, 'Opening other sites is switched off on this server. Whoever runs it can switch it on with HAVOC_PROXY=1.'); return true; }
+  // /open/img: one picture, for Havoc run on another site with the bookmark. That site's pictures can't be read across
+  // origins, so they broke apart grey; fetched through here (pictures only, same guards, size cap) they keep their colours.
+  // It has to be readable from any site, so it carries an open CORS header; it only ever returns raster images.
+  if (path === '/open/img') {
+    let iu; try { iu = checkUrl(query.get('url')); } catch { res.writeHead(400); res.end(); return true; }
+    try {
+      const r = await fetchGuarded(iu, { max: ASSET_MAX, accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8' });
+      const type = r.type.split(';')[0].trim();
+      if (!/^image\/(png|jpe?g|gif|webp|avif|bmp)$/.test(type)) { res.writeHead(415); res.end(); return true; }
+      res.writeHead(200, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Content-Security-Policy': "default-src 'none'", 'Cache-Control': 'public, max-age=3600' });
+      res.end(req.method === 'HEAD' ? undefined : r.body);
+    } catch { res.writeHead(502); res.end(); }
+    return true;
+  }
   const asset = path === '/open/asset';
   let u;
   try { u = checkUrl(query.get('url')); } catch (e) { if (asset) { res.writeHead(400); res.end(); } else errorPage(res, 400, e.message); return true; }

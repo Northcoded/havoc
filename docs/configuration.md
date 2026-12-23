@@ -11,7 +11,7 @@ Copy [.env.example](../.env.example) to `.env` next to `compose.yaml`. Every val
 | `HAVOC_PORT` | `8797` | Port on the host. |
 | `HAVOC_BIND` | `127.0.0.1` | Host address to bind. `127.0.0.1` means only this machine; `0.0.0.0` means every device that can reach it. |
 | `HAVOC_TAG` | `latest` | Image tag. `latest` follows `main`; `sha-<commit>` pins one build. |
-| `HAVOC_PROXY` | `0` | `1` lets visitors open any web page inside Havoc: the server fetches it and serves a copy without its scripts. See [privacy.md](privacy.md#opening-other-sites). |
+| `HAVOC_PROXY` | `0` | `1` lets visitors open any web page inside Havoc: the server fetches it and serves a copy without its scripts. It also switches on `/open/img`, which re-fetches another site's pictures (raster images only, readable from any site) so the bookmark can break them apart in their own colours. See [privacy.md](privacy.md#opening-other-sites). |
 
 After changing `.env`, run `docker compose up -d`.
 

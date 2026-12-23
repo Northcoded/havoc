@@ -61,12 +61,15 @@ test('switched off unless HAVOC_PROXY is set, and it refuses local addresses whe
     delete process.env.HAVOC_PROXY;
     assert.equal(JSON.parse((await call('/open/status', '')).body).enabled, false);
     assert.equal((await call('/open', 'url=https://example.com/')).status, 403);
+    assert.equal((await call('/open/img', 'url=https://example.com/a.jpg')).status, 403);
     process.env.HAVOC_PROXY = '1';
     assert.equal(JSON.parse((await call('/open/status', '')).body).enabled, true);
     const local = await call('/open', 'url=http://127.0.0.1/');
     assert.equal(local.status, 400);
     assert.match(local.body, /private or local network/);
     assert.equal((await call('/open/asset', 'url=http://192.168.1.1/x.png')).status, 400);
+    assert.equal((await call('/open/img', 'url=http://192.168.1.1/x.png')).status, 400);
+    assert.equal((await call('/open/img', 'url=file:///etc/passwd')).status, 400);
   } finally { if (was == null) delete process.env.HAVOC_PROXY; else process.env.HAVOC_PROXY = was; }
 });
 

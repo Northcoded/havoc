@@ -73,7 +73,7 @@
     <div class="panel">
       <p style="margin-top:0"><b>Good to know</b></p>
       <p class="msg" id="bmMsg" style="margin-top:0"></p>
-      <p class="msg">Some sites block outside scripts on purpose (banks, GitHub and other strict sites), so the bookmark does nothing there. Pictures from other sites break apart in grey instead of their own colours, because browsers don't let one site read another's pictures.</p>
+      <p class="msg">Some sites block outside scripts on purpose (banks, GitHub and other strict sites), so the bookmark does nothing there. Browsers don't let one site read another's pictures, so Havoc fetches them again through this server to keep their colours. That needs <code>HAVOC_PROXY=1</code> on the server, and some sites block it; where it can't, pictures break apart in grey.</p>
     </div>
   </div>
 </main>
