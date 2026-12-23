@@ -989,6 +989,18 @@
       }
       g.restore();
     }
+    let settledLayer=null,settledKey=null;
+    function drawSettled(g,settled,byId,unit){
+      const dark=new Map();
+      for(let k=0;k<settled.length;k+=3){
+        const dest=settled[k],i=settled[k+1],t=byId.get(textureOwners[i]);if(!t)continue;
+        const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit,dx=(dest%W)*unit,dy=Math.floor(dest/W)*unit;
+        if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
+        g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
+        if(settled[k+2]){const q=Math.min(19,settled[k+2]/255*20|0);let r=dark.get(q);if(!r)dark.set(q,r=[]);r.push(dx,dy);}
+      }
+      for(const [q,r] of dark){g.fillStyle='rgba(20,10,5,'+Math.min(.95,(q+.5)/20).toFixed(3)+')';g.beginPath();for(let k=0;k<r.length;k+=2)g.rect(r[k],r[k+1],unit,unit);g.fill();}
+    }
     function drawTextureFragments(frame){
       for(let k=0;k<(frame.fray?.length||0);k+=2)if(!fray.has(frame.fray[k]) || frame.fray[k+1]>=6)fray.set(frame.fray[k],frame.fray[k+1]);
       if(!textureCanvas||!textureMask||!textureAtlas)return;
@@ -1024,28 +1036,26 @@
       }
       // Restore fine surface detail over the coarse scorch pass, clipped to surviving source cells.
       if(!S.heatView && S.sharp){
-        const scorch=frame.textureScorch||[];
+        const scorch=frame.textureScorch||[],tint=[],lips=[];
         for(let k=0;k<scorch.length;k+=2){
           const i=scorch[k],t=byId.get(textureOwners[i]);if(!t)continue;
           const dx=(i%W)*unit,dy=Math.floor(i/W)*unit,sx=dx-t.x*unit,sy=dy-t.y*unit;
           if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
           if(cfg.rigid){   // the picture itself browns, then blackens
-            g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
-            drawFray(g,scorch[k],dx,dy,unit);
+            // (speed, 2026-12-23: a big burnt photo drew every scorched cell with its own drawImage and fill each frame.
+            // Nearly black cells skip the picture under them, and the tints are batched into one fill per shade.)
             const heat=scorch[k+1];
-            g.fillStyle=SCORCH[heat>>3];g.fillRect(dx,dy,unit,unit);
+            if(heat<184){g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);drawFray(g,scorch[k],dx,dy,unit);}
+            (tint[heat>>3]||(tint[heat>>3]=[])).push(dx,dy);
             // A curled lip casts a narrow shadow and exposes the underside.
             if(heat>105 && frame.textureDamage){
               const mask=frame.textureDamage;
               const nx=(mask[i+1]===1)-(mask[i-1]===1),ny=(mask[i+W]===1)-(mask[i-W]===1);
               if(nx || ny){
-                // Neighbouring fibres lift together, then darken at peak heat.
+                // Neighbouring fibres lift together, then darken at peak heat. (Drawn after the tints.)
                 const crease=.76+.24*Math.sin((i%W)*.34+Math.floor(i/W)*.18);
                 const lift=unit*crease*Math.min(1.15,(heat-105)/92);
-                g.fillStyle='rgba(10,6,3,.44)';
-                g.fillRect(dx-nx*lift,dy-ny*lift,unit,unit);
-                g.fillStyle=heat>192?'rgba(40,29,21,.88)':'rgba(196,145,86,.48)';
-                g.fillRect(dx+nx*lift,dy+ny*lift,unit,unit);
+                lips.push(dx-nx*lift,dy-ny*lift,dx+nx*lift,dy+ny*lift,heat>192?1:0);
               }
             }
             continue;
@@ -1054,6 +1064,9 @@
           g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
         }
         g.globalAlpha=1;
+        for(let q=0;q<tint.length;q++){const r=tint[q];if(!r)continue;g.fillStyle=SCORCH[q];g.beginPath();for(let k=0;k<r.length;k+=2)g.rect(r[k],r[k+1],unit,unit);g.fill();}
+        if(lips.length){g.fillStyle='rgba(10,6,3,.44)';g.beginPath();for(let k=0;k<lips.length;k+=5)g.rect(lips[k],lips[k+1],unit,unit);g.fill();
+          for(const dark of [0,1]){g.fillStyle=dark?'rgba(40,29,21,.88)':'rgba(196,145,86,.48)';g.beginPath();for(let k=0;k<lips.length;k+=5)if(lips[k+4]===dark)g.rect(lips[k+2],lips[k+3],unit,unit);g.fill();}}
       }
       // Reveal captured underlying surfaces only where the foreground has been removed.
       let revealed=0;
@@ -1080,13 +1093,14 @@
       if(fray.size)for(const i of fray.keys())if(frame.textureDamage?.[i]===0)drawFray(g,i,(i%W)*unit,Math.floor(i/W)*unit,unit);
       let count=0;
       const settled=frame.textureSettled||[];
-      for(let k=0;k<settled.length;k+=3){
-        const dest=settled[k],i=settled[k+1],t=byId.get(textureOwners[i]);if(!t)continue;
-        const sx=(i%W-t.x)*unit,sy=(Math.floor(i/W)-t.y)*unit,dx=(dest%W)*unit,dy=Math.floor(dest/W)*unit;
-        if(sx<0||sy<0||sx>=t.canvas.width||sy>=t.canvas.height)continue;
-        g.drawImage(t.canvas,sx,sy,unit,unit,dx,dy,unit,unit);
-        if(settled[k+2]){g.fillStyle='rgba(20,10,5,'+Math.min(.95,settled[k+2]/255)+')';g.fillRect(dx,dy,unit,unit);}
-      }
+      // page that has come to rest somewhere else (a fallen photo's pixels, settled pieces) is drawn cell by cell; that was
+      // thousands of drawImage calls a frame after a big wreck. Drawn once into its own layer, it's redrawn only when it changes.
+      if(settled.length>600){
+        let h=settled.length|0;for(let k=0;k<settled.length;k++)h=Math.imul(h^settled[k],16777619);
+        if(!settledLayer||settledLayer.width!==textureCanvas.width||settledLayer.height!==textureCanvas.height){settledLayer=document.createElement('canvas');settledLayer.width=textureCanvas.width;settledLayer.height=textureCanvas.height;settledKey=null;}
+        if(h!==settledKey){settledKey=h;const sg=settledLayer.getContext('2d');sg.clearRect(0,0,settledLayer.width,settledLayer.height);drawSettled(sg,settled,byId,unit);}
+        g.drawImage(settledLayer,0,0);
+      } else drawSettled(g,settled,byId,unit);
       const active=new Set();
       for(const s of frame.textureFragments||[]){
         g.save();g.translate((s.x+.5)*unit,(s.y+.5)*unit);g.rotate(s.a);
@@ -1341,7 +1355,7 @@
       let lock=0;
       const gunOn=()=>S.worldTool?.[0]==='shoot'&&cfg.materialAware&&!AMBIENT;
       const GS=Math.max(.8,Math.min(1.3,innerWidth/1300)),anchor=()=>[innerWidth-150*GS,innerHeight-50*GS];
-      const muzzle=()=>{const [x0,y0]=anchor(),a=gunA??-2.3,k=-rec;const lx=(236+k)*GS,ly=-11*GS;return [x0+Math.cos(a)*lx-Math.sin(a)*ly,y0+Math.sin(a)*lx+Math.cos(a)*ly];};
+      const muzzle=()=>{const [x0,y0]=anchor(),a=gunA??-2.3,k=-rec;const lx=(238+k)*GS,ly=-18*GS;return [x0+Math.cos(a)*lx-Math.sin(a)*ly,y0+Math.sin(a)*lx+Math.cos(a)*ly];};
       function shot(x,y){
         const now=performance.now();lastShot=now;
         const sp=(4+bloom*30),an=Math.random()*6.283,rr=Math.random()*sp,hx=x+Math.cos(an)*rr,hy=y+Math.sin(an)*rr;
@@ -1389,15 +1403,26 @@
           // the gun: swings round to the pointer, kicks back along its barrel
           const [x0,y0]=anchor(),want=Math.atan2(my-y0,mx-x0);gunA=gunA==null?want:gunA+(want-gunA)*Math.min(1,.35*k);
           g.save();g.translate(x0,y0);g.rotate(gunA);g.scale(GS,GS);g.translate(-rec,0);
-          g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(80,12,150,26,0,0,6.283);g.fill();
-          g.fillStyle='#161917';g.beginPath();g.moveTo(-6,0);g.lineTo(36,0);g.lineTo(22,96);g.lineTo(-26,96);g.closePath();g.fill();   // grip
-          const body=g.createLinearGradient(0,-30,0,2);body.addColorStop(0,'#4a514c');body.addColorStop(.45,'#2a2f2c');body.addColorStop(1,'#111412');
-          g.fillStyle=body;g.beginPath();g.roundRect(-48,-30,196,30,6);g.fill();
-          g.fillStyle='#1b1f1c';g.fillRect(148,-20,86,15);g.fillStyle='#0b0d0c';g.fillRect(230,-21,8,17);                              // barrel, muzzle
-          g.fillStyle='#ff6b5e';g.fillRect(-30,-9,150,3);                                                                               // accent
-          g.fillStyle='rgba(255,255,255,.16)';g.fillRect(-44,-29,188,2);g.fillStyle='#0d100e';for(let n=0;n<5;n++)g.fillRect(10+n*12,-36,6,7);   // rail
-          g.fillStyle='#0f1210';g.fillRect(30,-28,30,10);                                                                               // ejection port
-          if(flash>.08){g.translate(240,-12);g.globalCompositeOperation='lighter';const L=26+flash*34;
+          // a sculpted pistol: chamfered slide with a highlight edge, barrel, sights, trigger guard, textured grip, a glowing
+          // accent; it sways a little when it's still
+          g.rotate(Math.sin(now/900)*.012);g.translate(0,Math.sin(now/700)*1.2);
+          g.fillStyle='rgba(0,0,0,.4)';g.beginPath();g.ellipse(90,16,160,24,0,0,6.283);g.fill();
+          const gripG=g.createLinearGradient(-30,0,30,0);gripG.addColorStop(0,'#141715');gripG.addColorStop(.5,'#22272a');gripG.addColorStop(1,'#101211');
+          g.fillStyle=gripG;g.beginPath();g.moveTo(-14,-2);g.lineTo(34,-2);g.lineTo(26,30);g.quadraticCurveTo(22,92,8,100);g.lineTo(-30,100);g.quadraticCurveTo(-34,60,-22,24);g.closePath();g.fill();
+          g.strokeStyle='rgba(255,255,255,.06)';g.lineWidth=1;for(let n=0;n<9;n++){g.beginPath();g.moveTo(-24+n*1.5,30+n*7);g.lineTo(20+n*.4,30+n*7);g.stroke();}   // grip texture
+          g.strokeStyle='#1a1e1c';g.lineWidth=5;g.beginPath();g.moveTo(40,0);g.quadraticCurveTo(66,4,62,26);g.quadraticCurveTo(48,34,30,26);g.stroke();   // trigger guard
+          g.fillStyle='#0e1110';g.beginPath();g.moveTo(42,2);g.lineTo(48,2);g.lineTo(44,18);g.closePath();g.fill();   // trigger
+          const fr=g.createLinearGradient(0,-8,0,6);fr.addColorStop(0,'#2b302d');fr.addColorStop(1,'#151816');g.fillStyle=fr;g.fillRect(-40,-8,186,10);   // frame
+          const sl=g.createLinearGradient(0,-34,0,-6);sl.addColorStop(0,'#5d655f');sl.addColorStop(.18,'#3a403c');sl.addColorStop(.7,'#232825');sl.addColorStop(1,'#141715');
+          g.fillStyle=sl;g.beginPath();g.moveTo(-50,-30);g.lineTo(140,-30);g.lineTo(150,-22);g.lineTo(150,-8);g.lineTo(-46,-8);g.lineTo(-52,-16);g.closePath();g.fill();   // slide
+          g.strokeStyle='rgba(255,255,255,.28)';g.lineWidth=1.2;g.beginPath();g.moveTo(-48,-29.4);g.lineTo(139,-29.4);g.stroke();   // highlight edge
+          g.strokeStyle='rgba(0,0,0,.45)';for(let n=0;n<7;n++){g.beginPath();g.moveTo(-40+n*5,-27);g.lineTo(-42+n*5,-11);g.stroke();}   // serrations
+          g.fillStyle='#0f1211';g.fillRect(36,-28,34,9);g.fillStyle='rgba(255,255,255,.08)';g.fillRect(36,-28,34,1.5);   // ejection port
+          const br=g.createLinearGradient(0,-24,0,-12);br.addColorStop(0,'#3a403c');br.addColorStop(.4,'#1d2120');br.addColorStop(1,'#0c0e0d');g.fillStyle=br;g.fillRect(150,-24,84,12);   // barrel
+          g.fillStyle='#070808';g.beginPath();g.ellipse(236,-18,3,6,0,0,6.283);g.fill();   // muzzle
+          g.fillStyle='#0c0e0d';g.fillRect(-46,-36,10,7);g.fillRect(126,-35,6,6);g.fillStyle='#ff3b30';g.fillRect(128,-34,2,2);g.fillStyle='#e8ffe0';g.fillRect(-44,-35,2,2);g.fillRect(-39,-35,2,2);   // sights with dots
+          g.save();g.globalCompositeOperation='lighter';g.shadowColor='#ff3b30';g.shadowBlur=10;g.fillStyle='#ff5b4e';g.fillRect(-30,-15,150,2.2);g.restore();   // glowing accent
+          if(flash>.08){g.translate(240,-18);g.globalCompositeOperation='lighter';const L=26+flash*34;
             const fg=g.createRadialGradient(0,0,0,0,0,L);fg.addColorStop(0,`rgba(255,255,240,${flash})`);fg.addColorStop(.35,`rgba(255,210,110,${flash*.9})`);fg.addColorStop(1,'rgba(255,120,40,0)');
             g.fillStyle=fg;g.beginPath();for(let n=0;n<14;n++){const a=n/14*6.283,r=n&1?L*.35:L*(.7+Math.random()*.5);g.lineTo(Math.cos(a)*r*1.4+L*.3,Math.sin(a)*r*.8);}g.closePath();g.fill();}
           g.restore();

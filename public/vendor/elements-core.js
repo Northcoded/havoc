@@ -1324,7 +1324,10 @@ function ENGINE(env) {
               if (R() < 0.7) gasMove(i, x, y, m, life[i] > 120 ? 0.35 : 0.6); break; }
             case POWDER: { if (tAt(x, y) > 220 && R() < 0.3) { explode(x, y, 4); break; } powder(i, x, y, m); break; }
             // Cadence: a picture's pixels pour like sand; very hot ones melt into colour that runs, and set again as it cools
-            case PIXEL: { if (tAt(x, y) > 420 && R() < 0.2) { grid[i] = DRIP; life[i] = rr(90, 220); wakeAt(i); break; } powder(i, x, y, m); break; }
+            case PIXEL: { if (tAt(x, y) > 420 && R() < 0.2) { grid[i] = DRIP; life[i] = rr(90, 220); wakeAt(i); break; }
+              // falling, a picture's pixels scatter a little sideways: straight down, a face poured off in vertical stripes
+              if (opts.materialAware && y + 1 < H && grid[i + W] === E && R() < 0.22) { const d = R() < 0.5 ? -1 : 1; if (fall(i, m, x + d, y + 1)) break; }
+              powder(i, x, y, m); break; }
             case HOLO: { powder(i, x, y, m); if (R() < 0.02) wakeAt(i); break; }   // stays awake a little, so it keeps catching the light
             case PAD: {   // Cadence: a lily pad rides the surface: it drops when the water goes, bobs up when it's covered
               if (y + 1 < H && grid[i + W] === E) { swap(i, i + W); break; }
