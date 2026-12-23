@@ -50,6 +50,7 @@ const showBar=async p=>{await p.waitForFunction(()=>document.querySelector('#ele
     await tool('shoot');
     await page.mouse.click(h.x+90,h.y+h.height/2);
     const shot=await benchmark('Make');
+    if(shot.bodies.filter(b=>b.glyph).length!==4)console.log('shot missed: h1',JSON.stringify(h),'now',JSON.stringify(await page.locator('h1').boundingBox()),'hud',JSON.stringify(await page.evaluate(()=>{const e=document.querySelector('#elements-host');const b=(e.shadowRoot||e).querySelector('.hud').getBoundingClientRect();return [b.left,b.top,b.right,b.bottom];})),'bodies',JSON.stringify(shot.bodies.slice(0,6)));
     assert.equal(shot.bodies.filter(b=>b.glyph).length,4);
     assert.ok(shot.bodies.some(b=>Math.abs(b.angle)>.1));
     await tool('weight');
