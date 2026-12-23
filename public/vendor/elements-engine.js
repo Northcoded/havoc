@@ -825,7 +825,7 @@
     // in neighbouring columns make one shape, drawn whole: a softened top, a flat bottom where it rests. Snow is a white
     // drift, water a see-through pool with a bright surface line, earth a textured heap.
     const SMOOTH_STYLE={
-      [SNOW]:{top:'#ffffff',mid:'#f1f5fb',bot:'#d3ddea',shadow:'rgba(30,48,78,.28)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
+      [SNOW]:{top:'#ffffff',mid:'#f4f7fc',bot:'#e1e8f2',span:40,edge:1,shadow:'rgba(30,48,78,.3)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
       [WATER]:{top:'rgba(96,170,230,.62)',mid:'rgba(64,140,212,.68)',bot:'rgba(32,96,168,.8)',crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
       [SAND]:{tile:[[226,196,132],[212,180,116],[238,212,150],[196,164,104]],crest:'rgba(255,240,200,.75)',crestW:.35,shadow:'rgba(60,40,10,.22)'},
       [DIRT]:{tile:[[132,98,64],[112,82,52],[148,112,74],[96,70,44]],crest:'rgba(176,138,96,.8)',crestW:.35,shadow:'rgba(30,18,8,.25)'},
@@ -873,7 +873,7 @@
         let minY=1e9,maxY=-1;const topOf=new Map();
         for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];minY=Math.min(minY,y0);maxY=Math.max(maxY,y1+1);const t=topOf.get(x);if(t===undefined||y0<t)topOf.set(x,y0);}
         if(ks.length===1&&runs[ks[0]*3+2]===runs[ks[0]*3+1]){const k=ks[0];g.fillStyle=st.dot||(st.tile?`rgb(${st.tile[0].join(',')})`:st.top);g.beginPath();g.arc((runs[k*3]+.5)*unit,(runs[k*3+1]+.5)*unit,unit*.6,0,6.3);g.fill();continue;}
-        const fill=st.tile?tileFor(m,unit):(()=>{const gr=g.createLinearGradient(0,minY*unit,0,maxY*unit);gr.addColorStop(0,st.top);gr.addColorStop(.45,st.mid);gr.addColorStop(1,st.bot);return gr;})();
+        const fill=st.tile?tileFor(m,unit):(()=>{const gr=g.createLinearGradient(0,minY*unit,0,(st.span?Math.min(maxY,minY+st.span):maxY)*unit);gr.addColorStop(0,st.top);gr.addColorStop(.45,st.mid);gr.addColorStop(1,st.bot);return gr;})();
         // the top surface: neighbouring columns make stretches, and each stretch gets a smoothed crest. The body is drawn
         // clipped under the crests (so the stair steps of a slope are shaved off) and the notches up to it are filled in.
         const xs=[...topOf.keys()].sort((p,q)=>p-q), segs=[];
@@ -895,8 +895,9 @@
         g.beginPath();
         for(const k of ks){const x=runs[k*3],y0=runs[k*3+1],y1=runs[k*3+2];g.rect(x*unit,y0*unit,unit,(y1-y0+1)*unit);}
         for(const sg of segs)sg.seg.forEach((x,k)=>{if(sg.sm[k]<sg.top[k])g.rect(x*unit,Math.floor(sg.sm[k])*unit,unit,(sg.top[k]-Math.floor(sg.sm[k])+1)*unit);});
-        // a soft edge underneath so it reads on a white page: a dark copy a pixel down (a blurred shadow cost far more)
-        if(st.shadow){g.save();g.translate(0,Math.max(1,DPR));g.fillStyle=st.shadow;g.fill();g.restore();}
+        // a soft edge so it reads on a white page or a pale sky: a dark copy a pixel down (and out to the sides for snow);
+        // a blurred shadow cost far more
+        if(st.shadow){const o=Math.max(1,DPR);g.fillStyle=st.shadow;for(const [ox,oy] of st.edge?[[0,o],[-o,0],[o,0]]:[[0,o]]){g.save();g.translate(ox,oy);g.fill();g.restore();}}
         g.fillStyle=fill;g.fill();
         if(st.tile){const sh=g.createLinearGradient(0,minY*unit,0,maxY*unit);sh.addColorStop(0,'rgba(255,255,255,.12)');sh.addColorStop(1,'rgba(0,0,0,.22)');g.fillStyle=sh;g.fill();}
         g.restore();

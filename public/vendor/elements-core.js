@@ -1098,7 +1098,28 @@ function ENGINE(env) {
               // a pillar with open air three cells down beside it always slides, whatever the dice say: a tall column of
               // snow used to stand forever, because a pile that isn't moving goes to sleep before a rare slump comes up
               { let slid = false; for (const dd of [1, -1]) { const nx = x + dd; if (nx >= 0 && nx < W && y + 4 < H && grid[i + dd] === E && grid[i + W + dd] === E && grid[i + 2 * W + dd] === E && grid[i + 3 * W + dd] === E && grid[i + W] !== E && fall(i, m, nx, y + 1)) { slid = true; break; } } if (slid) break; }
-              if (R() < 0.45) break;
+              // A face of poured snow tumbles: a cell on a slope with open air beside and below it rolls down the slope
+              // instead of creeping one diagonal step. Creeping, a tall heap took minutes to settle and looked like a tower;
+              // the chunk stays awake while it can still roll, since a quiet step would put a steep face to sleep.
+              if (opts.materialAware && y >= 3 && y + 1 < H && grid[i + W] !== E) {
+                const sd = x > 0 && grid[i - 1] === E && grid[i + W - 1] === E ? (x + 1 < W && grid[i + 1] === E && grid[i + W + 1] === E && R() < 0.5 ? 1 : -1)
+                  : x + 1 < W && grid[i + 1] === E && grid[i + W + 1] === E ? 1 : 0;
+                // only on a slope that goes on up: the pile stands at least three cells higher two cells in. A thin cap on a ledge
+                // keeps its sticky edge
+                const ix = x - 2 * sd;
+                if (sd && ix >= 0 && ix < W && grid[i - 3 * W - 2 * sd] === SNOW) {
+                  awakeNext[ci] = 1; if (cx > 0) awakeNext[ci - 1] = 1; if (cx < CW - 1) awakeNext[ci + 1] = 1; if (ci >= CW) awakeNext[ci - CW] = 1;
+                  if (R() < 0.8) { let px = x, py = y, at = i;
+                    for (let k = 0; k < 16 && py + 1 < H; k++) {
+                      const dn = at + W, dg = at + W + sd;
+                      if (grid[dn] === E) { swap(at, dn); at = dn; py++; }
+                      else if (px + sd >= 0 && px + sd < W && grid[dg] === E && grid[at + sd] === E) { swap(at, dg); at = dg; py++; px += sd; }
+                      else break;
+                    }
+                    break; }
+                }
+              }
+              if (R() < (opts.materialAware ? 0.2 : 0.45)) break;
               if (life[i] === 1 && y + 1 < H && (grid[i + W] === WIRE || grid[i + W] === BULB) && R() < (opts.snowEverywhere ? 0.85 : 0.35)) {
                 let moved = false;
                 for (let k = 2; k < 14 && y + k < H; k++) { const jj = i + k * W, t = grid[jj]; if (t === E) { swap(i, jj); moved = true; break; } if (t !== WIRE && t !== BULB) break; }
@@ -1114,7 +1135,9 @@ function ENGINE(env) {
               // Snow sloughs down either exposed slope, not just the windward side, but it's sticky: packed in by
               // neighbours it holds a steeper face than sand, so it caps ledges and builds drifts instead of flattening
               const packed = (x > 0 && grid[i - 1] === SNOW) + (x + 1 < W && grid[i + 1] === SNOW);
-              const slump = packed === 2 ? 0.07 : packed === 1 ? 0.2 : 0.45;
+              // Havoc's piles are made by pouring, not by a light fall, so there an open face gives way much sooner:
+              // sticky enough to cap a ledge, not enough to stand as a tower
+              const slump = opts.materialAware ? (packed === 2 ? 0.07 : packed === 1 ? 0.6 : 0.9) : (packed === 2 ? 0.07 : packed === 1 ? 0.2 : 0.45);
               if (R() < slump && fall(i, m, x + d, y + 1)) break;
               if (R() < slump * 0.8 && fall(i, m, x - d, y + 1)) break;
               if (life[i] === 1 && !opts.snowEverywhere && y > lightsBottom) { grid[i] = E; break; }
