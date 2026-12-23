@@ -257,6 +257,10 @@
         case 'horn': this.tone(392, 392, 0.22, 0.12, 0, 'square'); this.tone(330, 330, 0.34, 0.12, 0.26, 'square'); break;   // the roller says hello
         case 'clank': this.hit(0.18, 2600, 6, 0.22); this.tone(1400, 900, 0.12, 0.05, 0, 'triangle'); break;
         case 'scoop': this.hit(0.3, 500, 0.8, 0.25, 0, 'lowpass', 0.03); break;
+        // a gunshot: a sharp crack, a low punch and a bit of room, then the casing tinkling down
+        case 'gun': this.hit(0.05, 4200, 0.6, 0.55, 0, 'highpass', 0.001); this.tone(150, 45, 0.16, 0.5, 0, 'sine'); this.hit(0.22, 900, 0.9, 0.32, 0.005, 'bandpass', 0.002); this.hit(0.5, 380, 0.7, 0.12, 0.03, 'lowpass', 0.02); this.tone(3300, 3000, 0.05, 0.03, 0.32 + R() * 0.1, 'triangle'); break;
+        case 'hole': this.tone(70, 28, 1.4, 0.4, 0, 'sine'); this.hit(1.2, 160, 0.7, 0.3, 0, 'lowpass', 0.3); break;
+        case 'collapse': this.hit(0.7, 260, 0.8, 0.6, 0, 'lowpass'); this.tone(120, 30, 0.7, 0.45, 0, 'sine'); this.hit(0.08, 5000, 0.5, 0.3, 0, 'highpass', 0.001); break;
       }
     }
   };
@@ -1321,6 +1325,105 @@
       }
       ax.restore();
     }
+    /* The arsenal (2026-12-23, user: make the gun and the black hole feel like a triple-A game). An overlay above the page:
+       Shoot gets a gun in the corner that tracks the pointer and kicks, a reticle that blooms open as you fire and settles
+       when you stop, muzzle flash, a tracer, a casing flicked out, sparks, chips and dust where it hits, a hit marker, a
+       little screen shake and a proper bang; hold the button for automatic fire. The black hole gets a dark halo, a glowing
+       accretion disc spiralling in, light streaks stretched into it, a photon ring, and a collapse with a flash when it ends. */
+    let arsenal=null;
+    function makeArsenal(){
+      const c=document.createElement('canvas');c.className='arsenal';Object.assign(c.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',pointerEvents:'none'});
+      const g=c.getContext('2d');let mx=innerWidth*.5,my=innerHeight*.5,bloom=0,rec=0,shake=0,flash=0,flashAt=[0,0],gunA=null,autoT=0,held=false,lastShot=0,seen=false;
+      const fx=[],casings=[];let hole=null,holeParts=[],collapse=null;
+      const size=()=>{const w=Math.round(innerWidth*DPR),h=Math.round(innerHeight*DPR);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}};
+      const gunOn=()=>S.worldTool?.[0]==='shoot'&&cfg.materialAware&&!AMBIENT;
+      const GS=Math.max(.8,Math.min(1.3,innerWidth/1300)),anchor=()=>[innerWidth-150*GS,innerHeight-50*GS];
+      const muzzle=()=>{const [x0,y0]=anchor(),a=gunA??-2.3,k=-rec;const lx=(236+k)*GS,ly=-11*GS;return [x0+Math.cos(a)*lx-Math.sin(a)*ly,y0+Math.sin(a)*lx+Math.cos(a)*ly];};
+      function shot(x,y){
+        const now=performance.now();lastShot=now;
+        const sp=(4+bloom*30),an=Math.random()*6.283,rr=Math.random()*sp,hx=x+Math.cos(an)*rr,hy=y+Math.sin(an)*rr;
+        api.worldEffect('shoot',hx,hy,Math.max(18,S.brush*CELL*3),S.worldTool?.[1]??1);
+        bloom=Math.min(1,bloom+.3);rec=Math.min(26,rec+16);shake=Math.min(7,shake+3.2);flash=1;
+        const [qx,qy]=muzzle();flashAt=[qx,qy];
+        fx.push({k:'tracer',x0:qx,y0:qy,x1:hx,y1:hy,t:now,life:90});
+        fx.push({k:'hit',x:hx,y:hy,t:now,life:170});
+        fx.push({k:'dust',x:hx,y:hy,t:now,life:420,r:6+Math.random()*4});
+        for(let n=0;n<12;n++){const a=-Math.PI/2+(Math.random()-.5)*2.6,v=2+Math.random()*5;fx.push({k:'spark',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:220+Math.random()*260});}
+        for(let n=0;n<6;n++){const a=-Math.PI/2+(Math.random()-.5)*2.2,v=1.5+Math.random()*3.5;fx.push({k:'chip',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:700,s:1.5+Math.random()*2.5,spin:Math.random()*6});}
+        {const [x0,y0]=anchor(),a=gunA??-2.3,lx=(40-rec)*GS,ly=-26*GS;casings.push({x:x0+Math.cos(a)*lx-Math.sin(a)*ly,y:y0+Math.sin(a)*lx+Math.cos(a)*ly,vx:3+Math.random()*2.5,vy:-6-Math.random()*3,r:Math.random()*6,vr:(Math.random()-.5)*.8});}
+        if(casings.length>30)casings.shift();
+        Sound.event(['gun']);
+      }
+      const api_={el:c,
+        move(x,y){mx=x;my=y;seen=true;},
+        trigger(x,y){mx=x;my=y;held=true;shot(x,y);clearInterval(autoT);autoT=setInterval(()=>{if(!held||!gunOn()){clearInterval(autoT);return;}shot(mx,my);},115);},
+        release(){held=false;clearInterval(autoT);},
+        active:()=>gunOn()||lastFrame?.sink||hole||collapse||fx.length||casings.length,
+        frame(now,dt){
+          size();g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,innerWidth,innerHeight);
+          const k=Math.min(3,dt||1);bloom*=Math.pow(.9,k);rec*=Math.pow(.78,k);flash*=Math.pow(.45,k);shake*=Math.pow(.8,k);
+          if(host){if(shake>.15)host.style.transform=`translate(${((Math.random()-.5)*shake).toFixed(1)}px,${((Math.random()-.5)*shake).toFixed(1)}px)`;else if(host.style.transform)host.style.transform='';}
+          drawHole(now);
+          // impacts
+          for(let i=fx.length-1;i>=0;i--){const e=fx[i],t=(now-e.t)/e.life;if(t>=1){fx.splice(i,1);continue;}
+            if(e.k==='tracer'){const gr=g.createLinearGradient(e.x0,e.y0,e.x1,e.y1);gr.addColorStop(0,`rgba(255,240,200,${.0})`);gr.addColorStop(.6,`rgba(255,226,150,${.7*(1-t)})`);gr.addColorStop(1,`rgba(255,255,255,${1-t})`);g.strokeStyle=gr;g.lineWidth=2.5;g.beginPath();g.moveTo(e.x0,e.y0);g.lineTo(e.x1,e.y1);g.stroke();}
+            else if(e.k==='hit'){const s=8+6*(1-t)*(1-t),gp=5;g.strokeStyle=`rgba(255,255,255,${1-t})`;g.lineWidth=2.2;g.beginPath();for(const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){g.moveTo(e.x+dx*gp,e.y+dy*gp);g.lineTo(e.x+dx*(gp+s),e.y+dy*(gp+s));}g.stroke();}
+            else if(e.k==='dust'){g.fillStyle=`rgba(190,180,165,${.35*(1-t)})`;g.beginPath();g.arc(e.x,e.y-t*10,e.r+t*22,0,6.283);g.fill();}
+            else if(e.k==='spark'){e.vy+=.25*k;e.x+=e.vx*k;e.y+=e.vy*k;e.vx*=.97;g.strokeStyle=`rgba(255,${190+60*(1-t)|0},${90*(1-t)|0},${1-t})`;g.lineWidth=1.6;g.beginPath();g.moveTo(e.x,e.y);g.lineTo(e.x-e.vx*2.2,e.y-e.vy*2.2);g.stroke();}
+            else if(e.k==='chip'){e.vy+=.3*k;e.x+=e.vx*k;e.y+=e.vy*k;e.spin+=.3*k;g.save();g.translate(e.x,e.y);g.rotate(e.spin);g.fillStyle=`rgba(70,66,60,${1-t*t})`;g.fillRect(-e.s,-e.s*.6,e.s*2,e.s*1.2);g.restore();}
+          }
+          for(let i=casings.length-1;i>=0;i--){const q=casings[i];q.vy+=.5*k;q.x+=q.vx*k;q.y+=q.vy*k;q.r+=q.vr*k;if(q.y>innerHeight+20){casings.splice(i,1);continue;}
+            g.save();g.translate(q.x,q.y);g.rotate(q.r);g.fillStyle='#d9a441';g.fillRect(-5,-2.2,10,4.4);g.fillStyle='#8a6420';g.fillRect(3,-2.2,2,4.4);g.restore();}
+          if(!gunOn())return;
+          // the gun: swings round to the pointer, kicks back along its barrel
+          const [x0,y0]=anchor(),want=Math.atan2(my-y0,mx-x0);gunA=gunA==null?want:gunA+(want-gunA)*Math.min(1,.35*k);
+          g.save();g.translate(x0,y0);g.rotate(gunA);g.scale(GS,GS);g.translate(-rec,0);
+          g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(80,12,150,26,0,0,6.283);g.fill();
+          g.fillStyle='#161917';g.beginPath();g.moveTo(-6,0);g.lineTo(36,0);g.lineTo(22,96);g.lineTo(-26,96);g.closePath();g.fill();   // grip
+          const body=g.createLinearGradient(0,-30,0,2);body.addColorStop(0,'#4a514c');body.addColorStop(.45,'#2a2f2c');body.addColorStop(1,'#111412');
+          g.fillStyle=body;g.beginPath();g.roundRect(-48,-30,196,30,6);g.fill();
+          g.fillStyle='#1b1f1c';g.fillRect(148,-20,86,15);g.fillStyle='#0b0d0c';g.fillRect(230,-21,8,17);                              // barrel, muzzle
+          g.fillStyle='#ff6b5e';g.fillRect(-30,-9,150,3);                                                                               // accent
+          g.fillStyle='rgba(255,255,255,.16)';g.fillRect(-44,-29,188,2);g.fillStyle='#0d100e';for(let n=0;n<5;n++)g.fillRect(10+n*12,-36,6,7);   // rail
+          g.fillStyle='#0f1210';g.fillRect(30,-28,30,10);                                                                               // ejection port
+          if(flash>.08){g.translate(240,-12);g.globalCompositeOperation='lighter';const L=26+flash*34;
+            const fg=g.createRadialGradient(0,0,0,0,0,L);fg.addColorStop(0,`rgba(255,255,240,${flash})`);fg.addColorStop(.35,`rgba(255,210,110,${flash*.9})`);fg.addColorStop(1,'rgba(255,120,40,0)');
+            g.fillStyle=fg;g.beginPath();for(let n=0;n<14;n++){const a=n/14*6.283,r=n&1?L*.35:L*(.7+Math.random()*.5);g.lineTo(Math.cos(a)*r*1.4+L*.3,Math.sin(a)*r*.8);}g.closePath();g.fill();}
+          g.restore();
+          if(flash>.1){g.save();g.globalCompositeOperation='lighter';const lg=g.createRadialGradient(flashAt[0],flashAt[1],0,flashAt[0],flashAt[1],220);lg.addColorStop(0,`rgba(255,200,120,${.22*flash})`);lg.addColorStop(1,'rgba(255,160,80,0)');g.fillStyle=lg;g.fillRect(flashAt[0]-220,flashAt[1]-220,440,440);g.restore();}
+          // the reticle: blooms open with each shot and tightens back up
+          if(seen){const gp=6+bloom*26,L=8;g.lineCap='round';
+            for(const [w,col] of [[4,'rgba(0,0,0,.55)'],[2,bloom>.5?'#ffd9d3':'#ffffff']]){g.strokeStyle=col;g.lineWidth=w;g.beginPath();
+              g.moveTo(mx-gp,my);g.lineTo(mx-gp-L,my);g.moveTo(mx+gp,my);g.lineTo(mx+gp+L,my);g.moveTo(mx,my-gp);g.lineTo(mx,my-gp-L);g.moveTo(mx,my+gp);g.lineTo(mx,my+gp+L);g.stroke();}
+            g.fillStyle='#ff3b30';g.beginPath();g.arc(mx,my,2,0,6.283);g.fill();}
+        }};
+      // the black hole
+      function drawHole(now){
+        const sk=lastFrame?.sink;
+        if(sk){const x=(sk.x+.5)*CELL,y=(sk.y+.5)*CELL;if(!hole){hole={x,y,t:now};holeParts=[];Sound.event(['hole']);}hole.x=x;hole.y=y;hole.last=now;}
+        else if(hole&&now-hole.last>120){collapse={x:hole.x,y:hole.y,t:now,R:hole.R||20};hole=null;shake=Math.min(10,shake+6);Sound.event(['collapse']);}
+        if(hole){
+          const age=(now-hole.t)/1000,R=hole.R=10+Math.min(1,age/.5)*16,{x,y}=hole;
+          const halo=g.createRadialGradient(x,y,R*.8,x,y,R*5.5);halo.addColorStop(0,'rgba(0,0,0,.85)');halo.addColorStop(.35,'rgba(6,4,14,.45)');halo.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=halo;g.beginPath();g.arc(x,y,R*5.5,0,6.283);g.fill();
+          while(holeParts.length<260){const r=R*(1.3+Math.random()*3.2);holeParts.push({a:Math.random()*6.283,r,w:.4+Math.random()*.6});}
+          g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
+          // light falling in, stretched along its fall
+          for(let n=0;n<18;n++){const a=(n/18)*6.283+age*.6,r0=R*(5+Math.sin(age*3+n)*1.2),r1=R*1.4;const gr=g.createLinearGradient(x+Math.cos(a)*r0,y+Math.sin(a)*r0,x+Math.cos(a+.5)*r1,y+Math.sin(a+.5)*r1);gr.addColorStop(0,'rgba(150,110,255,0)');gr.addColorStop(1,'rgba(200,170,255,.35)');g.strokeStyle=gr;g.lineWidth=1.4;g.beginPath();g.moveTo(x+Math.cos(a)*r0,y+Math.sin(a)*r0);g.quadraticCurveTo(x+Math.cos(a+.3)*(r0+r1)*.5,y+Math.sin(a+.3)*(r0+r1)*.5,x+Math.cos(a+.5)*r1,y+Math.sin(a+.5)*r1);g.stroke();}
+          // the accretion disc: hotter and faster nearer in, each mote smeared along its orbit, slowly spiralling down
+          for(const p of holeParts){const sp=2.2*Math.pow(R/p.r,1.5);p.a+=sp*.05;p.r-=.08+.6*(R/p.r)**2;if(p.r<R*1.05){p.r=R*(3+Math.random()*1.5);p.a=Math.random()*6.283;}
+            const heat=Math.min(1,(R*2.2)/p.r),col=`rgba(255,${150+105*heat|0},${60+190*heat*heat|0},${.25+.55*heat*p.w})`;g.strokeStyle=col;g.lineWidth=1+heat*1.6;g.beginPath();g.arc(x,y,p.r,p.a,p.a+.22+sp*.3);g.stroke();}
+          // the photon ring, and the horizon
+          g.strokeStyle='rgba(255,236,190,.9)';g.lineWidth=2.4;g.beginPath();g.arc(x,y,R*1.12,0,6.283);g.stroke();
+          g.strokeStyle='rgba(255,190,120,.35)';g.lineWidth=7;g.beginPath();g.arc(x,y,R*1.2,0,6.283);g.stroke();
+          g.strokeStyle=`rgba(190,170,255,${.12+.06*Math.sin(age*5)})`;g.lineWidth=1.5;g.beginPath();g.arc(x,y,R*2.7,0,6.283);g.stroke();
+          g.restore();g.fillStyle='#000';g.beginPath();g.arc(x,y,R,0,6.283);g.fill();
+        }
+        if(collapse){const t=(now-collapse.t)/520;if(t>=1)collapse=null;else{const {x,y,R}=collapse;g.save();g.globalCompositeOperation='lighter';
+          const fr=R*(1+t*9),fg=g.createRadialGradient(x,y,0,x,y,fr);fg.addColorStop(0,`rgba(255,255,255,${(1-t)*.9})`);fg.addColorStop(.4,`rgba(220,200,255,${(1-t)*.5})`);fg.addColorStop(1,'rgba(160,120,255,0)');g.fillStyle=fg;g.beginPath();g.arc(x,y,fr,0,6.283);g.fill();
+          g.strokeStyle=`rgba(255,255,255,${1-t})`;g.lineWidth=3*(1-t)+1;g.beginPath();g.arc(x,y,R*(1+t*14),0,6.283);g.stroke();g.restore();}}
+      }
+      return api_;
+    }
     function drawAir() {
       ax.setTransform(1, 0, 0, 1, 0, 0); ax.clearRect(0, 0, airCv.width, airCv.height);
       for (const f of flakes) {
@@ -1391,6 +1494,7 @@
       }
       if (S.snowing || flakes.length || lastFrame?.sink || cinematic.length) { updateAir(dt); drawAir(); airCv.dataset.dirty='1'; } else if (airCv.dataset.dirty) { ax.clearRect(0, 0, airCv.width, airCv.height); delete airCv.dataset.dirty; }
       if (flakes.length) airCv.dataset.dirty = 1;
+      if (arsenal && (arsenal.active() || arsenal.el.dataset.dirty)) { arsenal.frame(now, dt); arsenal.el.dataset.dirty = arsenal.active() ? '1' : ''; }
       Sound.tickFire();
       if (AMBIENT) {
         // quiet = the engine's last frame had nothing moving, and nothing is waiting here (the 250 ms heartbeat to the engine
@@ -1466,6 +1570,7 @@
     :host{all:initial}
     *{box-sizing:border-box}
     canvas.sim{position:fixed;inset:0;cursor:crosshair;touch-action:none;pointer-events:auto}
+    canvas.sim.aim.gun{cursor:none}
     canvas.sim.aim{cursor:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g fill='none' stroke='%23000' stroke-opacity='.55' stroke-width='3.5'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><g fill='none' stroke='%23ff2b2b' stroke-width='1.6'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><circle cx='20' cy='20' r='1.8' fill='%23ff2b2b'/></svg>") 20 20,crosshair}
     .reticle{position:fixed;width:52px;height:52px;margin:-26px 0 0 -26px;pointer-events:none;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><g fill='none' stroke='%23000' stroke-opacity='.55' stroke-width='3.5'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><g fill='none' stroke='%23ff2b2b' stroke-width='1.6'><circle cx='20' cy='20' r='11'/><path d='M20 3v9M20 28v9M3 20h9M28 20h9'/></g><circle cx='20' cy='20' r='1.8' fill='%23ff2b2b'/></svg>") center/contain no-repeat;animation:reticle .45s ease-out forwards;filter:drop-shadow(0 0 4px rgba(255,40,40,.7))}
     @keyframes reticle{from{transform:scale(1.5);opacity:0}25%{transform:scale(1);opacity:1}to{transform:scale(.85);opacity:0}}
@@ -1899,7 +2004,7 @@
         setTimeout(()=>{hint.style.opacity='0';setTimeout(()=>hint.remove(),700);},4200);
       }
       const {I,makeSim,stepSim,paintSim}=RING, TAU=Math.PI*2;
-      const NAMES=['Physical','Destruction','Materials','World','Forces','Controls'], GICON=['physical','destruction','materials','environment','forces','controls'];
+      const NAMES=['Physical','Wreck','Materials','World','Forces','Controls'], GICON=['physical','destruction','materials','environment','forces','controls'];
       // a way back to the full bar, for Settings and the Engine lab
       const barBtn=document.createElement('button');barBtn.setAttribute('aria-label','Toolbar');barBtn.onclick=()=>hud.classList.remove('gone','tucked');
       // wind is a slider in the bar; in the ring a tap steps it: calm, a breeze, a gale, back the other way
@@ -1956,7 +2061,7 @@
           NAMES.forEach((n,i)=>{const mid=ang(i),o=i===st.hot,[cx,cy]=pt((R0+R1)/2,mid),p=o?5*K:0,ink=o?'#e4f6b5':'#d8dbd1';
             u+=`<g class="lift" transform="translate(${f(Math.cos(mid)*p)} ${f(Math.sin(mid)*p)})"><path d="${wedge(R0,R1,mid-span/2+4/R0,mid+span/2-4/R0)}" fill="url(#${o?'rgOn':'rg'})" stroke="${o?'#d9ee9d':'#ffffff14'}" stroke-width="${o?2:1}"/>`
               +icon(I[GICON[i]],ink,2,`translate(${f(cx-12*isc)} ${f(cy-24*isc)}) scale(${f(isc)})`)
-              +`<text x="${f(cx)}" y="${f(cy+20*F)}" text-anchor="middle" font-size="${f(15*F)}" font-weight="700" fill="${ink}">${n}</text></g>`;});
+              +`<text x="${f(cx)}" y="${f(cy+20*F)}" text-anchor="middle" font-size="${f(Math.min(15*F,(R0+R1)/2*span*.56/(n.length*.6)))}" font-weight="700" fill="${ink}">${n}</text></g>`;});   // sized to its wedge: "Destruction" ran over the edge
           u+=`<circle cx="${C}" cy="${C}" r="${f(112*K)}" fill="#141715" stroke="#ffffff1f" stroke-width="1.5"/>`;
           under.innerHTML=u;
           const show=st.hover!=null?st.tiles[st.hover]:st.tiles.find(t=>t.src===sel)||(sel&&meta(sel))||st.tiles[0];
@@ -2196,7 +2301,7 @@
         mini.innerHTML = held + (held ? rec.concat(cur ? [cur.id] : []).slice(0, 1) : [cur?.id, ...rec]).filter(id => tt(id)).map((id, k) => { const t = tt(id); return btn('t' + t.id, t.name, t.color, '', t.icon); }).join('')
           + (held ? '' : '<span class="gap"></span>') + (api.openRadial ? btn('wheel', 'Tool wheel', '#d9ee9d', '', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/>') : '') + btn('more', 'All tools', '#fff', '', ICONS.more) + btn('pause', 'Pause', '#fff', '', ICONS.pause) + btn('close', 'Exit', '#fff', '', ICONS.close);
       }
-      cv?.classList.toggle('aim',S.worldTool?.[0]==='shoot');
+      cv?.classList.toggle('aim',S.worldTool?.[0]==='shoot');cv?.classList.toggle('gun',S.worldTool?.[0]==='shoot'&&cfg.materialAware&&!AMBIENT);
       hud.querySelectorAll('[data-world]').forEach(b=>{const k=({dent:'dent',fracture:'fracture',grab:'grab',shoot:'shoot',weight:'weight',ball:'ball',roller:'roller',dig:'dig',sink:'sink',blast:'blast',pull:'force',heat:'heat',cut:'cut',drop:'drop'})[b.dataset.world];const on=S.worldTool?.[0]===k;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
       hud.querySelectorAll('button[data-id]').forEach(b => {
         const id = b.dataset.id;
@@ -2260,7 +2365,7 @@
       }
       if (AMBIENT) { cv.style.pointerEvents = 'none'; cv.style.cursor = 'default'; }
       const busyEl = document.createElement('div'); busyEl.className = 'busy'; busyEl.textContent = AMBIENT ? '' : 'MATERIALISING';
-      root.append(cv, airCv, busyEl);
+      arsenal=makeArsenal();root.append(cv, airCv, arsenal.el, busyEl);
       if(cfg.materialAware&&!AMBIENT){textureCanvas=document.createElement('canvas');textureCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none';root.insertBefore(textureCanvas,cfg.rigid ? airCv : cv);}
       (document.fullscreenElement || document.documentElement).appendChild(host);
       if (!AMBIENT) addEventListener('keydown', onKey, true);   // Esc works even while the page is still being read
@@ -2283,14 +2388,14 @@
       addEventListener('pointermove', onMouse, { passive: true });
       addEventListener('resize', onResize);
       if (!AMBIENT) {
-        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='dig'){digToggle(px,py,e);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
+        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='dig'){digToggle(px,py,e);return;}if(kind==='shoot'&&arsenal&&cfg.materialAware&&!AMBIENT){arsenal.trigger(e.clientX,e.clientY);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
         // a quick swipe with no button held ploughs settled snow aside
         let lastPlough=null;
-        cv.addEventListener('pointermove', e => { if(!down&&cfg.materialAware&&!AMBIENT){const [gx,gy]=toGrid(e);if(lastPlough){const ddx=gx-lastPlough[0],ddy=gy-lastPlough[1];if(Math.hypot(ddx,ddy)>=3)q(['plough',gx,gy,ddx,ddy]);}lastPlough=[gx,gy];}
+        cv.addEventListener('pointermove', e => { arsenal?.move(e.clientX,e.clientY); if(!down&&cfg.materialAware&&!AMBIENT){const [gx,gy]=toGrid(e);if(lastPlough){const ddx=gx-lastPlough[0],ddy=gy-lastPlough[1];if(Math.hypot(ddx,ddy)>=3)q(['plough',gx,gy,ddx,ddy]);}lastPlough=[gx,gy];}
           if (down && S.worldTool?.[0]==='grab') q(['worldEffect','drag',...toGrid(e),1,1]);
           if (down && S.worldTool?.[0]==='cut') { const [x, y] = toGrid(e); if (Math.abs(x - px) + Math.abs(y - py) >= 1) { q(['slice', px, py, x, y]); px = x; py = y; } return; }
           if (!down || S.worldTool) return; const [x, y] = toGrid(e); if (S.tool !== FIREWORK && S.tool !== LIGHTNING) q(['paint', px, py, x, y, S.tool, S.brush]); px = x; py = y; });
-        const up = () => { if(cfg.rigid)q(['worldEffect','letGo',0,0,1,1]); down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+        const up = () => { arsenal?.release(); if(cfg.rigid)q(['worldEffect','letGo',0,0,1,1]); down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
         cv.addEventListener('contextmenu', e => e.preventDefault());
         // hold the page still underneath while it's matter
         locked = [document.documentElement, document.body].map(el => [el, el.style.overflow]);

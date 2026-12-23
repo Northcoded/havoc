@@ -16,7 +16,7 @@ const showBar=async p=>{await p.waitForFunction(()=>document.querySelector('#ele
     await page.waitForFunction(()=>document.querySelector('#elements-host')?.shadowRoot?.querySelector('.hud.gone'));
     await page.mouse.click(700,500,{button:'right'});
     assert.equal(await page.locator('.rad .g').count(),6,'six groups on the ring');
-    await page.locator('.rad .g',{hasText:'Destruction'}).hover();
+    await page.locator('.rad .g',{hasText:'Wreck'}).hover();
     // the ring swaps after a short pause on a group, so passing over one on the way to a tool doesn't change it
     await page.locator('.rad .t[aria-label=Blast]').waitFor({timeout:2000});
     assert.ok(await page.locator('.rad .t[aria-label=Blast]').isVisible(),'the group fans out its tools');

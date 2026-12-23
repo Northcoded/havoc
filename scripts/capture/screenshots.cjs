@@ -26,7 +26,7 @@ async function launched(page, url) {
   await page.evaluate(() => document.querySelector('#elements-host').shadowRoot.querySelector('.rad-hint')?.remove());
 }
 const RING = {'[data-world=shoot]': ['Physical', 'Shoot'], '.tooltray [data-id=t4]': ['Materials', 'Fire'], '.tooltray [data-id=t2]': ['Materials', 'Water'],
-  '[data-world=blast]': ['Destruction', 'Blast'], '[data-world=fracture]': ['Destruction', 'Fracture']};
+  '[data-world=blast]': ['Wreck', 'Blast'], '[data-world=fracture]': ['Wreck', 'Fracture']};
 const pick = (page, _group, selector) => pickTool(page, ...RING[selector]);
 
 (async () => {
@@ -46,9 +46,9 @@ const pick = (page, _group, selector) => pickTool(page, ...RING[selector]);
     await page.mouse.click(snaps[0].cx - 30, snaps[0].cy - 10); await page.waitForTimeout(200);
     await pick(page, 'Materials', '.tooltray [data-id=t4]');
     await page.mouse.move(photo.x + photo.w * .55, photo.cy + 30); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up();
-    await pick(page, 'Destruction', '[data-world=blast]');
+    await pick(page, 'Wreck', '[data-world=blast]');
     await page.mouse.click(snaps[1].cx, snaps[1].cy); await page.waitForTimeout(400);
-    await pick(page, 'Destruction', '[data-world=fracture]');
+    await pick(page, 'Wreck', '[data-world=fracture]');
     await page.mouse.click(snaps[3].cx, snaps[3].cy);
     await page.waitForTimeout(2600);
     await page.mouse.move(1300, 60);

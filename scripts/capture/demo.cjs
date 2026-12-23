@@ -44,7 +44,7 @@ const {server, cursor, pointer, box, tool} = require('./common.cjs');
   await page.waitForTimeout(1500);
 
   // blast the cat and the rocket
-  await tool(page, ptr, 'Destruction', 'Blast', {x: snaps[1].cx + 120, y: snaps[1].cy - 160});
+  await tool(page, ptr, 'Wreck', 'Blast', {x: snaps[1].cx + 120, y: snaps[1].cy - 160});
   await ptr.click(snaps[1].cx, snaps[1].cy, 800); await page.waitForTimeout(1200);
   await ptr.click(snaps[2].cx, snaps[2].cy - 30, 700); await page.waitForTimeout(1800);
 
