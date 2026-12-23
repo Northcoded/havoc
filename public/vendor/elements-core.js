@@ -571,8 +571,11 @@ function ENGINE(env) {
       if (sx >= 0 && sx < W && grid[y * W + sx] !== E && fall(i, m, sx, y - 1)) return;
     }
     const d = leanDir();
-    if (fall(i, m, x + d, y + 1)) return;
-    if (fall(i, m, x - d, y + 1)) return;
+    // in Havoc, liquid can't squeeze diagonally between two solid cells: it leaked out of a panel through the stair-step
+    // of its rounded corner, so a card never filled
+    const diag = dd => { const sx = x + dd; if (sx < 0 || sx >= W) return false; if (opts.materialAware) { const t = grid[i + dd]; if (t !== E && !fluid[t] && !gas[t]) return false; } return fall(i, m, sx, y + 1); };
+    if (diag(d)) return;
+    if (diag(-d)) return;
     // Prefer an open downhill route; a blocked random direction must not strand liquid.
     let dir = d;
     // Under tilt, do not undo the gravity bias by flowing uphill when blocked.
@@ -648,15 +651,18 @@ function ENGINE(env) {
     let top = y, bot = y;
     while (top > 0 && grid[(top - 1) * W + x] === WATER && y - top < 60) top--;
     while (bot + 1 < H && grid[(bot + 1) * W + x] === WATER && bot - y < 60) bot++;
-    if (bot - top + 1 < 14 || bot + 1 >= H) return null;
+    if (bot - top + 1 < 9 || bot + 1 >= H) return null;   // was 14: most pools never got deep enough to come alive
     const f = grid[(bot + 1) * W + x]; if (f === E || f === FIRE || f === LAVA || f === ACID) return null;
     return { top, bot };
   }
   function ecoStep() {
-    if (rigid?.sealed || ++ecoT % 45) return;
+    if (rigid?.sealed || ++ecoT % (opts.smooth ? 30 : 45)) return;   // Havoc pages: every 30 steps, so a new pool comes alive sooner (the lab keeps 45)   // was every 45 steps: a new pool took too long to come alive
     // weed grows a cell at a time while there's water above its tip; the coppery kind is short and bushy
     for (const k of kelp) {
       if (grid[k.y * W + k.x] !== KELP) { k.dead = true; continue; }
+      // drained, weed can't stand: the top flops over and drops away a cell at a time, instead of standing in the air
+      if (k.h > 0) { const tx = k.x2 ?? k.x, ty = k.y - k.h, tj = ty * W + tx;
+        if (grid[tj] === KELP && !isW(tx - 1, ty) && !isW(tx + 1, ty) && !isW(tx, ty - 1)) { setI(tj, E); k.h--; k.x2 = k.x; if (R() < 0.6) spark(tx + 0.5, ty + 0.5, (R() - 0.5) * 0.6, 0.1, k.kind ? [170, 100, 60] : [60, 140, 70], rr(30, 60), 7); continue; } }
       if (k.h >= k.max || R() > 0.5) continue;
       const ty = k.y - k.h - 1; if (ty < 0) continue;
       const side = k.kind ? 0.55 : 0.25, tx = (k.x2 ?? k.x) + (R() < side ? (R() < 0.5 ? -1 : 1) : 0), j = ty * W + tx;
@@ -678,8 +684,10 @@ function ENGINE(env) {
         // a lily pad on the surface above, if there's open water there and not too many already
         const sy = pool.top; let pads = 0;
         for (let xx = Math.max(0, x - 30); xx < Math.min(W, x + 30); xx++) if (grid[sy * W + xx] === PAD) pads++;
-        if (pads < 14 && at(x, sy - 1) === E) {
-          const w = 3 + ((R() * 3) | 0), flower = R() < 0.35;
+        // just a few pads, spaced apart (user: not a chain of them along the surface like a floating vine)
+        let close = false; for (let xx = Math.max(0, x - 10); xx < Math.min(W, x + 10); xx++) if (grid[sy * W + xx] === PAD) { close = true; break; }
+        if (pads < 8 && !close && at(x, sy - 1) === E) {
+          const w = 3 + ((R() * 2) | 0), flower = R() < 0.3;
           for (let k = 0; k < w; k++) { const xx = x + k - (w >> 1); if (isW(xx, sy) && at(xx, sy - 1) === E) { const j = sy * W + xx; setI(j, PAD); shade[j] = (flower && k === (w >> 1)) ? 255 : (R() * 64) | 0; } }
         }
       } else if (near && fish.length < 30 && fish.filter(f => Math.abs(f.x - x) < 50 && Math.abs(f.y - y) < 30).length < 4 && r < 0.9) {
@@ -3301,6 +3309,8 @@ function ENGINE(env) {
       case 'launch': launch(ev[1], ev[2]); break;
       case 'strike': strike(ev[1], ev[2]); break;
       case 'ignite': ignite(); break;
+      // glowing sparks only, no fire cells: the Living World's volcano smoulders without setting the page alight
+      case 'sparks': { const [, x, y, n, w] = ev; for (let k = 0; k < Math.min(60, n); k++) spark(x + (R() - 0.5) * w, y, (R() - 0.5) * 0.5, -0.35 - R() * 0.9, [255, 120 + R() * 110, 40 + R() * 40], rr(30, 80)); break; }
       case 'snow': for (let k = 1; k < ev.length; k += 2) landSnow(ev[k], ev[k + 1]); break;
       case 'dig': {
         // the digger's bucket: scoop up the loose earth (and whatever's in it) under the click, keep it until the next click
@@ -3330,7 +3340,7 @@ function ENGINE(env) {
         for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
           if (dx * dx + dy * dy > r * r) continue; const x = cx + dx, y = cy + dy;
           if (x < 0 || x >= W || y < 0 || y >= H || grid[y * W + x] !== E || R() > chance) continue;
-          set(x, y, m, m === FIRE || m === EMBER || m === STEAM || m === SMOKE ? rr(lo, hi) : 0);
+          set(x, y, m, m === FIRE || m === EMBER || m === STEAM || m === SMOKE || m === PLANT ? rr(lo, hi) : 0);   // a planted seed brings the energy to grow
         }
         break;
       }
@@ -3947,12 +3957,14 @@ function ENGINE(env) {
                 depth++; liq = 0; break;
               }
               case KELP: {   // Cadence: olive-green, a slow shimmer moving up the stalk like it's swaying
+                if (opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }   // the page draws it, over the water
                 const s = shade[i] & 15, sw = Math.sin((fc * 0.05) + y * 0.35 + x * 0.6) * 12;
                 if (shade[i] & 128) { r = 150 + s * 2 + sw; g = 88 + s + sw * 0.5; b = 52 + s; }   // the coppery weed of an old pool
                 else { r = 46 + s + sw * 0.4; g = 112 + s * 2 + sw; b = 62 + s; }
                 depth++; liq = 0; break;
               }
               case PAD: {   // lily pad: green, a darker vein, the odd pink flower
+                if (opts.smooth && sharp) { buf[i] = 0; depth++; liq = 0; continue; }
                 if (shade[i] === 255) { r = 238; g = 160; b = 196; }
                 else { const s = shade[i] & 15; r = 70 + s; g = 150 + s * 2; b = 78 + s; if ((shade[i] & 48) === 0) { r -= 14; g -= 22; b -= 12; } }
                 depth++; liq = 0; break;
@@ -4028,8 +4040,8 @@ function ENGINE(env) {
         buf[i] = g; lbuf[i] = LB(rgb((g & 255) * dim, ((g >> 8) & 255) * dim * 0.8, ((g >> 16) & 255) * dim * 0.4)); bodyGlow.push(i, g); markDrawn(x, y);
       }
     }
-    // Cadence: fish, three cells: a light head, the body, a darker tail
-    for (const f of fish) {
+    // Cadence: fish, three cells: a light head, the body, a darker tail (Havoc draws its own, bigger, over the water)
+    if (!(opts.smooth && sharp)) for (const f of fish) {
       const x = f.x | 0, y = f.y | 0; if (y < 0 || y >= H) continue;
       for (let k = 0; k < 3; k++) {
         const xx = x - f.dir * k; if (xx < 0 || xx >= W) continue;
@@ -4038,7 +4050,7 @@ function ENGINE(env) {
       }
     }
     // Cadence: frogs, 3x2 cells: a green body, darker legs, a light belly-front and an eye
-    for (const f of frogs) {
+    if (!(opts.smooth && sharp)) for (const f of frogs) {
       const x = f.x | 0, y = f.y | 0, d = f.dir;
       const px = [[0, 0, 1], [d, 0, 1], [-d, 0, 1], [0, -1, 2], [d, -1, 3], [-d, 1, 4], [d, 1, 4]];
       for (const [dx, dy, c] of px) {
@@ -4289,11 +4301,13 @@ function ENGINE(env) {
     }
     // snow, water and loose earth, as vertical runs per column ([material, x, top, bottom] …), for the page to draw as
     // smooth shapes (drifts, pools, heaps). Hot sand (glowing) stays as cells.
-    let smoothRuns;
+    let smoothRuns, lifeOut;
     if (opts.smooth && opts.sharp) {
-      const runs = [];
+      const runs = [], pads = [];
       // a run with nothing under it is still falling: sent with +64, the page draws it as loose bits, not as part of a heap
-      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } let y0 = y; const same = yy => yy < H && grid[yy * W + x] === m && !(m === SAND && life[yy * W + x]);
+      // weed and lily pads are part of the water they grow in: the pool is drawn whole and they are drawn on top of it
+      const asM = v => v === KELP || v === PAD ? WATER : v;
+      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = asM(grid[i]); if (grid[i] === PAD) pads.push(x, y, shade[i] === 255 ? 1 : 0); if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } let y0 = y; const same = yy => { if (yy >= H) return false; const v = grid[yy * W + x]; if (v === PAD) { pads.push(x, yy, shade[yy * W + x] === 255 ? 1 : 0); } return asM(v) === m && !(m === SAND && life[yy * W + x]); };
           // a hole of a cell or two inside a heap doesn't split it: the column above it was drawn as falling dots, a pale streak
           for (;;) { while (same(y)) y++; if (y + 2 < H && !SMOOTH[grid[y * W + x]] && (same(y + 1) || (!SMOOTH[grid[(y + 1) * W + x]] && same(y + 2))) && (grid[y * W + x] === E || gas[grid[y * W + x]])) { y += same(y + 1) ? 1 : 2; continue; } break; }
           // a small pocket of air right under something solid (under a letter, below a ledge) is drawn as part of the heap
@@ -4306,8 +4320,18 @@ function ENGINE(env) {
             if (k < y0 - 1 && t !== E && !SMOOTH[t] && !gas[t] && !fluid[t] && side(-1) && side(1)) y0 = k + 1; }
           const below = y < H ? grid[y * W + x] : STONE; runs.push(below === E || gas[below] ? m | 64 : m, x, y0, y - 1); } }
       smoothRuns = Int16Array.from(runs);
+      // the pond's life, for the page to draw over the water (drawn into cells under it, fish were faint dashes)
+      if (fish.length || frogs.length || kelp.length || pads.length) {
+        const pd = [...new Set(Array.from({ length: pads.length / 3 }, (_, k) => pads[k * 3] + ',' + pads[k * 3 + 1] + ',' + pads[k * 3 + 2]))].flatMap(v => v.split(',').map(Number));
+        lifeOut = {
+          fish: fish.flatMap(f => [f.x, f.y, f.dir, FISH_COLS.indexOf(f.col), f.jump ? 1 : grid[(f.y | 0) * W + (f.x | 0)] !== WATER ? 2 : 0, f.sp]),
+          frogs: frogs.flatMap(f => [f.x, f.y, f.dir, f.hop ? 1 : 0]),
+          kelp: kelp.flatMap(k => [k.x, k.y, k.h, k.x2 ?? k.x, k.kind]),
+          pads: pd,
+        };
+      }
     }
-    const out = { smoothRuns, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
+    const out = { smoothRuns, pond: lifeOut, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
     env.post(out, [...(textureDamage?[textureDamage.buffer]:[]),b.buf, b.lbuf, b.ov, b.heat, b.solid, ...(b.material ? [b.material] : [])]);
     flash *= 0.7; shake *= 0.85;
   }

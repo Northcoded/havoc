@@ -826,7 +826,8 @@
     // drift, water a see-through pool with a bright surface line, earth a textured heap.
     const SMOOTH_STYLE={
       [SNOW]:{top:'#ffffff',mid:'#f4f7fc',bot:'#e1e8f2',span:40,shadow:'rgba(30,48,78,.32)',crest:'rgba(255,255,255,.95)',crestW:.45,dot:'rgba(246,249,255,.9)'},
-      [WATER]:{top:'rgba(96,170,230,.62)',mid:'rgba(64,140,212,.68)',bot:'rgba(32,96,168,.8)',crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
+      // one even colour: shaded top to bottom per piece, a pool broken up by debris came out in light and dark stripes
+      [WATER]:{top:'rgba(70,146,214,.7)',mid:'rgba(64,140,210,.72)',bot:'rgba(56,128,198,.76)',span:60,crest:'rgba(225,244,255,.95)',crestW:.38,dot:'rgba(110,175,235,.7)',flat:1},
       [SAND]:{tile:[[226,196,132],[212,180,116],[238,212,150],[196,164,104]],crest:'rgba(255,240,200,.75)',crestW:.35,shadow:'rgba(60,40,10,.22)'},
       [DIRT]:{tile:[[132,98,64],[112,82,52],[148,112,74],[96,70,44]],crest:'rgba(176,138,96,.8)',crestW:.35,shadow:'rgba(30,18,8,.25)'},
       [GRAVEL]:{tile:[[128,124,118],[104,100,96],[146,136,120],[84,82,80]],stones:1,crest:'rgba(190,186,178,.8)',crestW:.35,shadow:'rgba(20,20,20,.25)'},
@@ -860,6 +861,71 @@
           g.beginPath();g.arc(cx+jx,(y+.5)*unit+jy,r,0,6.3);g.fill();
         }
       }
+    }
+    // The pond's life (2026-12-22, user: make the living world in water better), drawn over the water: drawn as cells under
+    // it, a fish was a faint three-pixel dash and the weed looked like scratches. Swaying weed with leaves, lily pads with
+    // the odd flower, fish with a beating tail and an eye, frogs, and bubbles rising from the fish.
+    const FISH_RGB=[[240,140,50],[250,200,70],[170,200,225],[235,105,95],[120,190,175]];
+    let bubbles=[];
+    function drawPond(g,pond,unit){
+      const t=performance.now()/1000;
+      g.save();g.lineCap='round';g.lineJoin='round';
+      // weed: a tapering strand from the floor to its tip, swaying more towards the top, with leaves off alternate sides
+      const kl=pond.kelp||[];
+      for(let k=0;k<kl.length;k+=5){
+        const x=kl[k],y=kl[k+1],h=kl[k+2],x2=kl[k+3],kind=kl[k+4];if(h<1)continue;
+        const bx=(x+.5)*unit,by=(y+1)*unit,top=(y-h+.3)*unit,ph=x*.7+y*.13;
+        const sway=i=>Math.sin(t*1.1+ph+i*.35)*unit*(.35+i*.09);
+        const col=kind?[178,104,60]:[58,150,78],dark=kind?'rgba(90,48,26,.9)':'rgba(22,70,36,.9)';
+        const pts=[];for(let i=0;i<=h;i++){const fx=x+(x2-x)*(i/h);pts.push([(fx+.5)*unit+sway(i),by-(by-top)*(i/h)]);}
+        for(const [w,c] of [[unit*1.5,dark],[unit*1.05,`rgb(${col})`]]){
+          g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++){const p=pts[i-1],q=pts[i];g.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);}
+          g.lineTo(pts[pts.length-1][0],pts[pts.length-1][1]);g.strokeStyle=c;g.lineWidth=w;g.stroke();}
+        g.fillStyle=`rgb(${col.map(v=>Math.min(255,v+28))})`;
+        for(let i=2;i<h;i+=kind?2:3){const p=pts[i],sd=(i&1?1:-1)*(kind?.9:1.3),lw=unit*(kind?1.1:1.6);
+          g.beginPath();g.ellipse(p[0]+sd*lw*.6,p[1]-unit*.2,lw*.75,unit*.38,sd*.6+Math.sin(t*1.3+ph+i)*.2,0,6.3);g.fill();}
+      }
+      // lily pads: neighbouring pad cells in a row make one pad, a disc with a notch; a flower cell makes a little bloom
+      const pd=pond.pads||[],rows=new Map();
+      for(let k=0;k<pd.length;k+=3){const key=pd[k+1];let r=rows.get(key);if(!r)rows.set(key,r=[]);r.push([pd[k],pd[k+2]]);}
+      for(const [y,cells] of rows){cells.sort((a,b)=>a[0]-b[0]);let s0=0;
+        for(let e=1;e<=cells.length;e++){if(e<cells.length&&cells[e][0]===cells[e-1][0]+1)continue;
+          const run=cells.slice(s0,e);s0=e;const x0=run[0][0],x1=run[run.length-1][0],cx=(x0+x1+1)/2*unit,cy=(y+.55)*unit+Math.sin(t*1.6+x0)*unit*.12,rx=(x1-x0+1)/2*unit+unit*.5,ry=unit*.8;
+          g.fillStyle='rgba(20,60,30,.5)';g.beginPath();g.ellipse(cx,cy+unit*.25,rx,ry,0,0,6.3);g.fill();
+          g.fillStyle='rgb(78,160,82)';g.beginPath();g.moveTo(cx,cy);g.ellipse(cx,cy,rx,ry,0,.35,6.3-.05);g.closePath();g.fill();
+          g.strokeStyle='rgba(40,100,48,.8)';g.lineWidth=Math.max(1,unit*.22);g.beginPath();g.moveTo(cx,cy);g.lineTo(cx-rx*.7,cy-ry*.1);g.moveTo(cx,cy);g.lineTo(cx+rx*.3,cy+ry*.6);g.stroke();
+          for(const [x,fl] of run)if(fl){const fx=(x+.5)*unit,fy=cy-unit*.5;for(let q=0;q<5;q++){const an=q/5*6.283+t*.2;g.fillStyle=q&1?'rgb(246,178,206)':'rgb(236,150,190)';g.beginPath();g.ellipse(fx+Math.cos(an)*unit*.55,fy+Math.sin(an)*unit*.4,unit*.5,unit*.3,an,0,6.3);g.fill();}g.fillStyle='rgb(250,220,110)';g.beginPath();g.arc(fx,fy,unit*.3,0,6.3);g.fill();}
+        }}
+      // fish: a body, a tail that beats faster when it's swimming hard, a darker back, an eye; out of the water it flops
+      const fs=pond.fish||[];
+      for(let k=0;k<fs.length;k+=6){
+        const x=fs[k],y=fs[k+1],d=fs[k+2]||1,c=FISH_RGB[fs[k+3]]||FISH_RGB[0],st=fs[k+4],sp=fs[k+5]||.15,ph=k*1.7;
+        const cx=x*unit,cy=y*unit,L=unit*3.2,Hh=unit*1.3,beat=Math.sin(t*(st===2?22:8+sp*30)+ph);
+        g.save();g.translate(cx,cy);g.scale(d,1);if(st===2)g.rotate(beat*.5);else g.rotate(Math.sin(t*1.7+ph)*.06);
+        g.fillStyle=`rgb(${c.map(v=>v*.72|0)})`;g.beginPath();g.moveTo(-L*.75,0);g.lineTo(-L*1.25,-Hh*.95+beat*Hh*.45);g.lineTo(-L*1.15,beat*Hh*.3);g.lineTo(-L*1.25,Hh*.95+beat*Hh*.45);g.closePath();g.fill();
+        g.fillStyle=`rgb(${c})`;g.beginPath();g.ellipse(0,0,L,Hh,0,0,6.3);g.fill();
+        g.fillStyle=`rgba(${c.map(v=>v*.6|0)},.85)`;g.beginPath();g.ellipse(-L*.1,-Hh*.35,L*.75,Hh*.45,0,3.3,6.1);g.fill();
+        g.fillStyle='rgba(255,255,255,.35)';g.beginPath();g.ellipse(L*.05,Hh*.35,L*.6,Hh*.3,0,0,3.1);g.fill();
+        g.fillStyle='#fff';g.beginPath();g.arc(L*.55,-Hh*.2,unit*.38,0,6.3);g.fill();g.fillStyle='#111';g.beginPath();g.arc(L*.62,-Hh*.2,unit*.2,0,6.3);g.fill();
+        g.restore();
+        if(st===0&&Math.random()<.012&&bubbles.length<80)bubbles.push({x:cx+d*L,y:cy-Hh,vy:-(unit*.08+Math.random()*unit*.05),r:unit*(.25+Math.random()*.35),life:60+Math.random()*60,ph:Math.random()*6});
+      }
+      // frogs: a green body, a lighter head, eyes on top, legs out mid-hop
+      const fr=pond.frogs||[];
+      for(let k=0;k<fr.length;k+=4){
+        const cx=fr[k]*unit,cy=fr[k+1]*unit,d=fr[k+2]||1,hop=fr[k+3];
+        g.save();g.translate(cx,cy);g.scale(d,1);
+        if(hop){g.strokeStyle='rgb(62,124,54)';g.lineWidth=unit*.6;g.beginPath();g.moveTo(-unit*1.2,unit*.3);g.lineTo(-unit*2.6,unit*1.4);g.moveTo(unit*.8,unit*.5);g.lineTo(unit*1.6,unit*1.5);g.stroke();}
+        else{g.fillStyle='rgb(62,124,54)';g.beginPath();g.ellipse(-unit*1.1,unit*.6,unit*1.1,unit*.55,0,0,6.3);g.fill();}
+        g.fillStyle='rgb(92,170,72)';g.beginPath();g.ellipse(0,0,unit*1.8,unit*1.1,0,0,6.3);g.fill();
+        g.fillStyle='rgb(160,210,120)';g.beginPath();g.ellipse(unit*.8,unit*.45,unit*.8,unit*.45,0,0,6.3);g.fill();
+        for(const ex of [unit*.5,unit*1.3]){g.fillStyle='rgb(110,186,86)';g.beginPath();g.arc(ex,-unit*1,unit*.55,0,6.3);g.fill();g.fillStyle='#151';g.beginPath();g.arc(ex+unit*.12,-unit*1.05,unit*.28,0,6.3);g.fill();}
+        g.restore();
+      }
+      // bubbles wobble up and fade
+      g.lineWidth=Math.max(1,unit*.18);
+      bubbles=bubbles.filter(b=>{b.y+=b.vy;b.x+=Math.sin(t*4+b.ph)*unit*.04;b.life--;if(b.life<=0)return false;g.strokeStyle=`rgba(220,240,255,${Math.min(.8,b.life/40)})`;g.beginPath();g.arc(b.x,b.y,b.r,0,6.3);g.stroke();return true;});
+      g.restore();
     }
     function shapes(g,runs,unit,st,m){
       // Group the runs that touch (in the same or the next column) into one body of material. The body is filled run by
@@ -1117,6 +1183,7 @@
         g.fillRect((i%W)*unit,Math.floor(i/W)*unit,unit,unit);
       }
       if(frame.smoothRuns&&frame.smoothRuns.length)drawSmooth(g,frame.smoothRuns,unit);
+      if(frame.pond)drawPond(g,frame.pond,unit);
       api.textureStats={overlapCells:textureUnder?.size||0,revealedCells:revealed,emptyCells:frame.textureEmpty?.length||0,captures:textureAtlas.length,fragmentCells:count,maskWidth:textureMask.width,maskHeight:textureMask.height};
     }
     function onEngine(msg) {
@@ -2238,6 +2305,7 @@
       M,
       get CELL() { return CELL; },
       // drop matter at a screen point (life range for fire-like things)
+      sparks(x, y, n = 6, width = 20) { if (!ready) return; const [cx, cy] = cell(x, y); q(['sparks', cx, cy, n | 0, Math.max(1, width / CELL)]); },
       spawn(x, y, m, r = 2, chance = 0.6, lo = 10, hi = 30) { if (!ready) return; const [cx, cy] = cell(x, y); q(['spawn', cx, cy, m, r, chance, lo | 0, Math.max(lo + 1, hi | 0)]); },
       // Cadence: tilt to pour, -1 (left) … 1 (right); 0 is level
       tilt(v) { if (port) port.post({ t: 'opt', key: 'tilt', value: v }); },
