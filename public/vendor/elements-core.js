@@ -129,6 +129,7 @@ function ENGINE(env) {
     if (rigid && before<110 && life[j]>=110 && grid[j]===PAGE) {
       const e=els[owner[j]];
       if(e?.material==='paper' && e.lost)e.checked=-1;
+      // burnt through, it crumbles from its open edges instead of hanging on as a speckled black cloud
     }
   };
   // temperature read smoothly between the 4×4 heat squares
@@ -221,17 +222,44 @@ function ENGINE(env) {
   }
   // After a hit the torn edge keeps letting go of a pixel here and there for a couple of seconds.
   let loose = [];
+  // Char left in the air (2026-12-22, user: burnt bits of a header hung on as a speckled black cloud after the rest had
+  // gone): after a while it crumbles from its open edges, where it meets clean air, and drifts down as ash. Char that
+  // still touches the page or a standing bit of panel stays, so a burn in a panel keeps its charred rim.
+  let crumbs = [];
+  function crumbleChar() {
+    if (!crumbs.length) return;
+    const keep = [];
+    for (const i of crumbs) {
+      if (!burntAt[i]) continue;
+      if (grid[i] !== E) { keep.push(i); continue; }   // smoke drifting over it, or a flake landed on it: later
+      if (((simulationSteps - burntAt[i]) & 0xffff) < 600) { keep.push(i); continue; }
+      const x = i % W, y = i / W | 0; let open = 0, held = false;
+      // flecks of panel left standing among the char (the burn takes most of a patch, not all of it) go with it: a bit of
+      // wall mostly surrounded by burnt or open cells is not holding anything up
+      for (const j of [i - 1, i + 1, i - W, i + W]) if (j > W && j < N - W && onWall(j) && grid[j] === E) {
+        let c = 0; for (const n of N8) { const k = j + n[1] * W + n[0]; if (hole[k] || layer[k] === 0) c++; }
+        if (c >= 5 && R() < 0.05) { hole[j] = 1; wakeAt(j); }
+      }
+      for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= N) continue; if (grid[j] === PAGE || onWall(j)) held = true; else if (grid[j] === E && !burntAt[j]) open++; }
+      if (!held && open && R() < 0.02 + open * 0.015) {
+        burntAt[i] = 0; wakeAt(i);
+        if (R() < 0.25) spark(x + 0.5, y + 0.5, (R() - 0.5) * 0.3, R() * 0.2, R() < 0.5 ? [74, 70, 68] : [38, 35, 34], rr(60, 140), 7);
+      } else keep.push(i);
+    }
+    crumbs = keep;
+  }
   function shed() {
     if (!loose.length) return;
     const keep = [];
     for (const [i, until] of loose) {
       if (simulationSteps > until || grid[i] !== PAGE) continue;
       const x = i % W, y = i / W | 0;
-      const open = grid[i - 1] === E || grid[i + 1] === E || grid[i - W] === E || grid[i + W] === E;
-      if (open && R() < 0.012) {
+      const nOpen = (grid[i - 1] === E) + (grid[i + 1] === E) + (grid[i - W] === E) + (grid[i + W] === E), open = nOpen > 0;
+      // a crumb with little left around it goes much sooner than an edge of a sheet
+      if (open && R() < (nOpen >= 3 ? 0.08 : life[i] >= 110 ? 0.03 : 0.012)) {
         fling(x + 0.5, y + 0.5, colR[i], colG[i], colB[i], x, y - 1, 0.2);
         setI(i, PIXEL); setI(i, E); knock(i);
-        for (const j of [i - 1, i + 1, i + W, i - W]) if (grid[j] === PAGE && R() < 0.35) keep.push([j, until]);
+        for (const j of [i - 1, i + 1, i + W, i - W]) if (grid[j] === PAGE && (R() < 0.35 || life[j] >= 110)) keep.push([j, until]);
       } else keep.push([i, until]);
     }
     loose = keep.length > 6000 ? keep.slice(-6000) : keep;
@@ -437,6 +465,7 @@ function ENGINE(env) {
     else if (life[i] <= 1) {
       if (R() < 0.16) setI(i, PIXEL, rr(120, 215)); else setI(i, E);
       edge[i] = 0; hole[i] = 1; burntAt[i] = (simulationSteps & 0xffff) || 1;   // what's left is char, not a hole
+      if (rigid && crumbs.length < 30000) crumbs.push(i);
       // where a letter or a crumb has already left, the paper behind it has gone too
       for (const j of [i - 1, i + 1, i - W, i + W, i - 2, i + 2, i - 2 * W, i + 2 * W]) if (j >= 0 && j < N && grid[j] !== PAGE) hole[j] = 1;
       if (R() < 0.3) spark(x, y, (R() - 0.5) * 0.4, -0.2 - R() * 0.5, R() < 0.5 ? [74, 70, 68] : [38, 35, 34], rr(50, 130), 7);
@@ -985,7 +1014,7 @@ function ENGINE(env) {
     if (sinks.length) sinkStep();
     if (gusts.length) gustStep();
     if (!headless) { ecoStep(); fishStep(); frogStep(); }
-    if (rigid) { levelPool(); iceStep(); soak(); shed(); } else levelStep();
+    if (rigid) { levelPool(); iceStep(); soak(); shed(); crumbleChar(); } else levelStep();
     for (let y = H - 1; y >= 0; y--) {
       const rowC = (y >> CS) * CW;
       for (let kc = 0; kc < CW; kc++) {
@@ -1162,17 +1191,17 @@ function ENGINE(env) {
                 if (R() < 0.07) { const n = N8[(R() * 8) | 0], nx = x + n[0], ny = y + n[1]; if (nx >= 0 && nx < W && ny >= 0 && ny < H) { const j = ny * W + nx; if (grid[j] === E && onWall(j)) setI(j, FIRE, rr(18, 36)); } }
                 if (R() < 0.05) {
                   // char spreads as a patch, not a sprinkle: the cell goes, and so do most of its wall neighbours
-                  hole[i] = 1; burntAt[i] = (simulationSteps & 0xffff) || 1;
-                  for (const n of N8) { const nx = x + n[0], ny = y + n[1]; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue; const j = ny * W + nx; if (onWall(j) && grid[j] !== PAGE && R() < 0.6) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); } }
+                  hole[i] = 1; burntAt[i] = (simulationSteps & 0xffff) || 1; if (crumbs.length < 30000) crumbs.push(i);
+                  for (const n of N8) { const nx = x + n[0], ny = y + n[1]; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue; const j = ny * W + nx; if (onWall(j) && grid[j] !== PAGE && R() < 0.6) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); if (crumbs.length < 30000) crumbs.push(j); } }
                   // fill the pinholes: a bit of wall mostly surrounded by char goes too, so the burn reads as one sheet
                   for (let yy = Math.max(1, y - 3); yy <= Math.min(H - 2, y + 3); yy++) for (let xx = Math.max(1, x - 3); xx <= Math.min(W - 2, x + 3); xx++) {
                     const j = yy * W + xx; if (!onWall(j) || grid[j] === PAGE) continue;
                     let c = 0; for (const n of N8) if (burntAt[j + n[1] * W + n[0]]) c++;
-                    if (c >= 4) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); }
+                    if (c >= 4) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); if (crumbs.length < 30000) crumbs.push(j); }
                   }
                   // the burn eats through the panel's rim too, so a patch that reaches the edge opens the tray and it spills
                   for (const n of N8) for (let k = 1; k <= 2; k++) { const nx = x + n[0] * k, ny = y + n[1] * k; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
-                    const j = ny * W + nx; if (grid[j] === PAGE && layer[j] === 1 && wallBox[boxOf[j]] && R() < 0.7) { set(nx, ny, E); burntAt[j] = burntAt[i]; } }
+                    const j = ny * W + nx; if (grid[j] === PAGE && layer[j] === 1 && wallBox[boxOf[j]] && R() < 0.7) { set(nx, ny, E); burntAt[j] = burntAt[i]; if (crumbs.length < 30000) crumbs.push(j); } }
                 }
               }
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, SMOKE, rr(60, 150)); else grid[i] = E; break; }
@@ -4087,7 +4116,7 @@ function ENGINE(env) {
     outR = new Float32Array(HN); outG = new Float32Array(HN); outB = new Float32Array(HN);
     depthA = new Int16Array(W); liqA = new Int16Array(W); depthB = new Int16Array(CH * W); liqB = new Int16Array(CH * W); rendered = new Uint8Array(CW * CH);
     mark = new Uint8Array(N); hole = new Uint8Array(N); burntAt = new Uint16Array(N);
-    parts = []; sprites = []; loose = []; shield = null; damp.clear(); wetCells = []; wetFresh = true; flash = 0; shake = 0;
+    parts = []; sprites = []; loose = []; crumbs = []; shield = null; damp.clear(); wetCells = []; wetFresh = true; flash = 0; shake = 0;
     if (old) remap(old, msg.map);
     else if (msg.saved) applySave(msg.saved);
     for (let id = 1; id < els.length; id++) {   // count what each piece has already lost
@@ -4240,7 +4269,10 @@ function ENGINE(env) {
     if (opts.smooth && opts.sharp) {
       const runs = [];
       // a run with nothing under it is still falling: sent with +64, the page draws it as loose bits, not as part of a heap
-      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } const y0 = y; while (y < H && grid[y * W + x] === m && !(m === SAND && life[y * W + x])) y++; const rest = true; const below = y < H ? grid[y * W + x] : STONE; runs.push(!rest || below === E || gas[below] ? m | 64 : m, x, y0, y - 1); } }
+      for (let x = 0; x < W && runs.length < 120000; x++) { let y = 0; while (y < H) { const i = y * W + x, m = grid[i]; if (!SMOOTH[m] || (m === SAND && life[i])) { y++; continue; } const y0 = y; const same = yy => yy < H && grid[yy * W + x] === m && !(m === SAND && life[yy * W + x]);
+          // a hole of a cell or two inside a heap doesn't split it: the column above it was drawn as falling dots, a pale streak
+          for (;;) { while (same(y)) y++; if (y + 2 < H && !SMOOTH[grid[y * W + x]] && (same(y + 1) || (!SMOOTH[grid[(y + 1) * W + x]] && same(y + 2))) && (grid[y * W + x] === E || gas[grid[y * W + x]])) { y += same(y + 1) ? 1 : 2; continue; } break; }
+          const below = y < H ? grid[y * W + x] : STONE; runs.push(below === E || gas[below] ? m | 64 : m, x, y0, y - 1); } }
       smoothRuns = Int16Array.from(runs);
     }
     const out = { smoothRuns, t: 'frame', sink:rigid?.sink, detached:rigid?els.flatMap((e,i)=>!e&&i?[i]:[]):undefined, exposedLayers:Array.from(exposedLayers).filter(([i,id])=>grid[i]===PAGE&&owner[i]===id), textureEmpty, textureScorch, textureSettled, textureFragments, textureDamage, fray: rigid ? fray.splice(0) : undefined, underWater: rigid ? underWater.splice(0) : undefined, wet: rigid && wetFresh ? (wetFresh = false, wetCells) : undefined, flying: rigid ? bodyGlow.concat(flying) : undefined, gen, quiet: aw === 0 && !parts.length && !sprites.length && !bulbs.length, bufs: b, flash: opts.reduced ? Math.min(flash, 0.25) : flash, shake: opts.reduced ? 0 : shake, wind, events, fire: fireCount, lightsBottom, W, H, snowLights: opts.snowing ? bulbs.map(b => [b.cx, b.cy, b.col, b.br]) : [] };
