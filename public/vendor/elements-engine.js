@@ -654,7 +654,7 @@
           const gx = x0 + cx, gy = y0 + cy; if (gx < cx0 || gx >= cx1 || gy < cy0 || gy >= cy1) continue;
           let a = 0;
           for (let sy = 0; sy < CELL; sy++) for (let sx = 0; sx < CELL; sx++) a += d[((cy * CELL + sy) * tc.width + cx * CELL + sx) * 4 + 3];
-          if (a / (CELL * CELL) > (cfg.rigid ? 0 : 12)) { const i = gy * W + gx; over(i); put(i, id, col[0], col[1], col[2], col[3]); }
+          if (a / (CELL * CELL) > (cfg.rigid ? 28 : 12)) { const i = gy * W + gx; over(i); put(i, id, col[0], col[1], col[2], col[3]); }   // a letter's faint soft edge isn't part of it: kept, it fell with a pale fringe
         }
       };
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.nodeValue.trim() || ours(n.parentElement) || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION)$/.test(n.parentElement.tagName) ? 2 : 1 });

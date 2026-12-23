@@ -1088,7 +1088,7 @@ function ENGINE(env) {
             }
             case WATER: {
               // over a burnt-through patch of a wall, water seeps out the back of the page
-              if (opts.materialAware && burntAt[i] && layer[i] === 1 && wallBox[boxOf[i]] && R() < 0.015) { set(x, y, E); break; }
+              if (opts.materialAware && burntAt[i] && layer[i] === 1 && wallBox[boxOf[i]] && R() < 0.08) { set(x, y, E); break; }   // was .015: a burnt hole held water like a tray
               // water soaks into dry earth it touches (from this side too: a settled heap of dirt is asleep)
               { const j = randN(x, y); if (j >= 0 && grid[j] === DIRT && R() < 0.2) { setI(j, MUD, 255); if (R() < 0.7) { set(x, y, E); break; } } }
               // Rain on snow (2026-12-22, user: melt it): water soaks down into a drift and melts what it touches, and the
@@ -2116,6 +2116,22 @@ function ENGINE(env) {
       els[cid] = null; boxGone[cid] = 1;
     }
     const cells = e.cells.filter(c => owner[c] === id);
+    // a long thin rule (an underline, a border) breaks into a few lengths as it comes away, instead of falling as one bar
+    // right across the screen (2026-12-23, user's recording)
+    if (rigid && cells.length > 40 && !e.glyph) {
+      let x0 = W, x1 = 0, y0 = H, y1 = 0; for (const c of cells) { const x = c % W, y = (c / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, horiz = w >= 40 && h <= 5, vert = h >= 40 && w <= 5;
+      if (horiz || vert) {
+        const len = horiz ? w : h, cuts = [0]; while (cuts[cuts.length - 1] < len) cuts.push(cuts[cuts.length - 1] + 14 + ((R() * 16) | 0));
+        const parts = cuts.slice(0, -1).map(() => []);
+        for (const c of cells) { const v = horiz ? (c % W) - x0 : ((c / W) | 0) - y0; let k = 0; while (k + 1 < cuts.length - 1 && v >= cuts[k + 1]) k++; parts[k].push(c); }
+        let first = true;
+        for (const part of parts) if (part.length) { const s = makeSprite(part, 0, e.material); s.hasTexture = captured.has(id); if (first && e.bodyIdentity) s.bodyIdentity = e.bodyIdentity; else if (e.bodyIdentity) s.parentIdentity = e.bodyIdentity; s.va += (R() - 0.5) * 0.02; first = false; }
+        els[id] = null; boxGone[id] = 1;
+        if (opts.materialAware && e.isBox) for(let i=0;i<N;i++) if(boxOf[i]===id) {vacate(i);wakeAt(i);}
+        return;
+      }
+    }
     if (cells.length) {const s=makeSprite(cells, 0, e.material);s.hasTexture=rigid && captured.has(id);if(rigid && e.glyph && !e.lost){s.glyph=id;s.originX=s.x;s.originY=s.y;}if(e.bodyIdentity)s.bodyIdentity=e.bodyIdentity;}
     els[id] = null; boxGone[id] = 1;
     if (opts.materialAware && e.isBox) for(let i=0;i<N;i++) if(boxOf[i]===id) {vacate(i);wakeAt(i);}
@@ -3792,8 +3808,14 @@ function ENGINE(env) {
                   // Burnt-out page (2026-12-22, user: big fires stay, but leave glowing char and ash, not black holes):
                   // mottled char with flecks of pale ash, and a few specks that glow on and fade over ~15 seconds.
                   const sh = shade[i], n = sh & 15, age = (simulationSteps - burntAt[i]) & 0xffff;
-                  let r = 31 + n, g = 27 + n * 0.85, b = 25 + n * 0.7;
-                  if ((sh >> 4) < 1) { r = 76 + n; g = 72 + n; b = 69 + n; }   // ash
+                  // 2026-12-23 (user: a burnt photo turned into a big jet-black void): char is a deep brown now, the rim next
+                  // to unburnt page stays as a charred edge, and the middle slowly turns to ash and falls away over about half a
+                  // minute, so what's behind shows through
+                  const rim = grid[i - 1] === PAGE || grid[i + 1] === PAGE || grid[i - W] === PAGE || grid[i + W] === PAGE || grid[i - 2] === PAGE || grid[i + 2] === PAGE || grid[i - 2 * W] === PAGE || grid[i + 2 * W] === PAGE;
+                  if (!rim && age > 1200 && ((i * 2654435761) >>> 24) / 255 < (age - 1200) / 1800) { buf[i] = cr >= 0 ? rgb(cr, cg, cb) : 0; depth = 0; liq = 0; continue; }
+                  let r = 48 + n, g = 33 + n * 0.75, b = 22 + n * 0.5;
+                  if (rim) { r = 34 + n; g = 22 + n * 0.6; b = 16 + n * 0.4; }
+                  if ((sh >> 4) < 1) { r = 92 + n; g = 84 + n; b = 76 + n; }   // ash
                   else if (age < 900 && (sh & 0x70) === 0 && ((sh >> 3) & 1)) {   // an ember still glowing in the char
                     const gl = (1 - age / 900) * (0.55 + 0.45 * Math.sin(fc * 0.21 + sh));
                     r += (255 - r) * gl; g += (118 - g) * gl; b += (36 - b) * gl * 0.5;
