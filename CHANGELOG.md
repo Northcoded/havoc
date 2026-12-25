@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### The Well (25 December 2026)
+
+- **The tool wheel is a hole punched through the page**, drawn in 3D with Three.js. The page under it breaks along real cracks and the pieces that fly off carry the page's own pixels: its text, cards and pictures, and the holes and matter already there. Tools sit round the top ledge under glass, groups are carved into the ring below, and a shaft drops to a pool of whatever you point at.
+- **A small scene in every tile**, drawn by walking rays through a tank: water with a surface and fish, crystals, flames, brick, an oil film, a digger's bucket, bullet holes that glow and cool. Matter from the tile you point at pours into the shaft or falls down the page.
+- **Picking a tool smashes its tile**; the ring caves in and rubble drops onto the page, where it lands on what's there. Opening the wheel again within a few seconds plays a short version.
+- **Sound for the wheel**, made on the spot, when Sound is on: cracking, stone landing, glass.
+- The open group's tools share the whole ring.
+- It needs a graphics card. Without one, or if it can't load, the flat wheel opens as before. It lowers its own sharpness when frames run long, and with reduced motion it stays still.
+
 ### Pages to wreck (22 December 2026)
 
 - **Demo sites:** a newspaper, an online shop, a social feed, an encyclopedia article and a 90s homepage, all made up and served by Havoc, each with an Unleash button. Linked from the playground as **Pages to wreck**.

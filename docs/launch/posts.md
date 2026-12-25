@@ -64,7 +64,7 @@ The page itself is never rewritten; Havoc draws over it and hands every element 
 
 [demo video]
 
-Stack: plain JavaScript, no build step, zero runtime dependencies besides a vendored Matter.js. Tests run in Node (`node --test`) plus Playwright checks that actually play the playground and every lab experiment.
+Stack: plain JavaScript, no build step, zero runtime dependencies besides vendored copies of Matter.js and, for the tool wheel, Three.js. Tests run in Node (`node --test`) plus Playwright checks that actually play the playground and every lab experiment.
 
 There's an experimental headless core too: seeded, fixed-step worlds that run in Node or a worker, with TypeScript declarations.
 

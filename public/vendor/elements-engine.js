@@ -273,6 +273,7 @@
     let W = 0, H = 0, HW = 0, HH = 0, gen = 0, ready = false, busy = false, bufs = null, pending = false, lastFrame = null, lastSent = 0, simDebt = 0;
     let solidCopy = new Uint8Array(0), comp = null, inputQ = [], lightsBottom = 0, sleeping = false, idleFrames = 0, engineWind = 0.3, port = null;
     let textureUnder=null, textureStructuralIds=new Set(), textureBackdrop=[0,0,0];
+    let detachedIds=new Set(), pageBack=null, redraw=null;   // for the picture of the page the wheel breaks
     let textureAtlas=null, textureMask=null, textureCanvas=null, textureOwners=null;
     let host = null, root = null, cv = null, airCv = null, ax = null, raf = 0, flakes = [], down = false, px = 0, py = 0, holdN = 0;
     const S = { tool: FIRE, brush: 6, glow: 1, snowing: false, storm: false, heatView: false, sharp: true, paused: false, snowEverywhere: true,   // no lights in Havoc to settle on (2026-11-24)
@@ -785,8 +786,22 @@
       if (!comp) comp = makeGL(cv) || make2D(cv);
       comp.resize(W, H, HW, HH);
     }
+    /* The page under (x, y), half pixels each way, as it stands: its background, every captured picture, panel and letter that is
+       still in place, the holes already made in it, then whatever is falling or lying about on top. The wheel tears this up. */
+    function pageAt(x, y, half) {
+      if (!cfg.rigid || !textureAtlas || !pageBack) return null;
+      const q = Math.min(1.5, DPR), unit = CELL * DPR, c = document.createElement('canvas'); c.width = c.height = Math.round(half * 2 * q);
+      const g = c.getContext('2d'), x0 = x - half, y0 = y - half; g.scale(q, q); g.translate(-x0, -y0); g.drawImage(pageBack, 0, 0, W * CELL, H * CELL);
+      for (const t of textureAtlas) { if (detachedIds.has(t.id)) continue; const l = t.x * CELL, u = t.y * CELL, w = t.canvas.width / DPR, h = t.canvas.height / DPR; if (l + w > x0 && l < x0 + half * 2 && u + h > y0 && u < y0 + half * 2) g.drawImage(t.canvas, l, u, w, h); }
+      const dmg = lastFrame?.textureDamage;
+      if (dmg) { const a = Math.max(0, Math.floor(x0 / CELL)), b = Math.min(W, Math.ceil((x0 + half * 2) / CELL)), e = Math.min(H, Math.ceil((y0 + half * 2) / CELL)); g.fillStyle = `rgb(${textureBackdrop.join(',')})`; g.beginPath(); for (let j = Math.max(0, Math.floor(y0 / CELL)); j < e; j++) for (let i = a, from = -1; i <= b; i++) { const gone = i < b && dmg[j * W + i] === 1; if (gone && from < 0) from = i; else if (!gone && from >= 0) { g.rect(from * CELL, j * CELL, (i - from) * CELL, CELL); from = -1; } } g.fill(); }
+      try { redraw?.(); for (const m of [cv, textureCanvas]) if (m) { const r = m.getBoundingClientRect(); if (r.width) g.drawImage(m, r.left, r.top, r.width, r.height); } } catch {}
+      return c;
+    }
     function sendInit(L, remapFrom) {
       gen++;
+      detachedIds = new Set();
+      if (cfg.rigid && L.back) { pageBack = document.createElement('canvas'); pageBack.width = L.W; pageBack.height = L.H; const px = new ImageData(L.W, L.H); for (let i = 0; i < L.N; i++) { px.data[i * 4] = L.back[i * 3]; px.data[i * 4 + 1] = L.back[i * 3 + 1]; px.data[i * 4 + 2] = L.back[i * 3 + 2]; px.data[i * 4 + 3] = 255; } pageBack.getContext('2d').putImageData(px, 0, 0); }
       fray.clear();
       textureAtlas=L.textures; glyphRanges=L.glyphRanges; textureUnder=L.under; textureOwners=L.owner.slice(); textureBackdrop=L.bodyBg; textureStructuralIds=new Set(L.els.flatMap((e,k)=>e.structure?[k+1,...e.children]:[]));
       if(textureCanvas){textureCanvas.width=Math.ceil(L.W*CELL*DPR);textureCanvas.height=Math.ceil(L.H*CELL*DPR);textureCanvas.style.width=L.W*CELL+'px';textureCanvas.style.height=L.H*CELL+'px';textureMask=document.createElement('canvas');textureMask.width=textureCanvas.width;textureMask.height=textureCanvas.height;}
@@ -1005,6 +1020,7 @@
     }
     function drawTextureFragments(frame){
       for(let k=0;k<(frame.fray?.length||0);k+=2)if(!fray.has(frame.fray[k]) || frame.fray[k+1]>=6)fray.set(frame.fray[k],frame.fray[k+1]);
+      for(const id of frame.detached||[])detachedIds.add(id);
       if(!textureCanvas||!textureMask||!textureAtlas)return;
       const g=textureCanvas.getContext('2d'), mask=textureMask.getContext('2d'), unit=CELL*DPR;
       g.clearRect(0,0,textureCanvas.width,textureCanvas.height);
@@ -1381,6 +1397,10 @@
       const bits=[];
       const api_={el:c,
         burst(geo){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const {x,y,C,R0,OUT,PAL}=geo;for(let n=0;n<240;n++){const a=Math.random()*6.283,r=R0*.6+Math.random()*(OUT-R0*.6),px=x+C+Math.cos(a)*r,py=y+C+Math.sin(a)*r,v=1.5+Math.random()*4.5;bits.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,col:PAL[n%PAL.length],s:1.5+Math.random()*2.5,t:performance.now(),life:1100+Math.random()*700});}if(bits.length>900)bits.splice(0,bits.length-900);},
+        // a bit that came off the wheel, or a shower of broken page when it caves in (r0: how wide, tones: the page's colours)
+        spill(b){bits.push({...b,t:performance.now(),life:1100+Math.random()*900});if(bits.length>900)bits.splice(0,bits.length-900);},
+        rubble(x,y,r0,tones,col){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const pal=(tones||[]).map(c=>`rgb(${c.join(',')})`).concat(['#2a302c','#474d46','#5b5f55'],col?[col,col,col]:[]);for(let n=0;n<260;n++){const a=Math.random()*6.283,r=Math.random()*r0*.8,v=3+Math.random()*13,sh=[];for(let k=0,m=4+(Math.random()*3|0);k<m;k++){const q=(k+Math.random()*.7)/m*6.283,l=.4+Math.random()*.4;sh.push([Math.cos(q)*l,Math.sin(q)*l]);}
+          bits.push({x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,col:pal[Math.random()*pal.length|0],s:2+Math.pow(Math.random(),3)*13,sh,r:0,w:(Math.random()-.5)*.4,t:performance.now(),life:1500+Math.random()*1500});}if(bits.length>900)bits.splice(0,bits.length-900);},
         move(x,y){mx=x;my=y;seen=true;},
         trigger(x,y){mx=x;my=y;held=true;shot(x,y);clearInterval(autoT);autoT=setInterval(()=>{if(!held||!gunOn()){clearInterval(autoT);return;}shot(mx,my);},115);},
         release(){held=false;clearInterval(autoT);},
@@ -1398,7 +1418,7 @@
             else if(e.k==='spark'){e.vy+=.25*k;const nx=e.x+e.vx*k,ny=e.y+e.vy*k;if(solidAt(nx,ny)){if(!solidAt(e.x,ny)){e.vx*=-.5;}else{e.vy*=-.38;e.vx*=.7;}}else{e.x=nx;e.y=ny;}e.vx*=.97;g.save();g.globalCompositeOperation='lighter';g.shadowColor='rgba(255,150,40,.9)';g.shadowBlur=8;g.strokeStyle=`rgba(255,${190+60*(1-t)|0},${90*(1-t)|0},${1-t})`;g.lineWidth=1.8;g.beginPath();g.moveTo(e.x,e.y);g.lineTo(e.x-e.vx*2.6,e.y-e.vy*2.6);g.stroke();g.restore();}
             else if(e.k==='chip'){e.vy+=.3*k;const nx=e.x+e.vx*k,ny=e.y+e.vy*k;if(solidAt(nx,ny)){e.vy*=-.25;e.vx*=.5;e.spin*=.5;if(Math.abs(e.vy)<.6){e.vy=0;e.vx*=.8;}}else{e.x=nx;e.y=ny;e.spin+=.3*k;}g.save();g.translate(e.x,e.y);g.rotate(e.spin);g.fillStyle=`rgba(70,66,60,${1-t*t*t})`;g.fillRect(-e.s,-e.s*.6,e.s*2,e.s*1.2);g.restore();}
           }
-          for(let i=bits.length-1;i>=0;i--){const b=bits[i],t=(now-b.t)/b.life;if(t>=1){bits.splice(i,1);continue;}b.vy+=.35*k;const nx=b.x+b.vx*k,ny=b.y+b.vy*k;if(solidAt(nx,ny)){if(!solidAt(b.x,ny))b.vx*=-.4;else{b.vy*=-.3;b.vx*=.6;}}else{b.x=nx;b.y=ny;}b.vx*=.985;g.globalAlpha=t<.6?1:1-(t-.6)/.4;g.fillStyle=b.col;g.fillRect(b.x-b.s/2,b.y-b.s/2,b.s,b.s);}
+          for(let i=bits.length-1;i>=0;i--){const b=bits[i],t=(now-b.t)/b.life;if(t>=1){bits.splice(i,1);continue;}b.vy+=.35*k;const nx=b.x+b.vx*k,ny=b.y+b.vy*k;if(solidAt(nx,ny)){if(!solidAt(b.x,ny))b.vx*=-.4;else{b.vy*=-.3;b.vx*=.6;}}else{b.x=nx;b.y=ny;}b.vx*=.985;g.globalAlpha=t<.6?1:1-(t-.6)/.4;g.fillStyle=b.col;if(b.sh){if(Math.abs(b.vx)+Math.abs(b.vy)>1)b.r+=b.w*k;const c=Math.cos(b.r)*b.s,q=Math.sin(b.r)*b.s;g.beginPath();b.sh.forEach(([u,v],n)=>g[n?'lineTo':'moveTo'](b.x+u*c-v*q,b.y+u*q+v*c));g.fill();}else g.fillRect(b.x-b.s/2,b.y-b.s/2,b.s,b.s);}
           g.globalAlpha=1;
           for(let i=casings.length-1;i>=0;i--){const q=casings[i];q.age=(q.age||0)+k;q.vy+=.5*k;
             const nx=q.x+q.vx*k,ny=q.y+q.vy*k;
@@ -1563,7 +1583,8 @@
       // ask for the next frame before drawing this one, so the engine works on it while the page draws
       requestFrame(now, idle);
       if (pending && lastFrame) {
-        comp.draw({ style: S.renderStyle || 0, glow: S.glow, aura: cfg.materialAware ? .55 : 1, flash: cfg.materialAware ? 0 : lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
+        redraw = () => comp.draw({ style: S.renderStyle || 0, glow: S.glow, aura: cfg.materialAware ? .55 : 1, flash: cfg.materialAware ? 0 : lastFrame.flash, heatOn: S.heatView, lit: !AMBIENT || document.documentElement.classList.contains('havoc-open') });   // cast light only while Havoc is open
+        redraw();
         const sk = lastFrame.shake;
         cv.style.transform = !cfg.materialAware && sk > 0.3 ? `translate(${((R() - 0.5) * sk).toFixed(1)}px,${((R() - 0.5) * sk).toFixed(1)}px)` : '';
         drawTextureFragments(lastFrame);
@@ -2051,6 +2072,11 @@
       'Toolbar':['controls','#d9ee9d',null,'Shows the full toolbar']
     };
     let closeLab,profiles,radial=null;
+    // The Well (2026-12-25, with the user): the wheel is a hole punched through the page, drawn in 3D by well-wheel.mjs and the files
+    // beside it. It needs a graphics card and loads once, after the page is up; without one, or if it can't load, the flat wheel
+    // further down opens instead. One is kept for the life of the page, and wellOpts is pointed at each new world.
+    const wellOpts={lost:()=>{well=null;}};let well=null,wellP=null;
+    const loadWell=()=>wellP||(wellP=softwareGL()?Promise.resolve(null):import(new URL('well-wheel.mjs',here).href).then(async m=>{well=await m.makeWellWheel(wellOpts);well.css=m.WELL_CSS;const {makeSounds}=await import(new URL('well-sound.mjs',here).href);wellOpts.sound=makeSounds(()=>Sound.on&&Sound.ctx?{ctx:Sound.ctx,out:Sound.master}:null);return well;}).catch(e=>{console.warn('Havoc: the 3D wheel is not available here, using the flat one.',e?.message||e);return well=null;}));
     // Right-click ring (2026-12-21, user: "what if right click opened a radial ... so it's a clean screen", then
     // "disappear"): on a computer the playground hides its toolbar and every tool lives in a wheel that opens where you
     // aim. 2026-12-22 the wheel was redesigned with the user (A3 on the design canvas): groups on the inner ring, the open
@@ -2264,8 +2290,22 @@
         };
         frame(still?90:1);
       }
-      cv.addEventListener('contextmenu',e=>{e.preventDefault();open(e.clientX,e.clientY);});
-      api.openRadial=(x=innerWidth/2,y=innerHeight/2)=>open(x,y);
+      Object.assign(wellOpts,{
+        host:root,groups:NAMES.map((name,i)=>({name,icon:I[GICON[i]]})),tools:i=>toolsOf(i).map(meta),current:()=>{const b=hud.querySelector('.tooltray .on');return b?meta(b):null;},
+        size:{get:()=>S.brush,set:n=>{S.brush=n;const big=hud.querySelector('.size input');if(big)big.value=n;}},pick:t=>t.src.click(),closed:()=>{radial=null;},
+        pageColor:()=>textureBackdrop,page:pageAt,spill:b=>arsenal?.spill(b),rubble:(x,y,r0,r1,hit,tones)=>arsenal?.rubble(x,y,r0,tones,hit?.color),
+        shake:(x,y)=>{for(const c of [cv,textureCanvas,airCv])if(c)c.style.transform=x||y?`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`:'';}});
+      const wellCss=()=>{if(well&&!root.querySelector('style[data-well]'))root.append(Object.assign(document.createElement('style'),{textContent:well.css}));const s=root.lastElementChild;if(s?.tagName==='STYLE')s.dataset.well='';};
+      setTimeout(loadWell,350);
+      async function openWheel(x,y){
+        // asked for before it has loaded: give it a moment rather than show a different wheel once
+        if(!well&&!softwareGL())await Promise.race([loadWell(),new Promise(r=>setTimeout(r,1500))]);
+        if(!api.active||!root)return;
+        if(!well)return open(x,y);
+        wellCss();radial=null;well.open(x,y);radial={close:()=>well?.close()};
+      }
+      cv.addEventListener('contextmenu',e=>{e.preventDefault();openWheel(e.clientX,e.clientY);});
+      api.openRadial=(x=innerWidth/2,y=innerHeight/2)=>openWheel(x,y);
     }
     function organizeTools(){
       hud.classList.add('unified');
@@ -2503,7 +2543,7 @@
     function stop() {
       if (!api.active) return;
       closeLab?.();
-      radial = null; api.openRadial = null;
+      well?.close(true); radial = null; api.openRadial = null;
       api.active = false; run++; cancelAnimationFrame(raf); down = false; ready = false;
       if (!AMBIENT) document.documentElement.classList.remove('havoc-open');
       if (unTilt) { const u = unTilt; unTilt = null; u(); }

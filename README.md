@@ -23,7 +23,7 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
 **Available now**
 
 - **Wreck a real page.** Text, cards, pictures and panels become materials: paper, wood, glass, metal. They crack, bend, burn and fall.
-- **A clean screen.** On a computer there's no toolbar. Right-click where you're aiming and the tools open in a wheel around the pointer, each tile running a tiny live version of what it does; scroll to change the size.
+- **A clean screen.** On a computer there's no toolbar. Right-click where you're aiming and a hole punches through the page, with the tools set round it under glass, each in a small live scene of what it does; scroll to change the size. That wheel is 3D and needs a graphics card; without one a flat wheel opens instead.
 - **Physical tools.** Shoot, drop weights, grab, dent, blast, fracture, cut with a knife, heat with a laser, pull with gravity, or open a black hole.
 - **Materials.** Paint fire, water, lava, ice, snow, sand, oil, acid, steam, gunpowder, lightning and fireworks. Water soaks into paper, puts fires out and drains through gaps.
 - **Photos fall apart into their own pixels.** Shots leave burnt holes, and the pixels that come loose keep their colour and pile up on the ledge below.
@@ -62,7 +62,7 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
   </tr>
 </table>
 
-<p align="center"><img src="docs/assets/screenshots/ring.webp" alt="The Havoc tool wheel open over the page: six groups (Physical, Destruction, Materials, World, Forces, Controls) round a centre showing Fire, Spreads and burns, size 6. The Materials group is open, its 17 tools wrapped round the outside, each tile with a faint live effect: flames, pooled water, lava, sand trickling into a pile." width="460"><br><sub>Right-click opens the tool wheel where you're aiming. Each tile runs a tiny live version of what the tool does.</sub></p>
+<p align="center"><img src="docs/assets/screenshots/ring.webp" alt="The Havoc tool wheel: a glowing hole torn through the page, with pieces of the page floating round its edge. Seventeen glass-topped tiles round the outside each hold a small scene (flames, water, lava, ice crystals, brick, holly, an oil film). Six groups are carved into black stone inside them, and the middle shows the tool in hand over a pool of its own material." width="460"><br><sub>Right-click opens the tool wheel where you're aiming. Each tile runs a tiny live version of what the tool does.</sub></p>
 
 <img src="docs/assets/screenshots/photos.webp" alt="Two photos after real tool use: a cat photo with a burning hole and a rocket launch photo with two burnt shot holes, loose pixels scattered below.">
 <sub>Real photographs burn from a glowing edge. Photos: Stefan van der Walt (CC0) and SpaceX (public domain).</sub>
@@ -165,6 +165,7 @@ Two simulations share one world:
 
 - **Elements** runs loose matter in cells: water, fire, snow, lava, sand, smoke and heat. It runs in a worker.
 - **[Matter.js](https://brm.io/matter-js/)** moves everything solid that has come off the page: letters, beams, panes and shards.
+- **[Three.js](https://threejs.org)** draws the tool wheel, and is only loaded for it.
 
 | Path | What it is |
 | --- | --- |
@@ -172,6 +173,7 @@ Two simulations share one world:
 | `public/vendor/elements-core.js` | The simulation: cells, heat, water and solid bodies |
 | `public/vendor/elements-engine.js` | Reads the page into the simulation, draws it, and provides the tool ring and toolbar |
 | `public/simulation/` | Headless worlds, the Living DOM scanner and the lab experiments |
+| `public/vendor/well-wheel.mjs`, `havoc-well.mjs`, `well-*.mjs` | The 3D tool wheel: pointing and picking, the hole itself, the scenes in its tiles, its lettering and its sounds |
 | `public/vendor/havoc-engine.js` | Classic Physics, the original Matter.js-only mode |
 | `public/havoc-context.js`, `public/havoc-director.js` | Read what the page is about and add matching snow, water or plants |
 | `scripts/serve.mjs` | The static server used by `npm start` and the container |
@@ -184,7 +186,7 @@ Havoc is developed with a lot of help from AI coding assistants. Every change is
 
 ## Licence
 
-Havoc is released under the [MIT licence](LICENSE): use it, change it and share it, commercially or not, as long as the copyright notice comes along. Matter.js (MIT) and the sample photos (CC0 and public domain) keep their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Havoc is released under the [MIT licence](LICENSE): use it, change it and share it, commercially or not, as long as the copyright notice comes along. Matter.js and Three.js (MIT), the Chakra Petch typeface (SIL Open Font License) and the sample photos (CC0 and public domain) keep their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 
