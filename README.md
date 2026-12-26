@@ -27,7 +27,9 @@ It's a toy and a lab. The playground is for wrecking a page. The lab has 13 smal
 - **Physical tools.** Shoot, drop weights, grab, dent, blast, fracture, cut with a knife, heat with a laser, pull with gravity, or open a black hole.
 - **Materials.** Paint fire, water, lava, ice, snow, sand, oil, acid, steam, gunpowder, lightning and fireworks. Water soaks into paper, puts fires out and drains through gaps.
 - **Photos fall apart into their own pixels.** Shots leave burnt holes, and the pixels that come loose keep their colour and pile up on the ledge below.
-- **Escape restores everything.** Havoc draws the wreckage over the page and puts every element back when you leave.
+- **Space pauses the world.** The lab also pauses timed actions. Use **Step** to advance one physics tick while paused.
+- **Resize without starting over.** The playground fits the captured page into the window. Choose **Rebuild** to start fresh with the new page layout.
+- **Escape restores everything.** Close the tool wheel first if it’s open. Use **Unleash world** or **Shift+H** to play again.
 - **Pages to wreck.** Six made-up sites built for wrecking (a newspaper, a shop, a social feed, an encyclopedia article, a 90s homepage and a construction yard with real dirt, gravel and mud), a **Havoc this page** bookmark that brings Havoc to the site you're on, and, if you switch it on, a box that opens any web page inside Havoc.
 - **The lab.** 13 repeatable experiments with pause, frame stepping, slow motion and exportable diagnostics.
 - **Works on a phone.** A compact bottom bar keeps the tool you're holding and a size slider in reach.
