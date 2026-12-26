@@ -52,6 +52,8 @@ Launch the original Elements overlay on the home page. Open **Settings → Engin
 
 The sample is a separate side-view world. The marker points to the centre test cell. Mobile materials may leave it. Wet places two adjacent water cells and advances 60 ticks. Load applies a local force in simulation units. These actions do not change the host page.
 
+Headless checkpoints use IDs 32, 33 and 34 for fixed grass, soil and mud. The construction yard uses the same numbers for loose mud, gravel and dirt in its own page save format. Keep the two formats separate. Use material names when moving data between them.
+
 ## Register materials, replay and receive events
 
 ```js

@@ -4,7 +4,7 @@ import * as elements from '../vendor/elements-core.js';
 const factory = elements['default'] ?? globalThis[Symbol.for('havoc.elements.factory.v1')];
 export const apiVersion = '0.1.0';
 export const tickHz = 60;
-import {createRegistry} from './materials.mjs';
+import {createRegistry,firstFixed} from './materials.mjs';
 import {solidsFor} from './solids.mjs';
 export {createRegistry,materials} from './materials.mjs';
 export {createWorkerWorld} from './client.mjs';
@@ -50,7 +50,7 @@ function build(config,saved) {
   const spec=(config.registry??createRegistry()).export();
   const registry=createRegistry(spec.custom,spec.reactions);
   const random=randomStream(saved?integer(saved.random,'random',0,0xffffffff):seed);
-  let state=factory({headless:true,width,height,random});
+  let state=factory({headless:true,firstFixed,width,height,random});
   let solids=solidsFor(state,width,registry), busy=false;
   const listeners=new Map();
   const name=id=>registry.byId(id).name;
