@@ -3,7 +3,7 @@
   if (window.Havoc) return;
   const base = new URL('.', document.currentScript.src);
   const load = name => new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL('vendor/'+name,base);s.onload=resolve;s.onerror=()=>{s.remove();reject(Error('Missing '+name));};document.head.append(s);});
-  let pending=Promise.resolve(), mode='physics', disposed=false;
+  let pending=Promise.resolve(), mode=document.documentElement.hasAttribute('data-havoc-material-lab')?'elements':'physics', disposed=false;
   const notify = message => console.warn(message);
   window.CadenceIsland ||= {toast:notify};
   const TILT_KEY = 'havoc.tilt';
@@ -160,7 +160,7 @@
   function stop(){window.HavocFight?.stop();window.__elements?.stop();window.__havoc?.stop();}
   const open=m=>{pending=pending.catch(()=>{}).then(()=>start(m));return pending;};
   const switchMode=e=>open(e.detail==='elements'?'elements':'physics').catch(notify);
-  const key=e=>{if(e.shiftKey&&e.key.toLowerCase()==='h'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.isContentEditable&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){if(window.__elements?.active)return;e.preventDefault();if(window.__havoc?.active||window.HavocFight?.active)stop();else open(mode).catch(notify);}};
+  const key=e=>{if(!e.repeat&&e.shiftKey&&e.key.toLowerCase()==='h'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.isContentEditable&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){if(window.__elements?.active)return;e.preventDefault();if(window.__havoc?.active||window.HavocFight?.active)stop();else open(mode).catch(notify);}};
   addEventListener('havoc:mode',switchMode);addEventListener('keydown',key);
   window.Havoc={start:open,stop,world:()=>window.CadenceFX.world(),dispose(){disposed=true;stop();window.__fx?.stop();removeEventListener('havoc:mode',switchMode);removeEventListener('keydown',key);removeEventListener('havoc:fx',window.__havocFx);window.CadenceTilt.detach();}};
 })();

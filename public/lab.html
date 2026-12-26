@@ -27,9 +27,58 @@ impact:["Glass impact","Release the metal block toward the glass; inspect fractu
 for(const [k,v] of Object.entries(experiments))select.add(new Option(v[0],k));
 let world,director,timer,epoch=0,busy=false;
 const posts={collapse:.43,support:.6}; // experiments with a removable post, and how far down to find it
-let autoPost;
+let autoPost, pausedAt=null, startedAt=0;
+const pause=document.querySelector('#pause');
+const jobs=new Set();
+const elapsed=()=>(pausedAt??performance.now())-startedAt;
+// Schedule on the experiment's running time. Pausing also suspends the
+// automatic cuts, drops and repeated heating, even through the Space key.
+function schedule(job){
+  job.timer=setTimeout(()=>{
+    if(!jobs.delete(job)||!world?.active)return;
+    job.run();
+  },Math.max(0,job.due-elapsed()));
+}
+function later(ms,run){
+  const job={due:elapsed()+ms,run};
+  jobs.add(job);
+  if(pausedAt===null)schedule(job);
+  return job;
+}
+function cancel(job){
+  if(jobs.delete(job))clearTimeout(job.timer);
+}
+addEventListener('elements:pause',e=>{
+  if(e.detail.world!==world)return;
+  const now=performance.now();
+  if(e.detail.paused){
+    pausedAt=now;
+    for(const job of jobs)clearTimeout(job.timer);
+  }else{
+    if(pausedAt!==null)startedAt+=now-pausedAt;
+    pausedAt=null;
+    for(const job of jobs)schedule(job);
+  }
+  pause.setAttribute('aria-pressed',String(e.detail.paused));
+});
+function stopExperiment(){
+  for(const job of jobs)cancel(job);
+  pausedAt=null;
+  pause.setAttribute('aria-pressed','false');
+  epoch++;
+  clearInterval(timer);
+  director?.stop();
+  director=null;
+  world=null;
+}
+addEventListener('elements:stopped',e=>{
+  if(e.detail.world!==world)return;
+  stopExperiment();
+  removePost.disabled=true;
+  out.textContent='Restored';
+});
 // Wrecking the stage by hand keeps the post until its button is pressed.
-document.addEventListener('pointerdown',e=>{const r=stage.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)clearTimeout(autoPost);},true);
+document.addEventListener('pointerdown',e=>{const r=stage.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)cancel(autoPost);},true);
 const removePost=document.querySelector('#remove-post');
 removePost.onclick=()=>{
   if(!world?.active)return;
@@ -40,9 +89,11 @@ removePost.onclick=()=>{
 function reset(){
   removePost.hidden=!(select.value in posts);
   removePost.disabled=true;
-clearTimeout(autoPost);samples=[];dropMode=false;epoch++;clearInterval(timer);director?.stop();director=null;Havoc.stop();world?.stop();world=null;stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
+  stopExperiment();
+  samples=[];dropMode=false;Havoc.stop();
+  stage.innerHTML=experiments[select.value][2];document.querySelector('#instructions').textContent=experiments[select.value][1];out.textContent='Ready. Measurements are whole-world unless marked local.';}
 let samples=[],dropMode=false;
-document.querySelector('#pause').onclick=()=>world?.set({paused:!world.options.paused});
+pause.onclick=()=>world?.set({paused:!world.options.paused});
 const intensity=document.querySelector('#intensity');
 intensity.oninput=()=>{document.querySelector('#intensityValue').textContent=intensity.value+'%';world?.set({intensity:Number(intensity.value)/100});};
 for(const [id,kind,power] of [['blast','blast',1],['pull','force',-6],['heat','heat',1000]])document.querySelector('#'+id).onclick=async()=>{if(!world?.active){out.textContent='Starting experiment…';await startExperiment();}if(!world?.active){out.textContent='Simulation not ready. Press Run experiment and check for errors.';return;}const r=stage.getBoundingClientRect();world.worldEffect(kind,r.left+r.width/2,r.top+r.height/2,Math.min(r.width,r.height)*.22,power);};
@@ -50,13 +101,18 @@ document.querySelector('#step').onclick=()=>world?.singleStep();
 document.querySelector('#speed').onchange=e=>world?.labSpeed(Number(e.target.value));
 document.querySelector('#export').onclick=()=>{const blob=new Blob([JSON.stringify({experiment:select.value,samples},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='havoc-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};document.querySelector('#drop').onclick=async()=>{if(!world?.active)await startExperiment();if(!world?.active)return;dropMode=true;out.textContent='Click an object to release it.';};document.addEventListener('pointerdown',e=>{if(!dropMode||!world?.active)return;const r=stage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;dropMode=false;e.stopImmediatePropagation();e.preventDefault();world.dropAt(e.clientX,e.clientY);},true);
 select.onchange=reset;document.querySelector('#reset').onclick=reset;
-async function startExperiment(){if(busy)return;busy=true;reset();if(stage.getBoundingClientRect().top<0||stage.getBoundingClientRect().bottom>innerHeight)stage.scrollIntoView({block:'start'});out.textContent='Starting simulation…';const token=epoch;try{await Havoc.start('elements');if(token!==epoch){Havoc.stop();return}world=window.__elements;if(!world)throw Error('Engine unavailable');world.set({renderStyle:4,sharp:true,glow:.7,paused:false,intensity:Number(intensity.value)/100});world.labSpeed(Number(document.querySelector('#speed').value));const r=stage.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,M=world.M,k=select.value;
+async function startExperiment(){if(busy)return;busy=true;reset();if(stage.getBoundingClientRect().top<0||stage.getBoundingClientRect().bottom>innerHeight)stage.scrollIntoView({block:'start'});out.textContent='Starting simulation…';const token=epoch;try{await Havoc.start('elements');if(token!==epoch){Havoc.stop();return}world=window.__elements;if(!world?.active){world=null;out.textContent='Restored';return}world.set({renderStyle:4,sharp:true,glow:.7,paused:false,intensity:Number(intensity.value)/100});world.labSpeed(Number(document.querySelector('#speed').value));const r=stage.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,M=world.M,k=select.value;
 out.textContent='Simulation running. Preparing experiment…';
 world.labBounds(r.left+2,r.top+2,r.right-3,r.bottom-3);
 const initial=await world.stats_();if(token!==epoch)return;
-const later=(ms,f)=>setTimeout(()=>{if(token===epoch)f()},ms);
+startedAt=pausedAt??performance.now();
 const drop=(el,...motion)=>{const b=el.getBoundingClientRect();world.dropAt(b.left+b.width/2,b.top+b.height/2,...motion);};
 const pieces=[...stage.children];
+// Resolve delayed effects against the current stage, which may have resized.
+const stagePoint=fy=>{
+  const b=stage.getBoundingClientRect();
+  return [b.left+b.width/2,b.top+b.height*fy];
+};
 removePost.disabled=!(k in posts);
 if(k==='collapse'){
   world.fillBasin(r.left+8,r.top+r.height*.78,r.right-8,r.bottom-8);
@@ -64,9 +120,9 @@ if(k==='collapse'){
   world.dropAt(x,r.top+r.height*.15);
   world.dropAt(x,r.top+r.height*.43);
 }
-if(k in posts)autoPost=setTimeout(()=>{if(token===epoch && !removePost.disabled)removePost.click()},2000);
+if(k in posts)autoPost=later(2000,()=>{if(!removePost.disabled)removePost.click()});
 if(k==='snow'){for(let j=0;j<18;j++)world.spawn(r.left+r.width*(.06+j*.05),r.top+r.height*.08,M.SNOW,5,1);}
-if(k==='bridge')later(900,()=>world.clearAt(x,r.top+r.height*.6,r.width*.045));
+if(k==='bridge')later(900,()=>world.clearAt(...stagePoint(.6),r.width*.045));
 if(k==='displace'||k==='float'){
   world.fillBasin(r.left+8,r.top+r.height*(k==='float'?.55:.7),r.right-8,r.bottom-8);
   later(1000,()=>pieces.forEach(el=>drop(el)));
@@ -74,15 +130,15 @@ if(k==='displace'||k==='float'){
 if(k==='domino'){pieces.slice(1).forEach(el=>drop(el));later(900,()=>drop(pieces[0],2,0,.04));}
 if(k==='heavy'){pieces.slice(1).forEach(el=>drop(el));later(600,()=>drop(pieces[0]));}
 if(k==='impact')later(600,()=>drop(pieces[0]));
-if(k==='glass')later(600,()=>world.heatAt(x,y,1100,3));
+if(k==='glass')later(600,()=>world.heatAt(...stagePoint(.5),1100,3));
 if(k==='ice'){
   world.spawn(x,r.top+r.height*.3,M.ICE,22,1);
-  const warm=()=>{world.heatAt(x,r.bottom-40,70,6);later(250,warm);};
+  const warm=()=>{world.heatAt(...stagePoint(1-40/r.height),70,6);later(250,warm);};
   later(1800,warm);
 }
 if(k==='photo'){world.clearAt(x,y,Math.max(12,r.width*.04));world.heatAt(x,y,500,2);}
 if(k==='context')director=HavocDirector.start(world,{mode:'living',intensity:.5});
-const start=performance.now();let pending=false;timer=setInterval(async()=>{if(pending||token!==epoch||!world?.active)return;pending=true;try{const s=await world.stats_();if(token!==epoch||!s)return;samples.push({elapsed:performance.now()-start,...s,texture:{...world.textureStats}});if(samples.length>1200)samples.shift();out.textContent=['Elapsed: '+((performance.now()-start)/1000).toFixed(1)+' s','Page cells: '+(s.counts[M.PAGE]||0)+' (initial '+(initial?.counts[M.PAGE]||0)+')','Structural owners: '+JSON.stringify(s.structures||[]),'Rigid fragments: '+s.sprites+' | Released entries: '+s.released,'Water: '+(s.counts[M.WATER]||0)+' | Ice: '+(s.counts[M.ICE]||0)+' | Snow: '+(s.counts[M.SNOW]||0),'Texture captures: '+(world.textureStats?.captures??0)+' | Textured fragment cells: '+(world.textureStats?.fragmentCells??0),'Damage mask: '+(world.textureStats?.maskWidth??0)+' × '+(world.textureStats?.maskHeight??0),'Simulation: '+Number(s.stepMs).toFixed(2)+' ms | Render: '+Number(s.renderMs).toFixed(2)+' ms'].join('\n')}finally{pending=false}},500);
+let pending=false;timer=setInterval(async()=>{if(pending||token!==epoch||!world?.active||pausedAt!==null)return;pending=true;try{const s=await world.stats_();if(token!==epoch||!s)return;samples.push({elapsed:elapsed(),...s,texture:{...world.textureStats}});if(samples.length>1200)samples.shift();out.textContent=['Elapsed: '+((elapsed())/1000).toFixed(1)+' s','Page cells: '+(s.counts[M.PAGE]||0)+' (initial '+(initial?.counts[M.PAGE]||0)+')','Structural owners: '+JSON.stringify(s.structures||[]),'Rigid fragments: '+s.sprites+' | Released entries: '+s.released,'Water: '+(s.counts[M.WATER]||0)+' | Ice: '+(s.counts[M.ICE]||0)+' | Snow: '+(s.counts[M.SNOW]||0),'Texture captures: '+(world.textureStats?.captures??0)+' | Textured fragment cells: '+(world.textureStats?.fragmentCells??0),'Damage mask: '+(world.textureStats?.maskWidth??0)+' × '+(world.textureStats?.maskHeight??0),'Simulation: '+Number(s.stepMs).toFixed(2)+' ms | Render: '+Number(s.renderMs).toFixed(2)+' ms'].join('\n')}finally{pending=false}},500);
 }catch(e){out.textContent=String(e)}finally{busy=false}}
 document.querySelector('#run').onclick=startExperiment;
 reset();

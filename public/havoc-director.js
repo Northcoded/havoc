@@ -15,25 +15,26 @@ const doing={water:'filling',snow:'snowing',plant:'growing',fire:'smouldering',s
 function start(world,{mode='ambient',intensity=.35}={}){
 let entries=[],timer,last=0,cursor=0,budget=0,stopped=false,generation=0;const pop={},busy=new Set();
 const labelOf=el=>{const h=el.querySelector?.('h1,h2,h3,h4,figcaption');return (h?.textContent||'').trim().slice(0,40);};
-const refresh=()=>{const seen=new Map();entries=[];for(const e of root.HavocContext.scan()){if(!['alt','text'].includes(e.source))continue;const anchor=e.element.closest('article,figure,section')||e.element;let keys=seen.get(anchor);if(!keys)seen.set(anchor,keys=new Set());for(const c of e.concepts){if(!names[c.concept]||keys.has(c.concept))continue;keys.add(c.concept);entries.push({element:anchor,concept:c.concept,confidence:c.confidence||.5,label:labelOf(anchor),active:false});}}entries=entries.slice(0,40);};
+const bounds=el=>world.sceneRect?.(el)??el.getBoundingClientRect();
+const refresh=()=>{const seen=new Map();entries=[];for(const e of root.HavocContext.scan()){if(!['alt','text'].includes(e.source))continue;const anchor=e.element.closest('article,figure,section')||e.element;let keys=seen.get(anchor);if(!keys)seen.set(anchor,keys=new Set());for(const c of e.concepts){if(!names[c.concept]||keys.has(c.concept))continue;keys.add(c.concept);entries.push({element:anchor,concept:c.concept,confidence:c.confidence||.5,label:labelOf(anchor),active:false});}}entries=entries.slice(0,40);for(const e of entries)bounds(e.element);};
 const CELL=()=>world.CELL||4;
-const area=r=>Math.max(1,(r.width*(r.bottom-r.top))/CELL()**2);
+const area=r=>Math.max(1,(r.width*(r.bottom-r.top))/(CELL()**2*(r.sx??1)*(r.sy??1)));
 const clampX=x=>Math.max(3,Math.min(innerWidth-3,x)),clampY=y=>Math.max(3,Math.min(innerHeight-3,y));
 const spawn=(x,y,id,rad,chance,lo,hi)=>{world.spawn(clampX(x),clampY(y),id,rad,chance,lo,hi);budget++;};
 async function act(e){
-  const r=e.element.getBoundingClientRect(),name=names[e.concept],id=world.M?.[name];
+  const r=bounds(e.element),name=names[e.concept],id=world.M?.[name];
   if(id===undefined||!e.element.isConnected||r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth){e.active=false;return;}
   if(mode==='ambient'&&name!=='SNOW')return;
   const g=generation,rect={left:r.left,top:Math.max(0,r.top-24),right:r.right,bottom:r.bottom};
-  const n=await world.count(rect,id);if(stopped||g!==generation||!world.active||!Number.isFinite(n))return;
+  const n=await world.count(rect,id);if(stopped||world.options?.paused||g!==generation||!world.active||!Number.isFinite(n))return;
   pop[name]=n;const k=intensity*Math.min(1,.4+e.confidence),rnd=Math.random;
   const cap={WATER:.38,SNOW:.1,PLANT:.06,FIRE:.004,STONE:.012}[name]*area(r)*Math.max(.25,intensity/.6);
   if(n>=cap){e.active=n>0;return;}
   // water that got out over a rim isn't in the card's count: keep the whole screen in check too, so it never floods the page
-  if(name==='WATER'){const all=await world.count({left:0,top:0,right:innerWidth,bottom:innerHeight},id);if(stopped||g!==generation||!Number.isFinite(all)||all>=cap*1.3){e.active=n>0;return;}}
+  if(name==='WATER'){const all=await world.count({left:0,top:0,right:innerWidth,bottom:innerHeight},id);if(stopped||world.options?.paused||g!==generation||!Number.isFinite(all)||all>=cap*1.3){e.active=n>0;return;}}
   e.active=true;
   // poured in just above its own surface, from the bottom up: dropped from high in the card it pooled on the letters first
-  if(name==='WATER'){const level=n/Math.max(1,r.width/CELL())*CELL();spawn(r.left+r.width*(.2+rnd()*.6),r.bottom-10-level,id,4,1,5,12);}
+  if(name==='WATER'){const level=n/Math.max(1,r.width/(CELL()*(r.sx??1)))*CELL();spawn(r.left+r.width*(.2+rnd()*.6),r.bottom-(10+level)*(r.sy??1),id,4,1,5,12);}
   else if(name==='SNOW'){for(let q=0;q<3;q++)if(rnd()<.4+k)spawn(r.left+rnd()*r.width,r.top-14,id,0,1,5,12);}
   else if(name==='PLANT'){if(rnd()<.5*k+.15){const left=rnd()<.5;spawn((left?r.left+6:r.right-6)+(rnd()-.5)*10,r.bottom-6-rnd()*(r.bottom-r.top)*.5,id,1,.7,50,80);}}
   else if(name==='FIRE'){

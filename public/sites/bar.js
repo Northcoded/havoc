@@ -18,9 +18,23 @@
   </style><div class="hv-bar"><a href="${root}sites.html">← Pages to wreck</a><button type="button">Unleash world</button></div>`;
   const go = bar.querySelector('button');
   const load = () => new Promise((res, rej) => { if (window.Havoc) return res(); const s = document.createElement('script'); s.src = new URL('havoc.js', root); s.onload = res; s.onerror = () => rej(new Error('Havoc did not load')); document.head.append(s); });
+  const restore = () => {
+    bar.querySelector('.hv-bar').classList.remove('live');
+    go.textContent = 'Unleash world';
+  };
+  addEventListener('elements:ready', e => {
+    if (e.detail.world === window.__elements) bar.querySelector('.hv-bar').classList.add('live');
+  });
+  addEventListener('elements:stopped', e => {
+    if (e.detail.world === window.__elements) restore();
+  });
   go.onclick = async () => {
     go.textContent = 'Loading…';
-    try { await load(); await window.Havoc.start('elements'); bar.querySelector('.hv-bar').classList.add('live'); }
+    try {
+      await load();
+      await window.Havoc.start('elements');
+      if (!window.__elements?.active) restore();
+    }
     catch (e) { go.textContent = 'Unleash world'; console.error(e); }
   };
   // right-click before the world is running starts it, so the browser's own menu doesn't pop up on a page made for wrecking
@@ -29,7 +43,5 @@
     e.preventDefault();
     if (!bar.querySelector('.hv-bar').classList.contains('live') && go.textContent !== 'Loading…') go.click();
   });
-  // when the world closes (Escape), the button comes back
-  addEventListener('keydown', e => { if (e.key === 'Escape') setTimeout(() => { if (!window.__elements?.active) { bar.querySelector('.hv-bar').classList.remove('live'); go.textContent = 'Unleash world'; } }, 300); });
   document.body.append(bar);
 })();
