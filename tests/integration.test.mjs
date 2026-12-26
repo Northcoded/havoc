@@ -77,3 +77,43 @@ test('worker orders requests, rejects invalid batches and transfers independent 
   } finally {worker.dispose();}
   await assert.rejects(worker.save());
 });
+
+test('every writable material survives checkpoints, including airborne fixed supports',()=>{
+  const registry=createRegistry();
+  for(const key of Object.keys(materials)){
+    const m=registry.get(key);
+    if(!m.writable)continue;
+    const w=createWorld({width:10,height:10,seed:1});
+    w.addMaterial(key,4,1);
+    for(const tick of [1,10,120]){
+      w.stepTicks(tick-w.tick);
+      if(m.fixed){
+        assert.equal(w.getMaterial(4,1),key,key+' moved or changed at tick '+tick);
+        assert.equal(w.getStrength(4,1),m.strength);
+      }
+      const saved=w.save();
+      const copy=restore(JSON.parse(JSON.stringify(saved)));
+      assert.deepEqual(copy.save(),saved,key+' at tick '+tick);
+      copy.dispose();
+    }
+    w.dispose();
+  }
+});
+
+test('water cannot turn fixed mud into grass through the page dirt rule',async()=>{
+  const w=createWorld({width:8,height:8,seed:1});
+  for(let x=0;x<8;x++){
+    w.addMaterial('mud',x,7);
+    w.addMaterial('water',x,6);
+  }
+  const worker=await createWorkerWorld({},w.save());
+  try {
+    w.stepTicks(120);
+    await worker.advance(120);
+    for(let x=0;x<8;x++)assert.equal(w.getMaterial(x,7),'mud');
+    assert.ok(w.getMoisture(4,7)>0);
+    const copy=restore(await worker.save());
+    assert.deepEqual(copy.save(),w.save());
+    copy.dispose();
+  } finally { worker.dispose(); w.dispose(); }
+});

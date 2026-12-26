@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { performance } from 'node:perf_hooks';
 
 const source = readFileSync(new URL('../public/vendor/elements-core.js', import.meta.url), 'utf8');
-function world(seed=12345) {
+function world(seed=12345,saved) {
   const W=64,H=64,N=W*H;
   const math=Object.create(Math);
   math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -18,9 +18,9 @@ function world(seed=12345) {
   send({t:'opt',key:'lights',value:false});
   const grid=new Uint8Array(N);
   grid.fill(7,(H-1)*W);
-  send({t:'init',gen:1,W,H,grid,colR:new Uint8Array(N),colG:new Uint8Array(N),colB:new Uint8Array(N),owner:new Uint16Array(N),layer:new Uint8Array(N),boxOf:new Uint16Array(N),boxCol:[],bodyBg:[12,17,28],els:[]});
+  send({t:'init',gen:1,W,H,grid,saved,colR:new Uint8Array(N),colG:new Uint8Array(N),colB:new Uint8Array(N),owner:new Uint16Array(N),layer:new Uint8Array(N),boxOf:new Uint16Array(N),boxCol:[],bodyBg:[12,17,28],els:[]});
   const bufs={buf:new ArrayBuffer(N*4),lbuf:new ArrayBuffer(N*4),ov:new ArrayBuffer(N*4),heat:new ArrayBuffer(N*4),solid:new ArrayBuffer(N)};
-  return {grid,frame(input=[]){return send({t:'frame',gen:1,bufs,view:{top:0,viewH:H},input});},count(m){return send({t:'count',id:1,m,rect:[0,0,W,H]}).n;}};
+  return {grid,save(){return send({t:'save'}).data;},frame(input=[]){return send({t:'frame',gen:1,bufs,view:{top:0,viewH:H},input});},count(m){return send({t:'count',id:1,m,rect:[0,0,W,H]}).n;}};
 }
 test('seeded Elements simulation is repeatable',()=>{
   const a=world(),b=world();
@@ -37,4 +37,14 @@ test('water falls and remains in a closed basin',()=>{
   for(let i=0;i<70;i++)w.frame();
   expect(w.count(2)).toBeGreaterThan(0);
   expect(w.grid.slice(32*64).includes(2)).toBe(true);
+});
+
+test('page saves round-trip loose yard terrain independently of fixed supports',()=>{
+  const w=world();
+  const yard=[32,33,34];
+  w.grid.set(yard,100);
+  const restored=world(12345,w.save());
+  assert.deepEqual(Array.from(restored.grid.slice(100,103)),yard);
+  restored.frame();
+  assert.ok(restored.count(33)>0);
 });

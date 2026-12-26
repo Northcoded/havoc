@@ -9,21 +9,24 @@ function ENGINE(env) {
         KELP=26,
         PAD=27, HOLO=28;    // Cadence (2026-11-20): a lily pad, floating on the surface of a deep pool   // Cadence (2026-11-19): weed that grows up from the floor of a deep pool   // Cadence (2026-11-19): a picture's own pixels, as grains that pour (PIXEL) and, melted, a coloured liquid (DRIP)
   const FIREWORK=30, LIGHTNING=31;
-  // the construction yard (2026-12-22): wet earth, loose stones, dry earth
+  // IDs 32–255 in a headless checkpoint belong to the fixed-solid registry.
+  // The yard has its own page-only terrain. Never apply its rules (including
+  // reactions initiated by a neighbouring liquid) to a registered support.
+  const headless = !!env.headless;
+  const firstFixed = headless ? env.firstFixed : 256;
   const MUD=32, GRAVEL=33, DIRT=34;
   const fluid = new Uint8Array(40), gas = new Uint8Array(40), dens = new Uint8Array(40);
   fluid[WATER]=fluid[OIL]=fluid[LAVA]=fluid[ACID]=1; gas[STEAM]=gas[FIRE]=gas[SMOKE]=gas[FUME]=1;
   dens[OIL]=1; dens[WATER]=2; dens[ACID]=2; dens[LAVA]=3; dens[SAND]=4; dens[ASH]=4; dens[POWDER]=4; dens[SNOW]=1;
   fluid[DRIP]=1; dens[PIXEL]=4; dens[DRIP]=3;
-  dens[MUD]=4; dens[GRAVEL]=6; dens[DIRT]=4;
+  if (!headless) { dens[MUD]=4; dens[GRAVEL]=6; dens[DIRT]=4; }
   // soft: a falling body sinks into it and pushes it aside instead of landing on top (snow, and now mud: that's a rut)
-  const soft = new Uint8Array(40); soft[SNOW]=soft[MUD]=1;
+  const soft = new Uint8Array(40); soft[SNOW]=1; if (!headless) soft[MUD]=1;
   // drawn by the page as smooth shapes in Havoc (the cells still do the physics)
   const SMOOTH = new Uint8Array(40); SMOOTH[SNOW]=SMOOTH[WATER]=SMOOTH[SAND]=SMOOTH[DIRT]=SMOOTH[GRAVEL]=SMOOTH[MUD]=1;
   // Cadence (2026-11-25): holo glitter. Grains that pile like sand; each frame their colour is read from a foil sheet that
   // holospot rendered (msg 'holo'), at a spot that drifts with time and with tilt, so the pile shimmers
   dens[HOLO]=4; let holoSheet = null, holoSize = 0, holoShift = 0;
-  const headless = !!env.headless;
   const R = env.random ?? Math.random, rr = (a, b) => a + ((R() * (b - a)) | 0);
   const CARDINAL = [[0,-1],[-1,0],[1,0],[0,1]];
   const N8 = [[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
@@ -1052,7 +1055,7 @@ function ENGINE(env) {
         const x0 = cx << CS, x1 = Math.min(W, x0 + CSZ);
         for (let kk = x0; kk < x1; kk++) {
           const x = ltr ? kk : x1 - 1 - (kk - x0), i = y * W + x, m = grid[i];
-          if (m === E || m === STONE || m === WOOD || m === PAGE || m === WIRE || m === SURF || stamp[i] === tick) continue;
+          if (m === E || m >= firstFixed || m === STONE || m === WOOD || m === PAGE || m === WIRE || m === SURF || stamp[i] === tick) continue;
           if (KEEP[m] || (life[i] && (m === SAND || m === GLASS))) {
             awakeNext[ci] = 1; if (cx > 0) awakeNext[ci - 1] = 1; if (cx < CW - 1) awakeNext[ci + 1] = 1; if (ci >= CW) awakeNext[ci - CW] = 1;
           }
@@ -1104,7 +1107,8 @@ function ENGINE(env) {
               // over a burnt-through patch of a wall, water seeps out the back of the page
               if (opts.materialAware && burntAt[i] && layer[i] === 1 && wallBox[boxOf[i]] && R() < 0.08) { set(x, y, E); break; }   // was .015: a burnt hole held water like a tray
               // water soaks into dry earth it touches (from this side too: a settled heap of dirt is asleep)
-              { const j = randN(x, y); if (j >= 0 && grid[j] === DIRT && R() < 0.2) { setI(j, MUD, 255); if (R() < 0.7) { set(x, y, E); break; } } }
+              // Keep the same random draw for seeded worlds without yard terrain.
+              { const j = randN(x, y); if (!headless && j >= 0 && grid[j] === DIRT && R() < 0.2) { setI(j, MUD, 255); if (R() < 0.7) { set(x, y, E); break; } } }
               // Rain on snow (2026-12-22, user: melt it): water soaks down into a drift and melts what it touches, and the
               // meltwater runs off. Before, rain sat on top of the snow like a blue blanket and mixed into confetti.
               // Each drop carries a little warmth (life counts what it has used): it melts at most three cells, and meltwater
@@ -4294,7 +4298,7 @@ function ENGINE(env) {
       const n = dv.getUint32(4); let p = 8;
       for (let k = 0; k < n && p + 9 <= ab.byteLength; k++, p += 9) {
         const i = dv.getUint32(p); if (i >= N) continue;
-        const m = dv.getUint8(p + 4); if (m >= 32 || m === WIRE || m === BULB) continue;
+        const m = dv.getUint8(p + 4); if (m > DIRT || m === WIRE || m === BULB) continue;
         grid[i] = m; life[i] = dv.getUint8(p + 5); colR[i] = dv.getUint8(p + 6); colG[i] = dv.getUint8(p + 7); colB[i] = dv.getUint8(p + 8);
         pristine[i] = 0; owner[i] = 0;
       }

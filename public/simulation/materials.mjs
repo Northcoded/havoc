@@ -30,7 +30,8 @@ const presets={
   water:{heatCapacity:4.18},ice:solid(.92,1,2,.02),snow:{density:.15},
   sand:{density:1.6,permeability:.85},oil:{density:.8,flammability:1}
 };
-const fixed=id=>id===5||id===7||id>=32;
+export const firstFixed=materials.grass;
+const fixed=id=>id===5||id===7||id>=firstFixed;
 export function createRegistry(custom=[],reactions=[]) {
   const ids={...materials}, entries=[], rules=[];
   function add(name,props) {

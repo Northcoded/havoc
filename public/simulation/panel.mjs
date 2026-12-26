@@ -94,8 +94,10 @@ export function openPanel(root,stats,closed) {
   };
   $('#worker').onclick=async()=>{
     $('#worker').disabled=true;
-    const checkpoint=w.save(),local=restore(checkpoint);
+    let local;
     try {
+      const checkpoint=w.save();
+      local=restore(checkpoint);
       worker=await createWorkerWorld({},checkpoint);
       if(dead)return;
       const t=performance.now();
@@ -105,7 +107,7 @@ export function openPanel(root,stats,closed) {
       const same=JSON.stringify(await worker.save())===JSON.stringify(local.save());
       $('#results').textContent=(same?'Pass':'Fail')+' · 120 ticks · '+fmt(elapsed)+' ms including round trip';
     } catch { $('#results').textContent='Worker unavailable or replay failed'; }
-    finally {local.dispose();worker?.dispose();$('#worker').disabled=false;}
+    finally {local?.dispose();worker?.dispose();$('#worker').disabled=false;}
   };
   async function refresh(){
     if(reading)return;
