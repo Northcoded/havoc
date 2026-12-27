@@ -21,6 +21,16 @@ const assert=require('node:assert/strict');
     const ready=()=>page.locator('#elements-host .hud').waitFor({state:'attached'});
     const gone=()=>page.locator('#elements-host').waitFor({state:'detached'});
     const stats=()=>page.evaluate(()=>__elements.stats_());
+    // Wait for the worker to commit the edit and use that very snapshot.
+    async function untilStats(label,check){
+      const end=Date.now()+15000;
+      do{
+        const sample=await stats();
+        if(sample && check(sample))return sample;
+        await page.waitForTimeout(40);
+      }while(Date.now()<end);
+      assert.fail('Timed out waiting for '+label);
+    }
     const frames=()=>page.evaluate(()=>framesSent);
     const paused=()=>page.evaluate(()=>__elements.options.paused);
     const press=key=>page.keyboard.press(key);
@@ -85,15 +95,10 @@ const assert=require('node:assert/strict');
     await ready();
     await press('Space');
     await page.evaluate(()=>__elements.spawn(440,300,__elements.M.WATER,14,1));
-    await page.waitForFunction(()=>__elements.stats_().then(s=>s.counts[2]>0));
-    const wet=await stats();
-    const point=await page.evaluate(async()=>{
-      const xy=[];
-      for(let y=260;y<=340;y+=2)for(let x=400;x<=480;x+=2)xy.push(x,y);
-      const k=(await __elements.probe(xy)).indexOf(2);
-      return k<0?null:[xy[k*2]+1,xy[k*2+1]+1];
-    });
-    assert.ok(point);
+    assert.ok(await paused());
+    const wet=await untilStats('the complete water disk',s=>s.counts[2]===613);
+    const point=[441,301];
+    assert.equal(await page.evaluate(async xy=>(await __elements.probe(xy))[0],point),2);
     const card=()=>page.evaluate(()=>__elements.sceneRect(
       [...document.querySelectorAll('article')].find(el=>el.querySelector('h2')?.textContent==='Ocean basin')
     ));
@@ -119,11 +124,11 @@ const assert=require('node:assert/strict');
     assert.equal(await frames(),beforeHover);
     await press('5');
     await page.mouse.click(715,330);
-    await page.waitForFunction(async()=>(await __elements.probe([715,330]))[0]===2);
-    assert.ok((await stats()).counts[2]>wet.counts[2]);
+    await untilStats('the resized brush stroke',s=>s.counts[2]>wet.counts[2]);
+    assert.equal(await page.evaluate(async()=>(await __elements.probe([715,330]))[0]),2);
     assert.equal((await stats()).simulationSteps,wet.simulationSteps);
     await press('Space');
-    await page.waitForFunction(n=>__elements.stats_().then(s=>s.simulationSteps>n+2),wet.simulationSteps);
+    await untilStats('physics to advance',s=>s.simulationSteps>wet.simulationSteps+2);
     await press('Escape');
     await gone();
     console.log('ok resize retained',wet.counts[2],'water cells and aligned probes');
@@ -132,7 +137,7 @@ const assert=require('node:assert/strict');
     await page.selectOption('#experiment','collapse');
     await page.click('#run');
     await page.waitForSelector('#remove-post:enabled');
-    await page.waitForFunction(()=>__elements.stats_().then(s=>s.bodies.length===3));
+    await untilStats('the three test bodies',s=>s.bodies.length===3);
     await page.click('#pause');
     assert.ok(await paused());
     await page.waitForTimeout(300);
@@ -152,13 +157,13 @@ const assert=require('node:assert/strict');
     const water=await page.evaluate(async r=>(await __elements.probe([r.x+r.width*.5,r.y+r.height*.9]))[0],stage);
     assert.equal(water,2,'resized stage is aligned to the existing pool');
     await page.click('#step');
-    await page.waitForFunction(n=>__elements.stats_().then(s=>s.simulationSteps>n),a.simulationSteps);
+    await untilStats('physics to advance',s=>s.simulationSteps>a.simulationSteps);
     await page.waitForTimeout(200);
     assert.equal((await stats()).simulationSteps,a.simulationSteps+1);
     assert.equal(await frames(),count+1);
     await page.click('#pause');
     assert.equal(await paused(),false);
-    await page.waitForFunction(n=>__elements.stats_().then(s=>s.simulationSteps>n+2),a.simulationSteps);
+    await untilStats('physics to advance',s=>s.simulationSteps>a.simulationSteps+2);
     await press('Space');
     assert.ok(await paused());
     await press('Space');
