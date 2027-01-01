@@ -71,6 +71,8 @@ function ENGINE(env) {
   // a cell knocked out of a box: show the wall behind if the box sits in one, otherwise a hole
   // (a wall's own open background has nothing to knock out: only its rim makes a hole)
   const knock = i => { if (layer[i] === 1 && wallBox[boxOf[i]]) { if (rimCell[i]) hole[i] = 1; } else if (layer[i] === 1) vacate(i); else if (!(layer[i] === 2 && wallBox[boxOf[i]] && !boxGone[boxOf[i]])) hole[i] = 1; };   // a letter shot off a wall leaves the wall, not a hole
+  // the panel's own backing: bare wall, or the patch behind a letter that has gone (left out, burnt titles stayed as faint ghosts)
+  const backing = i => grid[i] !== PAGE && !hole[i] && (layer[i] === 1 || layer[i] === 2) && wallBox[boxOf[i]] && !boxGone[boxOf[i]];
   let rimCell = new Uint8Array(1);
   const vacate = i => { const w = inWall[boxOf[i]]; if (w && !boxGone[w]) { boxOf[i] = w; layer[i] = 1; } else hole[i] = 1; };
   function set(x, y, m, l) {
@@ -239,9 +241,9 @@ function ENGINE(env) {
       const x = i % W, y = i / W | 0; let open = 0, held = false;
       // flecks of panel left standing among the char (the burn takes most of a patch, not all of it) go with it: a bit of
       // wall mostly surrounded by burnt or open cells is not holding anything up
-      for (const j of [i - 1, i + 1, i - W, i + W]) if (j > W && j < N - W && onWall(j) && grid[j] === E) {
+      for (const j of [i - 1, i + 1, i - W, i + W]) if (j > W && j < N - W && grid[j] === E && backing(j)) {
         let c = 0; for (const n of N8) { const k = j + n[1] * W + n[0]; if (hole[k] || layer[k] === 0) c++; }
-        if (c >= 5 && R() < 0.05) { hole[j] = 1; wakeAt(j); }
+        if (c >= (layer[j] === 2 ? 3 : 5) && R() < 0.05) { hole[j] = 1; wakeAt(j); if (layer[j] === 2) { burntAt[j] = burntAt[i]; keep.push(j); } }
       }
       for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= N) continue; if (grid[j] === PAGE || onWall(j)) held = true; else if (grid[j] === E && !burntAt[j]) open++; }
       if (!held && open && R() < 0.02 + open * 0.015) {
@@ -442,6 +444,67 @@ function ENGINE(env) {
       else if (reach && grid[j]===EMBER && edge[j]) quench(j,reach-1);
     }
   }
+  // Water finds its own level inside things too (2027-01-01, user's screenshot: whole burning fronts glowing under a lake, each
+  // sealed from it by a crust of char or a heap of rubble). Every 20 steps, while something burns and there is a real pool, water is
+  // followed from the pool through crumbs, char, paper, loose pieces and trapped gaps, never above the pool's own level and
+  // never across open air. What it reaches is sunk: fire in there goes out unless open air is right beside it.
+  const SUNK_POOL = 120, SUNK_AIR = 1500, SUNK_REACH = 64;
+  let sunk = null, openAir = null, sunkQ = null, sunkSeen = null, sunkLevel = null, sunkOn = false;
+  function seep() {
+    if (!rigid || !opts.materialAware || simulationSteps % 20) return;
+    sunkOn = false;
+    if (!fireCount && !sprites.some(s => s.embers?.size)) return;
+    if (grid.indexOf(WATER) < 0) return;
+    if (!sunk || sunk.length !== N) { sunk = new Uint8Array(N); openAir = new Uint8Array(N); sunkSeen = new Uint8Array(N); sunkQ = new Int32Array(N); sunkLevel = new Int16Array(N); }
+    sunk.fill(0); openAir.fill(0); sunkSeen.fill(0);
+    const q = sunkQ, airy = t => t === E || t === FIRE || gas[t], layers = Array.from({ length: SUNK_REACH + 1 }, () => []);
+    // gather one connected patch, from cell i: 1 is air, 2 is water
+    const patch = (i, kind) => {
+      const is = kind === 1 ? j => airy(grid[j]) : j => grid[j] === WATER; let head = 0, tail = 0; q[tail++] = i; sunkSeen[i] = 1;
+      while (head < tail) {
+        const c = q[head++], x = c % W;
+        if (x > 0 && !sunkSeen[c - 1] && is(c - 1)) { sunkSeen[c - 1] = 1; q[tail++] = c - 1; }
+        if (x < W - 1 && !sunkSeen[c + 1] && is(c + 1)) { sunkSeen[c + 1] = 1; q[tail++] = c + 1; }
+        if (c >= W && !sunkSeen[c - W] && is(c - W)) { sunkSeen[c - W] = 1; q[tail++] = c - W; }
+        if (c + W < N && !sunkSeen[c + W] && is(c + W)) { sunkSeen[c + W] = 1; q[tail++] = c + W; }
+      }
+      return tail;
+    };
+    let pools = 0;
+    for (let i = 0; i < N; i++) {
+      if (sunkSeen[i]) continue; const t = grid[i];
+      if (airy(t)) { const n = patch(i, 1); if (n >= SUNK_AIR || i < W) for (let k = 0; k < n; k++) openAir[q[k]] = 1; }   // a smaller gap is a pocket: water gets into it
+      else if (t === WATER) {
+        const n = patch(i, 2); if (n < SUNK_POOL) continue; pools++;
+        // its level: where most of its surface lies, so a splash or a trickle down a wall doesn't raise it
+        const tops = []; let high = H; for (let k = 0; k < n; k++) { const c = q[k], y = (c / W) | 0; if (y < high) high = y; if (c >= W && airy(grid[c - W])) tops.push(y); }
+        tops.sort((a, b) => a - b); const level = tops.length > 3 ? tops[tops.length * .3 | 0] : high;
+        for (let k = 0; k < n; k++) { const c = q[k]; if (((c / W) | 0) >= level) { sunkLevel[c] = level; layers[0].push(c); } }
+      }
+    }
+    if (!pools) return;
+    // how hard each thing is to soak through; 0 is a wall
+    const cost = j => { const t = grid[j]; if (openAir[j]) return 0; if (t === PAGE) return shielded(j) || materialOf(els[owner[j]]?.material).burn <= .3 ? 0 : life[j] > 150 ? 1 : 2; return t === PIXEL || t === ASH || t === EMBER || t === SAND || t === DRIP || t === SURF || airy(t) ? 1 : 0; };
+    sunkSeen.fill(0); for (const c of layers[0]) sunkSeen[c] = 1;
+    for (let d = 0; d < SUNK_REACH; d++) for (const c of layers[d]) {
+      const x = c % W, level = sunkLevel[c];
+      for (const j of [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, c + W < N ? c + W : -1, ((c / W) | 0) > level ? c - W : -1]) {
+        if (j < 0 || sunkSeen[j]) continue; const k = cost(j); if (!k) continue;
+        sunkSeen[j] = 1; sunk[j] = 1; sunkLevel[j] = level; if (d + k <= SUNK_REACH) layers[d + k].push(j);
+      }
+    }
+    sunkOn = true;
+  }
+  function underPool(x, y) {
+    if (!sunkOn || !sunk[y * W + x]) return false;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && nx < W && ny >= 0 && ny < H && openAir[ny * W + nx]) return false; }
+    return true;
+  }
+  // Fire put out by the water in the heap around it: a black coal, and soaked paper beside it that won't catch again
+  function smother(i) {
+    const x = i % W; edge[i] = 0; hole[i] = 1; setI(i, PIXEL, rr(170, 215)); colR[i] = 58; colG[i] = 52; colB[i] = 48; moisture[i] = 200; hiss();
+    for (const j of [x ? i - 1 : -1, x + 1 < W ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < N && grid[j] === PAGE) { moisture[j] = Math.max(moisture[j], 150); damp.add(j); }
+  }
   // Fire needs air. An ember walled in by paper or char with water a cell or two away was still glowing at the bottom of a
   // flooded page (2026-12-23): water close by and no open air beside it puts it out.
   function drowned(x, y) {
@@ -456,6 +519,7 @@ function ENGINE(env) {
     return !air && wet >= 3;
   }
   function burnEdge(i, x, y) {
+    if (underPool(x, y)) { if (R() < .15) smother(i); return; }   // a front goes dark over a moment, not all at once
     if (drowned(x, y)) { quench(i); return; }
     if (rigid) for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
       if (j >= 0 && j < N && grid[j] === PAGE && moisture[j] > 90) {   // the paper beside it is soaked: out, with a hiss of steam
@@ -666,24 +730,32 @@ function ENGINE(env) {
   const firm = t => t !== E && t !== WATER && t !== FIRE && t !== SMOKE && t !== STEAM && t !== FUME && t !== ACID && t !== LAVA && t !== OIL;
   function poolAt(x, y) {   // water depth through (x, y), and the floor cell, or null if it isn't a deep pool
     let top = y, bot = y;
-    while (top > 0 && grid[(top - 1) * W + x] === WATER && y - top < 60) top--;
-    while (bot + 1 < H && grid[(bot + 1) * W + x] === WATER && bot - y < 60) bot++;
+    while (top > 0 && grid[(top - 1) * W + x] === WATER) top--;   // right to the top and the floor: a 60-cell limit made weeds sprout in mid-water in a deep pool
+    while (bot + 1 < H && grid[(bot + 1) * W + x] === WATER) bot++;
     if (bot - top + 1 < 9 || bot + 1 >= H) return null;   // was 14: most pools never got deep enough to come alive
-    const f = grid[(bot + 1) * W + x]; if (f === E || f === FIRE || f === LAVA || f === ACID) return null;
+    const f = grid[(bot + 1) * W + x]; if (f === E || f === FIRE || f === LAVA || f === ACID || f === SURF && !(bot + 2 < H && firm(grid[(bot + 2) * W + x]) && grid[(bot + 2) * W + x] !== SURF)) return null;   // nor on something adrift
     return { top, bot };
   }
   function ecoStep() {
     if (rigid?.sealed || ++ecoT % (opts.smooth ? 30 : 45)) return;   // Havoc pages: every 30 steps, so a new pool comes alive sooner (the lab keeps 45)   // was every 45 steps: a new pool took too long to come alive
     // weed grows a cell at a time while there's water above its tip; the coppery kind is short and bushy
     for (const k of kelp) {
-      if (grid[k.y * W + k.x] !== KELP) { k.dead = true; continue; }
-      // drained, weed can't stand: the top flops over and drops away a cell at a time, instead of standing in the air
-      if (k.h > 0) { const tx = k.x2 ?? k.x, ty = k.y - k.h, tj = ty * W + tx;
-        if (grid[tj] === KELP && !isW(tx - 1, ty) && !isW(tx + 1, ty) && !isW(tx, ty - 1)) { setI(tj, E); k.h--; k.x2 = k.x; if (R() < 0.6) spark(tx + 0.5, ty + 0.5, (R() - 0.5) * 0.6, 0.1, k.kind ? [170, 100, 60] : [60, 140, 70], rr(30, 60), 7); continue; } }
+      // Each remembers where its stalk runs. With its floor gone, or its tip out of the water, it comes down from the top, a
+      // few cells at a time. (It used to look for its tip above its root, missed a stalk that had wandered, and stood in the air.)
+      const xs = k.xs || (k.xs = [k.x]), floor = k.y + 1 < H ? grid[(k.y + 1) * W + k.x] : STONE, tipX = xs[k.h], tipY = k.y - k.h;
+      const loose = grid[k.y * W + k.x] !== KELP || !firm(floor), dry = !isW(tipX, tipY - 1) && !(isW(tipX - 1, tipY) && isW(tipX - 2, tipY)) && !(isW(tipX + 1, tipY) && isW(tipX + 2, tipY));
+      if (loose || dry) {
+        for (let n = 0; n < 3 && !k.dead; n++) {
+          const tx = xs[k.h], ty = k.y - k.h, tj = ty * W + tx;
+          if (grid[tj] === KELP) { setI(tj, isW(tx - 1, ty) || isW(tx + 1, ty) ? WATER : E); if (R() < 0.5) spark(tx + 0.5, ty + 0.5, (R() - 0.5) * 0.6, 0.1, k.kind ? [170, 100, 60] : [60, 140, 70], rr(30, 60), 7); }
+          if (k.h) { k.h--; xs.length = k.h + 1; k.x2 = xs[k.h]; } else k.dead = true;
+        }
+        continue;
+      }
       if (k.h >= k.max || R() > 0.5) continue;
       const ty = k.y - k.h - 1; if (ty < 0) continue;
       const side = k.kind ? 0.55 : 0.25, tx = (k.x2 ?? k.x) + (R() < side ? (R() < 0.5 ? -1 : 1) : 0), j = ty * W + tx;
-      if (isW(tx, ty) && isW(tx, ty - 1)) { setI(j, KELP); shade[j] = ((R() * 64) | 0) | (k.kind ? 128 : 0); k.h++; k.x2 = tx; }
+      if (isW(tx, ty) && isW(tx, ty - 1)) { setI(j, KELP); shade[j] = ((R() * 64) | 0) | (k.kind ? 128 : 0); k.h++; k.x2 = tx; xs.push(tx); }
     }
     if (kelp.length) kelp = kelp.filter(k => !k.dead);
     for (let n = 0; n < 300; n++) {
@@ -696,7 +768,7 @@ function ENGINE(env) {
         const fy = pool.bot; if (!isW(x, fy - 1)) break;
         const kind = old && R() < 0.5 ? 1 : 0;
         setI(fy * W + x, KELP); shade[fy * W + x] = ((R() * 64) | 0) | (kind ? 128 : 0);
-        kelp.push({ x, y: fy, h: 0, born: ecoT, kind, max: kind ? Math.max(3, ((pool.bot - pool.top) * (0.15 + R() * 0.2)) | 0) : Math.max(3, ((pool.bot - pool.top) * (0.3 + R() * 0.45)) | 0) });
+        kelp.push({ x, y: fy, h: 0, born: ecoT, kind, max: kind ? Math.max(3, (Math.min(90, pool.bot - pool.top) * (0.15 + R() * 0.2)) | 0) : Math.max(3, (Math.min(90, pool.bot - pool.top) * (0.3 + R() * 0.45)) | 0) });
       } else if (near && r < 0.7) {
         // a lily pad on the surface above, if there's open water there and not too many already
         const sy = pool.top; let pads = 0;
@@ -1042,6 +1114,7 @@ function ENGINE(env) {
   function step() {
     tick = (tick % 255) + 1; swT++;
     const ltr = tick & 1;
+    seep();
     fireCount = 0;
     if (sinks.length) sinkStep();
     if (gusts.length) gustStep();
@@ -1230,18 +1303,19 @@ function ENGINE(env) {
               break;
             }
             case FIRE: {
+              if (underPool(x, y)) { set(x, y, STEAM, rr(40, 90)); break; }
               fireCount++;
-              if (opts.materialAware && onWall(i)) {
+              if (opts.materialAware && backing(i)) {
                 // the panel behind is fuel: it feeds the flame, catches next door, and chars through to the page behind
                 if (life[i] < 34 && R() < 0.55) life[i]++;
-                if (R() < 0.07) { const n = N8[(R() * 8) | 0], nx = x + n[0], ny = y + n[1]; if (nx >= 0 && nx < W && ny >= 0 && ny < H) { const j = ny * W + nx; if (grid[j] === E && onWall(j)) setI(j, FIRE, rr(18, 36)); } }
+                if (R() < 0.07) { const n = N8[(R() * 8) | 0], nx = x + n[0], ny = y + n[1]; if (nx >= 0 && nx < W && ny >= 0 && ny < H) { const j = ny * W + nx; if (grid[j] === E && backing(j)) setI(j, FIRE, rr(18, 36)); } }
                 if (R() < 0.05) {
                   // char spreads as a patch, not a sprinkle: the cell goes, and so do most of its wall neighbours
                   hole[i] = 1; burntAt[i] = (simulationSteps & 0xffff) || 1; if (crumbs.length < 30000) crumbs.push(i);
-                  for (const n of N8) { const nx = x + n[0], ny = y + n[1]; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue; const j = ny * W + nx; if (onWall(j) && grid[j] !== PAGE && R() < 0.6) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); if (crumbs.length < 30000) crumbs.push(j); } }
+                  for (const n of N8) { const nx = x + n[0], ny = y + n[1]; if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue; const j = ny * W + nx; if (backing(j) && R() < 0.6) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); if (crumbs.length < 30000) crumbs.push(j); } }
                   // fill the pinholes: a bit of wall mostly surrounded by char goes too, so the burn reads as one sheet
                   for (let yy = Math.max(1, y - 3); yy <= Math.min(H - 2, y + 3); yy++) for (let xx = Math.max(1, x - 3); xx <= Math.min(W - 2, x + 3); xx++) {
-                    const j = yy * W + xx; if (!onWall(j) || grid[j] === PAGE) continue;
+                    const j = yy * W + xx; if (!backing(j)) continue;
                     let c = 0; for (const n of N8) if (burntAt[j + n[1] * W + n[0]]) c++;
                     if (c >= 4) { hole[j] = 1; burntAt[j] = burntAt[i]; wakeAt(j); if (crumbs.length < 30000) crumbs.push(j); }
                   }
@@ -1272,6 +1346,7 @@ function ENGINE(env) {
             }
             case EMBER: {
               if (rigid && edge[i]) { burnEdge(i, x, y); break; }
+              if (underPool(x, y)) { if (R() < .15) smother(i); break; }
               if (drowned(x, y)) { set(x, y, R() < 0.5 ? ASH : E); if (R() < 0.3 && y > 0 && grid[i - W] === E) set(x, y - 1, STEAM, rr(40, 90)); hiss(); break; }
               fireCount++;
               if (life[i] <= 1) { if (R() < 0.3) set(x, y, ASH); else grid[i] = E; break; }
@@ -2015,6 +2090,17 @@ function ENGINE(env) {
       e.checked=-1;torn.add(id);events.push(['crack']);
     }
   }
+  function sliver(e,id) {
+    if(e.framed===false)return false;
+    let x0=W,x1=0,y0=H,y1=0,touch=0;
+    for(const c of e.cells){
+      const x=c%W,y=(c/W)|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+      for(const j of [x?c-1:-1,x+1<W?c+1:-1,c-W,c+W])if(j>=0 && j<N && grid[j]===PAGE && owner[j]!==id){touch++;break;}
+    }
+    const thin=Math.min(x1-x0,y1-y0)<2 && Math.max(x1-x0,y1-y0)>=12, held=touch>e.cells.length*.2;
+    if(e.framed===undefined){e.framed=thin && touch>e.cells.length*.5;return false;}   // only one that started out beside something
+    return thin && !held;
+  }
   function checkReleases() {
     checkStructures();
     if(rigid){
@@ -2033,7 +2119,12 @@ function ENGINE(env) {
       // Photos have no stiff frame. Let a partially burnt sheet fall
       // while enough of the original image remains to recognise it.
       const limit=rigid && e.material==='paper' && !e.isBox ? .46 : e.isBox ? .72 : .62;
-      if (e.lost > e.total * (opts.materialAware ? Math.max(e.thresh??0,limit) : e.thresh)) { release(id); continue; }
+      // What broke away counts as gone too, not only what burnt: a scrap of a card, a twentieth of it, hung on in mid-air or
+      // mid-water with a heap of rubble on it (2027-01-01, user's screenshot).
+      const gone=rigid ? Math.max(e.lost,e.total-e.cells.length) : e.lost;
+      if (gone > e.total * (opts.materialAware ? Math.max(e.thresh??0,limit) : e.thresh)) { release(id); continue; }
+      // the sliver of a card that showed at the side of its picture falls once the picture has gone
+      if (rigid && e.isBox && !e.divider && e.total<400 && simulationSteps%60===id%60 && sliver(e,id)) { release(id); continue; }
       // a big piece (image, card) that has been cut in two: the smaller part breaks off and falls
       if ((!opts.materialAware || e.isBox || e.material!=='ink') && e.total > (opts.materialAware ? 240 : 1500) && (!opts.materialAware || e.lost > 0) && e.lost !== e.checked && fc - (e.checkedAt || 0) > 8) { e.checked = e.lost; e.checkedAt = fc; splitOff(id); }
     }
@@ -2213,6 +2304,10 @@ function ENGINE(env) {
         s.embers.delete(k);s.changed.add(k);
         hiss();
         if (!rigid?.sealed && grid[contact-W]===E && R()<.25) setI(contact,STEAM,rr(60,95));
+        continue;
+      }
+      if(px>=0 && px<W && py>=0 && underPool(px,Math.min(H-1,py))){
+        if(R()<.15){s.embers.delete(k);s.cl[k]=Math.max(s.cl[k],215);s.changed.add(k);hiss();}
         continue;
       }
       if(!s.front && heatUp && px>=0 && px<W && py>=0 && py<H && (simulationSteps+k)%6===0){
@@ -2979,6 +3074,31 @@ function ENGINE(env) {
         }
       }
     }
+    // Rubble lying on a piece weighs it down (a floating splinter held up a whole heap), and soaked char is heavier than
+    // water. Burnt crust has no strength left: in water it washes off in crumbs, and a piece that is mostly char falls apart.
+    const RUBBLE=new Uint8Array(256);for(const m of [PIXEL,ASH,SAND,SNOW,DIRT,GRAVEL,MUD])RUBBLE[m]=1;
+    function burden(s){
+      let load=0,burnt=0;
+      for(const k of s.edge){
+        const i=s.at[k];if(s.cl[k]>=200)burnt++;
+        if(i<W)continue;
+        for(let j=i-W,d=0;j>=0 && d<60 && RUBBLE[grid[j]];j-=W,d++)load++;
+      }
+      s.load=load;s.burnt=s.edge.length ? burnt/s.edge.length : 0;
+      if(s.wet>.3)s.soaked=Math.min(1,(s.soaked||0)+.04);
+    }
+    function crumble(s){
+      if(s.glyph || s.embers?.size || !s.burnt || materialOf(s.material).burn<=.3)return;
+      const wet=s.wet>.2;if(!wet && s.burnt<.6)return;
+      lattice(s);
+      const co=Math.cos(s.a),si=Math.sin(s.a),odds=wet ? .07 : .02;
+      for(let n=Math.min(s.edge.length,500);n>0;n--){
+        const k=s.edge[R()*s.edge.length|0];
+        if(s.dead[k] || s.cl[k]<200 || R()>odds)continue;
+        s.dead[k]=1;s.alive--;s.unshaped=true;s.changed.add(k);if(s.uv)s.uv[k]=-1;
+        if(R()<.6)crumbAt(s,k,Math.round(s.x+co*s.dx[k]-si*s.dy[k]),Math.round(s.y+si*s.dx[k]+co*s.dy[k]));
+      }
+    }
     function solve() {
       for(let n=0;n<coveredCount;n++)if(grid[covered[n]]===SURF)grid[covered[n]]=E;
       coveredCount=0;
@@ -3031,6 +3151,8 @@ function ENGINE(env) {
               set(x,y,s.damage>=255?(R()<Math.min(.03,12/s.n)?EMBER:ASH):FIRE,rr(10,24));
           }
         }
+        if(s.at && (simulationSteps+(s.bodyIdentity||0))%10===0)burden(s);
+        if(s.burnt && (simulationSteps+(s.bodyIdentity||0))%6===0)crumble(s);
         if(s.embers?.size)burnBody(s);
         // Rebuild only after actual material loss, even if the last
         // ember went out between scheduled geometry updates.
@@ -3065,7 +3187,7 @@ function ENGINE(env) {
         if(b.still && !disturbed.has(b) && grab?.hit!==b && Math.hypot(s.vx,s.vy)<.6){
           s.vx*=.6;s.vy*=.6;Body.setAngularVelocity(b,s.va*.6);
         }
-        Body.setVelocity(b,{x:s.vx*(1-.12*wet),y:s.vy*(1-.15*wet)-.117*wet/materialOf(s.material).density});
+        Body.setVelocity(b,{x:s.vx*(1-.12*wet),y:s.vy*(1-.15*wet)-.117*wet/(materialOf(s.material).density+(wet ? 1.1*(s.soaked||0)*(s.burnt||0)+1.6*(s.load||0)/Math.max(1,s.alive??s.n) : 0))});
         return true;
       });
       sprites=kept.concat(sprites);

@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Under water (1 January 2027)
+
+- **Fire goes out at the bottom of a pool.** Water now reaches its own level inside heaps, char, soaked card and loose pieces, so a burning edge sealed off behind rubble no longer glows under a lake. Fire with open air beside it burns on.
+- **Burnt crust falls apart.** In water a loose piece's charred edge washes off in crumbs, and one that is mostly char crumbles and settles, instead of floating as a black outline. Unburnt pieces still float.
+- **Nothing holds up a heap it shouldn't.** Rubble weighs down the piece it lies on, a card that has mostly broken away lets go (only what burnt was counted before), and the one-pixel edge of a card falls once its picture has gone.
+- **Pond weed** grows only from a real floor, and comes down when its floor or its water goes. It sprouted in mid-water in deep pools and stood in the air when they drained.
+- The patch behind burnt letters burns with its card, so a title no longer stays as a faint ghost.
+- `tests/underwater.test.mjs` checks each of these. To see them: burn a few cards, then pour water until they're covered.
+
 ### A 3D pistol (31 December 2026)
 
 - **Shoot holds a 3D pistol**, modelled in code and drawn with Three.js. It points at the exact spot under the pointer, its slide kicks back and throws brass, its barrel glows through slots as it heats up, and it smokes when you stop. Its shadow falls on the page.
