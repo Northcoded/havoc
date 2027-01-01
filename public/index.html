@@ -36,7 +36,7 @@ addEventListener('elements:ready',e=>{
   apply();
   director=HavocDirector.start(world,{mode:contextMode});
   controls();
-  status.textContent='Unified world active — try Shoot, Weight or Black hole in the tool wheel';
+  status.textContent='World active · try the tool wheel';   // one line, like the text it replaces: a second line would push the page down under the captured one
 });
 document.querySelector('#launch').onclick=async()=>{
   if(busy||panel)return;

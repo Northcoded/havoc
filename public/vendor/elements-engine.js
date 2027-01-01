@@ -1264,6 +1264,7 @@
         bufs = msg.bufs; busy = false;
         solidCopy.set(new Uint8Array(bufs.solid));
         comp.upload(bufs, S.heatView);
+        arsenal?.light(bufs.lbuf);
         lastFrame = msg; pending = true; lightsBottom = msg.lightsBottom; engineWind = msg.wind; wake();
         if (!idleNow && !sleeping && !wasHidden && !S.paused && !S.labFrameInterval && api.active) requestFrame(performance.now(), false, 16);
         for (const ev of msg.events) Sound.event(ev);
@@ -1399,17 +1400,36 @@
        little screen shake and a proper bang; hold the button for automatic fire. The black hole gets a dark halo, a glowing
        accretion disc spiralling in, light streaks stretched into it, a photon ring, and a collapse with a flash when it ends. */
     let arsenal=null;
+    // The pistol (2026-12-31, with the user) is a 3D model drawn by havoc-gun.mjs, with the wheel's Three.js. It loads the first
+    // time Shoot is in hand, needs a graphics card like the wheel does, and the flat drawing below stands in without one.
+    let gun3=null,gunP=null;
+    const loadGun=()=>gunP||(gunP=softwareGL()?Promise.resolve(null):Promise.all([import(new URL('havoc-gun.mjs',here).href),import(new URL('well-ink.mjs',here).href).then(m=>m.ready)]).then(([m])=>{gun3=m.createGun({lost:()=>{gun3=null;}});gun3.warm();gun3.sounds=m.makeGunSounds(()=>Sound.on&&Sound.ctx?{ctx:Sound.ctx,out:Sound.master}:null);return gun3;}).catch(e=>{console.warn('Havoc: the 3D pistol is not available here, using the flat one.',e?.message||e);return gun3=null;}).finally(()=>{gunP.done=true;}));
+    // What's glowing near it: the strongest patches of the engine's own light map (fire, lava, embers, lightning)
+    let lightTurn=0;
+    function gunLights(buf){
+      const px32=new Uint32Array(buf),NX=7,NY=5,at=Array.from({length:NX*NY},()=>[0,0,0,0,0,0]);
+      for(let y=2;y<H;y+=5)for(let x=(y*3)%5;x<W;x+=5){const v=px32[y*W+x],cr=v&255,cg=v>>8&255,cb=v>>16&255,k=cr+cg+cb;if(k<90)continue;const b=at[(y*NY/H|0)*NX+(x*NX/W|0)];b[0]+=k;b[1]+=x*k;b[2]+=y*k;b[3]+=cr;b[4]+=cg;b[5]+=cb;}
+      return at.filter(b=>b[0]>240).map(([k,x,y,cr,cg,cb])=>{const top=Math.max(cr,cg,cb)||1;return {x:screenX(x/k+.5),y:screenY(y/k+.5),z:540,color:[cr/top,cg/top,cb/top],power:Math.min(2.4,.35+k/3200)};});
+    }
     function makeArsenal(){
       const c=document.createElement('canvas');c.className='arsenal';Object.assign(c.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',pointerEvents:'none'});
-      const g=c.getContext('2d');let mx=innerWidth*.5,my=innerHeight*.5,rx=null,ry=null,move=0,focus=1,spin=0,wasOn=false,bloom=0,rec=0,shake=0,flash=0,flashAt=[0,0],gunA=null,autoT=0,held=false,lastShot=0,seen=false;
+      const g=c.getContext('2d'),rc=document.createElement('canvas'),rg=rc.getContext('2d');rc.className='reticle3';Object.assign(rc.style,{position:'fixed',left:'0',top:'0',width:'280px',height:'280px',margin:'-140px 0 0 -140px',pointerEvents:'none',display:'none'});let mx=innerWidth*.5,my=innerHeight*.5,asked=0,rx=null,ry=null,move=0,focus=1,spin=0,wasOn=false,bloom=0,rec=0,shake=0,flash=0,flashAt=[0,0],gunA=null,autoT=0,held=false,lastShot=0,seen=false;
       const fx=[],casings=[];let hole=null,holeParts=[],collapse=null;
       const size=()=>{const w=Math.round(innerWidth*DPR),h=Math.round(innerHeight*DPR);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}};
       // the page's solid cells (the same map snowflakes land on): sparks, chips and casings hit what's there
       const solidAt=(x,y)=>{const cx=Math.floor(gridX(x)),cy=Math.floor(gridY(y));if(cx<0||cy<0||cx>=W||cy>=H)return false;const v=solidCopy[cy*W+cx];return !!v&&v!==3;};
       let lock=0;
       const gunOn=()=>S.worldTool?.[0]==='shoot'&&cfg.materialAware&&!AMBIENT;
+      // the 3D pistol, once it's here; the flat one only when it can't be had (or is very slow to arrive)
+      const deep=()=>gun3&&gun3.showing?gun3:null;
+      function raise(on){
+        if(on&&!gun3&&!gunP){asked=performance.now();loadGun();}
+        if(!gun3||gun3.on===on)return;
+        if(on){if(gun3.el.parentNode!==root){c.after(gun3.el,rc);}focus=1;gun3.aim(mx,my);setTimeout(()=>{if(gun3?.on&&api.active&&!S.paused)gun3.sounds.rack();},330);}
+        gun3.show(on);
+      }
       const GS=Math.max(.8,Math.min(1.3,innerWidth/1300)),anchor=()=>[innerWidth-150*GS,innerHeight-50*GS];
-      const muzzle=()=>{const [x0,y0]=anchor(),a=gunA??-2.3,k=-rec;const lx=(238+k)*GS,ly=-18*GS;return [x0+Math.cos(a)*lx-Math.sin(a)*ly,y0+Math.sin(a)*lx+Math.cos(a)*ly];};
+      const muzzle=()=>{if(deep())return gun3.muzzle();const [x0,y0]=anchor(),a=gunA??-2.3,k=-rec;const lx=(238+k)*GS,ly=-18*GS;return [x0+Math.cos(a)*lx-Math.sin(a)*ly,y0+Math.sin(a)*lx+Math.cos(a)*ly];};
       function shot(x,y){
         const now=performance.now();lastShot=now;
         const sp=(4+bloom*30),an=Math.random()*6.283,rr=Math.random()*sp,hx=x+Math.cos(an)*rr,hy=y+Math.sin(an)*rr;
@@ -1421,9 +1441,24 @@
         fx.push({k:'dust',x:hx,y:hy,t:now,life:420,r:6+Math.random()*4});
         for(let n=0;n<12;n++){const a=-Math.PI/2+(Math.random()-.5)*2.6,v=2+Math.random()*5;fx.push({k:'spark',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:220+Math.random()*260});}
         for(let n=0;n<6;n++){const a=-Math.PI/2+(Math.random()-.5)*2.2,v=1.5+Math.random()*3.5;fx.push({k:'chip',x:hx,y:hy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:now,life:2600,s:1.5+Math.random()*2.5,spin:Math.random()*6});}
-        {const [x0,y0]=anchor(),a=gunA??-2.3,lx=(40-rec)*GS,ly=-26*GS;casings.push({x:x0+Math.cos(a)*lx-Math.sin(a)*ly,y:y0+Math.sin(a)*lx+Math.cos(a)*ly,vx:3+Math.random()*2.5,vy:-6-Math.random()*3,r:Math.random()*6,vr:(Math.random()-.5)*.8});}
+        if(deep()){const [x,y]=gun3.port();casings.push({x,y,free:true,vx:2.2+Math.random()*2.6,vy:-7-Math.random()*3,r:Math.random()*6,vr:(Math.random()-.5)*.9});}else{const [x0,y0]=anchor(),a=gunA??-2.3,lx=(40-rec)*GS,ly=-26*GS;casings.push({x:x0+Math.cos(a)*lx-Math.sin(a)*ly,y:y0+Math.sin(a)*lx+Math.cos(a)*ly,vx:3+Math.random()*2.5,vy:-6-Math.random()*3,r:Math.random()*6,vr:(Math.random()-.5)*.8});}
         if(casings.length>30)casings.shift();
-        Sound.event(['gun']);
+        if(deep()){gun3.fire();gun3.sounds.shot();}else Sound.event(['gun']);
+      }
+      // the reticle: red neon brackets that trail the pointer on a spring, spread when it moves or fires, and close in
+      // on the target when it settles; an outer ring of dashes turns slowly, faster while firing
+      function reticle(g,k){
+        if(seen){if(rx==null){rx=mx;ry=my;}const ox=rx,oy=ry;rx+=(mx-rx)*Math.min(1,.38*k);ry+=(my-ry)*Math.min(1,.38*k);
+          const sp=Math.hypot(rx-ox,ry-oy);move+=(Math.min(1,sp/14)-move)*.25;focus=Math.max(0,focus-.03*k);spin+=(.004+bloom*.05)*k;
+          lock+=((solidAt(rx,ry)?1:0)-lock)*.2;   // over something solid it tightens and burns brighter: locked on
+          const gp=6-lock*2+bloom*30+move*16+focus*30,L=9+lock*2,red=lock>.5?'#ff4258':'#ff2d43';g.save();if(g===rg){const d=Math.min(2,DPR);if(rc.width!==280*d)rc.width=rc.height=280*d;rc.style.display='';rc.style.transform=`translate(${rx.toFixed(1)}px,${ry.toFixed(1)}px)`;g.setTransform(d,0,0,d,140*d,140*d);g.clearRect(-140,-140,280,280);}else g.translate(rx,ry);g.lineCap='round';g.lineJoin='round';
+          g.rotate(spin*.6+focus*.8);
+          const brackets=()=>{g.beginPath();for(let q=0;q<4;q++){g.save();g.rotate(q*Math.PI/2);g.moveTo(gp+L,-5);g.lineTo(gp,0);g.lineTo(gp+L,5);g.restore();}g.stroke();};
+          g.strokeStyle='rgba(0,0,0,.5)';g.lineWidth=4.5;brackets();
+          g.globalCompositeOperation='lighter';g.shadowColor=red;g.shadowBlur=14+lock*10;g.strokeStyle=red;g.lineWidth=2.2+lock*.6;brackets();
+          g.shadowBlur=0;g.strokeStyle='rgba(255,190,195,.9)';g.lineWidth=1;brackets();
+          g.rotate(-spin*1.6);g.setLineDash([6,9]);g.strokeStyle=`rgba(255,60,80,${.28+bloom*.4})`;g.lineWidth=1.4;g.beginPath();g.arc(0,0,gp+L+9,0,6.283);g.stroke();g.setLineDash([]);
+          g.shadowColor=red;g.shadowBlur=10;g.fillStyle='#ff5b6b';g.beginPath();g.arc(0,0,2.3,0,6.283);g.fill();g.restore();}
       }
       const bits=[];
       const api_={el:c,
@@ -1433,9 +1468,12 @@
         rubble(x,y,r0,tones,col){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const pal=(tones||[]).map(c=>`rgb(${c.join(',')})`).concat(['#2a302c','#474d46','#5b5f55'],col?[col,col,col]:[]);for(let n=0;n<260;n++){const a=Math.random()*6.283,r=Math.random()*r0*.8,v=3+Math.random()*13,sh=[];for(let k=0,m=4+(Math.random()*3|0);k<m;k++){const q=(k+Math.random()*.7)/m*6.283,l=.4+Math.random()*.4;sh.push([Math.cos(q)*l,Math.sin(q)*l]);}
           bits.push({x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,col:pal[Math.random()*pal.length|0],s:2+Math.pow(Math.random(),3)*13,sh,r:0,w:(Math.random()-.5)*.4,t:performance.now(),life:1500+Math.random()*1500});}if(bits.length>900)bits.splice(0,bits.length-900);},
         move(x,y){mx=x;my=y;seen=true;},
-        trigger(x,y){mx=x;my=y;held=true;shot(x,y);clearInterval(autoT);autoT=setInterval(()=>{if(!held||!gunOn()||S.paused){clearInterval(autoT);return;}shot(mx,my);},115);},
+        trigger(x,y,touch){mx=x;my=y;held=true;clearInterval(autoT);if(touch&&deep()){gun3.aim(x,y);setTimeout(()=>{if(api.active&&gunOn()&&!S.paused)shot(mx,my);},90);}else shot(x,y);autoT=setInterval(()=>{if(!held||!gunOn()||S.paused){clearInterval(autoT);return;}shot(mx,my);},115);},
         release(){held=false;clearInterval(autoT);},
-        active:()=>gunOn()||lastFrame?.sink||hole||collapse||fx.length||casings.length||bits.length,
+        // the light map it stands in, looked at every fourth frame
+        light(buf){if(gun3?.on&&!(lightTurn++&3)){const l=gunLights(buf);if(hole)l.push({x:hole.x,y:hole.y,z:520,color:[.55,.36,1],power:1.1});gun3.lights=l;}},
+        still(){if(gun3?.showing)gun3.frame(performance.now());},
+        active:()=>gunOn()||gun3?.showing||lastFrame?.sink||hole||collapse||fx.length||casings.length||bits.length,
         frame(now,dt){
           size();g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,innerWidth,innerHeight);
           const k=Math.min(3,dt||1);bloom*=Math.pow(.9,k);rec*=Math.pow(.78,k);flash*=Math.pow(.45,k);shake*=Math.pow(.8,k);
@@ -1452,11 +1490,17 @@
           for(let i=bits.length-1;i>=0;i--){const b=bits[i],t=(now-b.t)/b.life;if(t>=1){bits.splice(i,1);continue;}b.vy+=.35*k;const nx=b.x+b.vx*k,ny=b.y+b.vy*k;if(solidAt(nx,ny)){if(!solidAt(b.x,ny))b.vx*=-.4;else{b.vy*=-.3;b.vx*=.6;}}else{b.x=nx;b.y=ny;}b.vx*=.985;g.globalAlpha=t<.6?1:1-(t-.6)/.4;g.fillStyle=b.col;if(b.sh){if(Math.abs(b.vx)+Math.abs(b.vy)>1)b.r+=b.w*k;const c=Math.cos(b.r)*b.s,q=Math.sin(b.r)*b.s;g.beginPath();b.sh.forEach(([u,v],n)=>g[n?'lineTo':'moveTo'](b.x+u*c-v*q,b.y+u*q+v*c));g.fill();}else g.fillRect(b.x-b.s/2,b.y-b.s/2,b.s,b.s);}
           g.globalAlpha=1;
           for(let i=casings.length-1;i>=0;i--){const q=casings[i];q.age=(q.age||0)+k;q.vy+=.5*k;
-            const nx=q.x+q.vx*k,ny=q.y+q.vy*k;
-            if(solidAt(nx,ny)){if(!solidAt(q.x,ny)){q.vx*=-.45;}else{q.vy*=-.42;q.vx*=.75;q.vr=q.vx*.15;if(Math.abs(q.vy)<1.2){q.vy=0;q.vx*=.85;q.rest=(q.rest||0)+k;}}if(Math.abs(q.vy)>2)Sound.event(['clank']);}else{q.x=nx;q.y=ny;}
+            const nx=q.x+q.vx*k,ny=q.y+q.vy*k;if(q.free&&!solidAt(nx,ny))q.free=false;   // thrown out in front of the page: it lands on the next thing below, not inside what it flew over
+            if(!q.free&&solidAt(nx,ny)){if(!solidAt(q.x,ny)){q.vx*=-.45;}else{q.vy*=-.42;q.vx*=.75;q.vr=q.vx*.15;if(Math.abs(q.vy)<1.2){q.vy=0;q.vx*=.85;q.rest=(q.rest||0)+k;}}if(Math.abs(q.vy)>2){if(gun3?.on)gun3.sounds.brass();else Sound.event(['clank']);}}else{q.x=nx;q.y=ny;}
             q.r+=q.vr*k;if(q.y>innerHeight+20||q.age>420){casings.splice(i,1);continue;}
             g.save();g.globalAlpha=Math.min(1,(420-q.age)/60);g.translate(q.x,q.y);g.rotate(q.r);g.fillStyle='#d9a441';g.fillRect(-5,-2.2,10,4.4);g.fillStyle='#fff3c0';g.fillRect(-5,-2.2,10,1);g.fillStyle='#8a6420';g.fillRect(3,-2.2,2,4.4);g.restore();}
-          if(!gunOn()){wasOn=false;return;}
+          const on=gunOn();raise(on);
+          // the wheel has the floor while it's open: the pistol holds its last picture
+          if(gun3?.showing&&!radial){gun3.aim(mx,my);gun3.frame(now);}
+          if(!on||radial||!deep())rc.style.display='none';
+          if(!on){wasOn=false;return;}
+          if(deep()){wasOn=true;if(!radial)reticle(rg,k);return;}
+          if(!softwareGL()&&!gunP.done&&now-asked<2500)return;   // on its way
           if(!wasOn){wasOn=true;focus=1;}
           // the gun: swings round to the pointer, kicks back along its barrel
           const [x0,y0]=anchor(),want=Math.atan2(my-y0,mx-x0);gunA=gunA==null?want:gunA+(want-gunA)*Math.min(1,.35*k);
@@ -1485,19 +1529,7 @@
             g.fillStyle=fg;g.beginPath();for(let n=0;n<14;n++){const a=n/14*6.283,r=n&1?L*.35:L*(.7+Math.random()*.5);g.lineTo(Math.cos(a)*r*1.4+L*.3,Math.sin(a)*r*.8);}g.closePath();g.fill();}
           g.restore();
           if(flash>.1){g.save();g.globalCompositeOperation='lighter';const lg=g.createRadialGradient(flashAt[0],flashAt[1],0,flashAt[0],flashAt[1],220);lg.addColorStop(0,`rgba(255,200,120,${.22*flash})`);lg.addColorStop(1,'rgba(255,160,80,0)');g.fillStyle=lg;g.fillRect(flashAt[0]-220,flashAt[1]-220,440,440);g.restore();}
-          // the reticle: red neon brackets that trail the pointer on a spring, spread when it moves or fires, and close in
-          // on the target when it settles; an outer ring of dashes turns slowly, faster while firing
-          if(seen){if(rx==null){rx=mx;ry=my;}const ox=rx,oy=ry;rx+=(mx-rx)*Math.min(1,.38*k);ry+=(my-ry)*Math.min(1,.38*k);
-            const sp=Math.hypot(rx-ox,ry-oy);move+=(Math.min(1,sp/14)-move)*.25;focus=Math.max(0,focus-.03*k);spin+=(.004+bloom*.05)*k;
-            lock+=((solidAt(rx,ry)?1:0)-lock)*.2;   // over something solid it tightens and burns brighter: locked on
-            const gp=6-lock*2+bloom*30+move*16+focus*30,L=9+lock*2,red=lock>.5?'#ff4258':'#ff2d43';g.save();g.translate(rx,ry);g.lineCap='round';g.lineJoin='round';
-            g.rotate(spin*.6+focus*.8);
-            const brackets=()=>{g.beginPath();for(let q=0;q<4;q++){g.save();g.rotate(q*Math.PI/2);g.moveTo(gp+L,-5);g.lineTo(gp,0);g.lineTo(gp+L,5);g.restore();}g.stroke();};
-            g.strokeStyle='rgba(0,0,0,.5)';g.lineWidth=4.5;brackets();
-            g.globalCompositeOperation='lighter';g.shadowColor=red;g.shadowBlur=14+lock*10;g.strokeStyle=red;g.lineWidth=2.2+lock*.6;brackets();
-            g.shadowBlur=0;g.strokeStyle='rgba(255,190,195,.9)';g.lineWidth=1;brackets();
-            g.rotate(-spin*1.6);g.setLineDash([6,9]);g.strokeStyle=`rgba(255,60,80,${.28+bloom*.4})`;g.lineWidth=1.4;g.beginPath();g.arc(0,0,gp+L+9,0,6.283);g.stroke();g.setLineDash([]);
-            g.shadowColor=red;g.shadowBlur=10;g.fillStyle='#ff5b6b';g.beginPath();g.arc(0,0,2.3,0,6.283);g.fill();g.restore();}
+          reticle(g,k);
         }};
       // the black hole
       function drawHole(now){
@@ -2420,7 +2452,7 @@
         hud.append(tuck);
         try{if(sessionStorage.getItem('havoc-bar-tucked')==='1')hud.classList.add('tucked');}catch(_){}
       }
-      S.worldTool=['shoot',1];
+      S.worldTool=['shoot',1];S.worldName='shoot';S.worldLabel='Shoot';   // the phone's bar names what's in hand
       selectGroup(0);
       setupRadial(tools);   // on a phone it opens from the Tool wheel button on the bar
       if(api.settingsPanel)settings.append(api.settingsPanel);
@@ -2594,6 +2626,7 @@
         radial?.close();
         sizeAir();
         fitScene();
+        if(S.paused)arsenal?.still();
         return;
       }
       clearTimeout(resizeT);
@@ -2644,7 +2677,7 @@
       addEventListener('pointermove', onMouse, { passive: true });
       addEventListener('resize', onResize);
       if (!AMBIENT) {
-        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='dig'){digToggle(px,py,e);return;}if(kind==='shoot'&&arsenal&&cfg.materialAware&&!AMBIENT){arsenal.trigger(e.clientX,e.clientY);return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
+        cv.addEventListener('pointerdown', e => { if (e.button === 2) return; down = true; holdN = 1; try { cv.setPointerCapture(e.pointerId); } catch (_) {} [px, py] = toGrid(e); if(S.worldTool){const [kind,power]=S.worldTool;if(kind==='cut'&&cfg.rigid){q(['slice',px,py,px,py]);return;}if(kind==='dig'){digToggle(px,py,e);return;}if(kind==='shoot'&&arsenal&&cfg.materialAware&&!AMBIENT){arsenal.trigger(e.clientX,e.clientY,e.pointerType==='touch');return;}if(kind==='shoot'){const r=document.createElement('div');r.className='reticle';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';root.append(r);setTimeout(()=>r.remove(),500);}api.worldEffect(kind,e.clientX,e.clientY,Math.max(18,S.brush*CELL*3),power);return;} if (S.tool === FIREWORK) q(['launch', px, py]); else if (S.tool === LIGHTNING) q(['strike', px, py]); else q(['paint', px, py, px, py, S.tool, S.brush]); });
         // a quick swipe with no button held ploughs settled snow aside
         let lastPlough=null;
         cv.addEventListener('pointermove', e => { arsenal?.move(e.clientX,e.clientY); if(!down&&cfg.materialAware&&!AMBIENT){const [gx,gy]=toGrid(e);if(lastPlough&&!S.paused){const ddx=gx-lastPlough[0],ddy=gy-lastPlough[1];if(Math.hypot(ddx,ddy)>=3)q(['plough',gx,gy,ddx,ddy]);}lastPlough=[gx,gy];}
@@ -2674,6 +2707,7 @@
       S.paused = needsFrame = false; stepsRequested = 0;
       closeLab?.();
       well?.close(true); radial = null; api.openRadial = null;
+      gun3?.stow();
       api.active = false; run++; cancelAnimationFrame(raf); down = false; ready = false;
       if (!AMBIENT) document.documentElement.classList.remove('havoc-open');
       if (unTilt) { const u = unTilt; unTilt = null; u(); }

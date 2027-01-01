@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### A 3D pistol (31 December 2026)
+
+- **Shoot holds a 3D pistol**, modelled in code and drawn with Three.js. It points at the exact spot under the pointer, its slide kicks back and throws brass, its barrel glows through slots as it heats up, and it smokes when you stop. Its shadow falls on the page.
+- **The world lights it.** Fire, lava, embers, lightning and the black hole near it show on the metal, read from the engine's own light map.
+- Brass flies out in front of the page and lands on the next thing below. With Sound on, the shot, the slide and the brass have their own sounds.
+- To reach it: pick Shoot in the tool wheel or the toolbar (it's in hand at launch). Without a graphics card the flat pistol is drawn as before. `tests/gun.test.mjs` checks its files and the fallback; the browser checks fire the flat one.
+- Phones: the bar names Shoot at launch (it said Fire), and the status line stays on one line, so the page no longer slips 18 pixels out from under the captured one.
+
+### Worlds that last (31 December 2026)
+
+- **Resizing keeps your world.** The captured page is fitted into the new window; Rebuild starts fresh with the new layout.
+- **Pause stops everything**, the lab's timed actions too, and a manual Step advances one tick.
+- Page saves reload mud, gravel and dirt.
+- Shift+H and the launch controls work again after leaving a world. Escape closes an open wheel first.
+
 ### The Well (25 December 2026)
 
 - **The tool wheel is a hole punched through the page**, drawn in 3D with Three.js. The page under it breaks along real cracks and the pieces that fly off carry the page's own pixels: its text, cards and pictures, and the holes and matter already there. Tools sit round the top ledge under glass, groups are carved into the ring below, and a shaft drops to a pool of whatever you point at.

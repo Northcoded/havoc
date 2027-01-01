@@ -167,7 +167,7 @@ Two simulations share one world:
 
 - **Elements** runs loose matter in cells: water, fire, snow, lava, sand, smoke and heat. It runs in a worker.
 - **[Matter.js](https://brm.io/matter-js/)** moves everything solid that has come off the page: letters, beams, panes and shards.
-- **[Three.js](https://threejs.org)** draws the tool wheel, and is only loaded for it.
+- **[Three.js](https://threejs.org)** draws the tool wheel and the pistol, and is only loaded for them.
 
 | Path | What it is |
 | --- | --- |
@@ -176,6 +176,7 @@ Two simulations share one world:
 | `public/vendor/elements-engine.js` | Reads the page into the simulation, draws it, and provides the tool ring and toolbar |
 | `public/simulation/` | Headless worlds, the Living DOM scanner and the lab experiments |
 | `public/vendor/well-wheel.mjs`, `havoc-well.mjs`, `well-*.mjs` | The 3D tool wheel: pointing and picking, the hole itself, the scenes in its tiles, its lettering and its sounds |
+| `public/vendor/havoc-gun.mjs` | The 3D pistol for Shoot: the model, its surfaces and light, how it moves, and its sounds |
 | `public/vendor/havoc-engine.js` | Classic Physics, the original Matter.js-only mode |
 | `public/havoc-context.js`, `public/havoc-director.js` | Read what the page is about and add matching snow, water or plants |
 | `scripts/serve.mjs` | The static server used by `npm start` and the container |
